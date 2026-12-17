@@ -85,7 +85,7 @@ export interface Clash {
   reason: 'person' | 'property';
 }
 
-export const RECORD_PATH: Record<WorkLinkObject, string> = { buyer: '/buyers', owner: '/owners', property: '/properties' };
+export const RECORD_PATH: Record<WorkLinkObject, string> = { buyer: '/buyers', owner: '/owners', property: '/properties', deal: '/deals' };
 
 export const OUTCOME_LABELS: Record<ViewingOutcome, [string, string]> = {
   interested: ['Interested', 'Interesado'],
@@ -184,7 +184,7 @@ interface PickResult {
 export function RecordPicker({ object, onPick, placeholder }: { object: WorkLinkObject; onPick: (r: PickResult) => void; placeholder?: string }) {
   const { tx } = useI18n();
   const [q, setQ] = useState('');
-  const url = object === 'property' ? '/properties' : object === 'buyer' ? '/contacts/buyers' : '/contacts/owners';
+  const url = object === 'property' ? '/properties' : object === 'deal' ? '/deals' : object === 'buyer' ? '/contacts/buyers' : '/contacts/owners';
   const search = useQuery({
     queryKey: ['pick', object, q],
     queryFn: () => api.get<{ items: Record<string, unknown>[] }>(`${url}?q=${encodeURIComponent(q)}&pageSize=8`),
@@ -193,7 +193,9 @@ export function RecordPicker({ object, onPick, placeholder }: { object: WorkLink
   const nameOf = (r: Record<string, unknown>) =>
     object === 'property'
       ? [r.reference, r.titleEs || r.titleEn].filter(Boolean).join(' · ')
-      : String(r.name || `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim());
+      : object === 'deal'
+        ? String(r.title ?? '')
+        : String(r.name || `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim());
   return (
     <div className="stack tight">
       <input
@@ -763,6 +765,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
                 <option value="buyer">{tx('A buyer', 'Un comprador')}</option>
                 <option value="owner">{tx('An owner', 'Un propietario')}</option>
                 <option value="property">{tx('A property', 'Un inmueble')}</option>
+                <option value="deal">{tx('A deal', 'Una operación')}</option>
               </select>
               {objectKey && <RecordPicker object={objectKey} onPick={setRecord} />}
             </div>

@@ -103,7 +103,49 @@ async function fillDemo() {
   for (const [who, e] of events) {
     await tryCall(who, 'POST', '/calendar/events', { ...e, startAt: e.startAt.toISOString(), endAt: e.endAt.toISOString(), force: true });
   }
-  return { props, available, buyerIds, ownerIds };
+  console.log('Adding made-up deals…');
+  const dealIds = {};
+  const newDeal = async (who, name, property, offerAmount, extra = {}) => {
+    if (!buyerIds[name] || !property) return null;
+    const d = await tryCall(who, 'POST', '/deals', { buyerId: buyerIds[name], propertyId: property.id, offerAmount, ...extra });
+    if (d) dealIds[name] = d.id;
+    return d;
+  };
+  // The website has only a few listings for sale, so the later deals use reserved or sold ones too.
+  const pool = [...available, ...props.filter((p) => p.status !== 'available')];
+  const price = (p, share) => Math.round(((Number(p?.price) || 400000) * share) / 1000) * 1000;
+  // Ana: a fresh offer that runs out in three days.
+  await newDeal('agent', 'Ana', pool[0], price(pool[0], 0.92), { offerExpiresAt: day(3, 20).toISOString(), conditions: 'Subject to a mortgage of 60%.' });
+  // James: a counter-offer, accepted, then reserved.
+  const james = await newDeal('agent', 'James', pool[1], price(pool[1], 0.9));
+  if (james) {
+    const counter = await tryCall('agent', 'POST', `/deals/${james.id}/offers`, { party: 'seller', amount: price(pool[1], 0.95) });
+    const open = counter?.offers?.find((o) => o.status === 'open');
+    if (open) await tryCall('agent', 'POST', `/deals/${james.id}/offers/${open.id}/answer`, { answer: 'accepted' });
+    await tryCall('agent', 'PATCH', `/deals/${james.id}`, { stage: 'reservation', reservationDeposit: 6000, reservationDate: ymd(day(-2)) });
+    await tryCall('manager', 'PATCH', `/deals/${james.id}`, { sellerFeeType: 'percentage', sellerFeeValue: 4 });
+  }
+  // Bruno: arras signed, notary booked.
+  const bruno = await newDeal('manager', 'Bruno', pool[2], price(pool[2], 0.97), { responsibleUserId: users.agent2.id });
+  if (bruno) {
+    await tryCall('manager', 'PATCH', `/deals/${bruno.id}`, { stage: 'accepted', agreedPrice: price(pool[2], 0.97), sellerFeeType: 'percentage', sellerFeeValue: 5 });
+    await tryCall('manager', 'PATCH', `/deals/${bruno.id}`, {
+      stage: 'arras_signed', arrasDeposit: price(pool[2], 0.097), arrasType: 'penitenciales', arrasSignedAt: ymd(day(-10)),
+      completionDeadline: ymd(day(50)), notaryAt: day(21, 11).toISOString(), notaryName: 'Notaría Adeje',
+    });
+  }
+  // Diego: completed last week.
+  const diego = await newDeal('manager', 'Diego', pool[3], price(pool[3], 0.95));
+  if (diego) {
+    await tryCall('manager', 'PATCH', `/deals/${diego.id}`, { stage: 'accepted', agreedPrice: price(pool[3], 0.95), sellerFeeType: 'fixed', sellerFeeValue: 12000, buyerFeeType: 'percentage', buyerFeeValue: 1 });
+    await tryCall('manager', 'PATCH', `/deals/${diego.id}`, { stage: 'completed', deedDate: ymd(day(-6)), finalPrice: price(pool[3], 0.95) });
+  }
+  // Elena: fell through.
+  const elena = await newDeal('manager', 'Elena', pool[4], price(pool[4], 0.85), { responsibleUserId: users.agent2.id });
+  if (elena) await tryCall('manager', 'PATCH', `/deals/${elena.id}`, { stage: 'fallen_through', stageReason: 'buyer_withdrew', stageNote: 'Bought elsewhere.' });
+  console.log(`  ${Object.keys(dealIds).length} deals`);
+
+  return { props, available, buyerIds, ownerIds, dealIds };
 }
 
 async function shoot(data) {
@@ -167,6 +209,12 @@ async function shoot(data) {
   }
   if (firstProperty) await run('admin', 'property-buyers', `/properties/${firstProperty.id}`, { action: tab('Compradores') });
   await run('admin', 'settings-automations', '/settings/automations', { full: true });
+  // Phase 4: deals, documents, commissions.
+  await run('manager', 'deals-board', '/deals?view=board');
+  if (data.dealIds.James) await run('agent', 'deal-detail', `/deals/${data.dealIds.James}`, { full: true });
+  await run('manager', 'commissions', '/deals?view=commissions');
+  await run('admin', 'documents', '/documents');
+  await run('admin', 'settings-commissions', '/settings/commissions', { full: true });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

@@ -80,7 +80,9 @@ properties (list, detail, photos, website attributes, sharing, price history, pu
 team, merge), the website leads inbox, in-app notifications and the spreadsheet import (Settings, Import contacts),
 and the daily work: the calendar (day, week, month, team view, clash warnings, viewing confirmations and reports),
 tasks (own and delegated, repeating), the home page's day, matching buyers and properties with a send preview, and
-the automation rules (Settings, Automations).
+the automation rules (Settings, Automations), and deals: offers and counter-offers, the stages from reservation to
+deed with their required fields and documents, deposits, commission splits (Settings, Commissions), the documents
+library with versions and expiry dates, and the owner report (print to PDF or email).
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

@@ -1,11 +1,13 @@
 import { useI18n } from './i18n';
-import { useLabels } from './pages/properties/shared';
+import { OPTION_LABELS } from './labels';
+import { useDirectory, useLabels } from './pages/properties/shared';
 import type { FieldMeta } from './types';
 
 /** One input for a field from the metadata, by its type. */
 export function FieldInput({ field, value, onChange, disabled }: { field: FieldMeta; value: unknown; onChange: (v: unknown) => void; disabled: boolean }) {
   const { tx, pick } = useI18n();
   const labels = useLabels();
+  const directory = useDirectory();
   const listKey = field.settings.listKey as string | undefined;
   const options = field.settings.options as string[] | undefined;
   const str = value === null || value === undefined ? '' : String(value);
@@ -32,7 +34,7 @@ export function FieldInput({ field, value, onChange, disabled }: { field: FieldM
           <option value="">—</option>
           {listKey
             ? labels.list(listKey).filter((i) => i.isActive || i.key === str).map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)
-            : options?.map((o) => <option key={o} value={o}>{o.replace(/_/g, ' ')}</option>)}
+            : options?.map((o) => <option key={o} value={o}>{OPTION_LABELS[o] ? tx(OPTION_LABELS[o][0], OPTION_LABELS[o][1]) : o.replace(/_/g, ' ')}</option>)}
         </select>
       );
     case 'MULTI_SELECT': {
@@ -53,6 +55,16 @@ export function FieldInput({ field, value, onChange, disabled }: { field: FieldM
         </div>
       );
     }
+    case 'RELATION':
+      if (field.settings.target === 'user') {
+        return (
+          <select className="input" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+            <option value="">—</option>
+            {(directory.data ?? []).map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
+          </select>
+        );
+      }
+      return <input className="input" value={str} disabled />;
     case 'RICH_TEXT':
       return <textarea className="input" rows={8} value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
     case 'EMAIL':

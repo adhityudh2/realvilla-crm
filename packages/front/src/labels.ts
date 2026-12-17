@@ -59,3 +59,32 @@ export const FLAG_LABELS: Record<PermissionFlag, Pair> = {
   'templates.brand_edit': ['Edit brand templates', 'Editar plantillas de marca'],
   'dashboard.agency': ['See the agency dashboard', 'Ver el panel de la agencia'],
 };
+
+/** Labels for the fixed options of deal fields. */
+export const OPTION_LABELS: Record<string, Pair> = {
+  not_needed: ['No mortgage', 'Sin hipoteca'],
+  not_started: ['Not started', 'Sin empezar'],
+  applied: ['Applied', 'Solicitada'],
+  appraisal: ['Appraisal', 'Tasación'],
+  approved: ['Approved', 'Aprobada'],
+  refused: ['Refused', 'Denegada'],
+  penitenciales: ['Penitenciales (either side may withdraw)', 'Penitenciales (desistimiento)'],
+  confirmatorias: ['Confirmatorias', 'Confirmatorias'],
+  penales: ['Penales', 'Penales'],
+  none: ['Nothing to settle', 'Nada que liquidar'],
+  refunded: ['Refunded to the buyer', 'Devuelta al comprador'],
+  kept_by_seller: ['Kept by the seller', 'Se la queda el vendedor'],
+  doubled_to_buyer: ['Seller pays back double', 'El vendedor devuelve el doble'],
+  split: ['Shared', 'Repartida'],
+  pending: ['Not decided yet', 'Pendiente de decidir'],
+  percentage: ['Percentage of the price', 'Porcentaje del precio'],
+  fixed: ['Fixed amount', 'Importe fijo'],
+  expected: ['Expected', 'Prevista'],
+  invoiced: ['Invoiced', 'Facturada'],
+  received: ['Received', 'Cobrada'],
+  draft: ['Draft', 'Borrador'],
+  sent_for_signature: ['Sent for signature', 'Enviado a firmar'],
+  signed: ['Signed', 'Firmado'],
+  expired: ['Expired', 'Caducado'],
+};
+
