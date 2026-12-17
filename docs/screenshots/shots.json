@@ -17,7 +17,7 @@
   {
     "file": "04-property-detail.png",
     "who": "admin",
-    "url": "/properties/c0330174-1e95-423f-9983-0852051e93fd"
+    "url": "/properties/a03fdfcd-1d65-49b8-b763-402ce82612e7"
   },
   {
     "file": "05-buyers-list.png",
@@ -32,7 +32,7 @@
   {
     "file": "07-buyer-detail.png",
     "who": "agent",
-    "url": "/buyers/8983d8b0-60a6-4b0b-85c8-25ae15ccc5d0"
+    "url": "/buyers/53beaf7a-d0ab-4a42-9f44-c52a616bc3c4"
   },
   {
     "file": "08-owners.png",
@@ -107,21 +107,46 @@
   {
     "file": "22-buyer-matches.png",
     "who": "agent",
-    "url": "/buyers/8983d8b0-60a6-4b0b-85c8-25ae15ccc5d0"
+    "url": "/buyers/53beaf7a-d0ab-4a42-9f44-c52a616bc3c4"
   },
   {
     "file": "23-buyer-tasks-appointments.png",
     "who": "agent",
-    "url": "/buyers/8983d8b0-60a6-4b0b-85c8-25ae15ccc5d0"
+    "url": "/buyers/53beaf7a-d0ab-4a42-9f44-c52a616bc3c4"
   },
   {
     "file": "24-property-buyers.png",
     "who": "admin",
-    "url": "/properties/c0330174-1e95-423f-9983-0852051e93fd"
+    "url": "/properties/a03fdfcd-1d65-49b8-b763-402ce82612e7"
   },
   {
     "file": "25-settings-automations.png",
     "who": "admin",
     "url": "/settings/automations"
+  },
+  {
+    "file": "26-deals-board.png",
+    "who": "manager",
+    "url": "/deals?view=board"
+  },
+  {
+    "file": "27-deal-detail.png",
+    "who": "agent",
+    "url": "/deals/51f9db66-0ccb-4014-9a02-4b8e8daa5698"
+  },
+  {
+    "file": "28-commissions.png",
+    "who": "manager",
+    "url": "/deals?view=commissions"
+  },
+  {
+    "file": "29-documents.png",
+    "who": "admin",
+    "url": "/documents"
+  },
+  {
+    "file": "30-settings-commissions.png",
+    "who": "admin",
+    "url": "/settings/commissions"
   }
 ]
