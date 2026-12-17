@@ -1,0 +1,68 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { canDoAny, hasFlag, type AccessContext, type Action, type ObjectKey, type PermissionFlag } from '@realvilla/shared';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import { api, ApiError } from './api';
+import { useI18n } from './i18n';
+import type { Me } from './types';
+
+interface Session {
+  me: Me | null;
+  loading: boolean;
+  refresh: () => Promise<void>;
+  can: (object: ObjectKey, action: Action) => boolean;
+  flag: (flag: PermissionFlag) => boolean;
+}
+
+const Ctx = createContext<Session | null>(null);
+
+export const ME_KEY = ['me'];
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const { setLocale, locale } = useI18n();
+  const q = useQuery({
+    queryKey: ME_KEY,
+    queryFn: async () => {
+      try {
+        return await api.get<Me>('/auth/me');
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
+    staleTime: 60_000,
+    retry: false,
+  });
+  const me = q.data ?? null;
+  useEffect(() => {
+    if (me && me.user.locale !== locale) setLocale(me.user.locale);
+    // Only follow the user's saved language when they sign in or change it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me?.user.locale]);
+
+  const ctx = (): AccessContext | null =>
+    me ? { userId: me.user.id, role: me.role as AccessContext['role'], agencyVisibility: me.agency.colleagueVisibility } : null;
+
+  const value: Session = {
+    me,
+    loading: q.isLoading,
+    refresh: async () => {
+      await qc.invalidateQueries({ queryKey: ME_KEY });
+    },
+    can: (object, action) => {
+      const c = ctx();
+      return !!c && canDoAny(c, object, action);
+    },
+    flag: (f) => {
+      const c = ctx();
+      return !!c && hasFlag(c, f);
+    },
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useSession() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('SessionProvider missing');
+  return v;
+}

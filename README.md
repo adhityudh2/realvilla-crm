@@ -53,7 +53,8 @@ pnpm install
 cp packages/server/.env.example packages/server/.env   # then set APP_SECRET (openssl rand -hex 32)
 
 # database (adjust to your local Postgres)
-createuser -s realvilla && createdb -O realvilla realvilla_crm
+createuser realvilla && psql -c "ALTER USER realvilla PASSWORD 'realvilla'"
+createdb -O realvilla realvilla_crm && createdb -O realvilla realvilla_crm_test
 
 pnpm --filter @realvilla/shared build
 pnpm --filter @realvilla/server build
@@ -67,6 +68,14 @@ pnpm dev    # API on :3001, app on :5173
 `create-admin` prints an invitation link. Open it to set the Super Admin password and two-factor sign-in.
 Without `RESEND_API_KEY`, all emails (invitations, password resets) are printed in the server log instead
 of being sent.
+
+## The app
+
+`packages/front` is a React app (Vite). In development it calls the API through Vite's proxy, so the session
+cookie stays on one origin. It is in English and Spanish; each user picks a language in their profile.
+Built so far: sign-in with two-step, invitations, password reset, profile and sessions, and the admin
+settings (users, roles and permissions, pipelines, lists, tags, fields, agency, activity log).
+See [docs/PHASES.md](docs/PHASES.md) for what comes next.
 
 ## Tests
 
