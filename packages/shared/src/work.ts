@@ -34,7 +34,7 @@ export const TASK_RECURRENCES = ['none', 'daily', 'weekly', 'monthly'] as const;
 export type TaskRecurrence = (typeof TASK_RECURRENCES)[number];
 
 /** Records a task or an appointment can be linked to. */
-export const WORK_LINK_OBJECTS = ['buyer', 'owner', 'property'] as const;
+export const WORK_LINK_OBJECTS = ['buyer', 'owner', 'property', 'deal'] as const;
 export type WorkLinkObject = (typeof WORK_LINK_OBJECTS)[number];
 
 // ---------- matching ----------

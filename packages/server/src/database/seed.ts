@@ -82,7 +82,7 @@ export async function seedDefaults(db: DataSource) {
           position,
           requiresReason: s.requiresReason ?? false,
           requiredFields: s.requiredFields ?? [],
-          requiredDocuments: [],
+          requiredDocuments: s.requiredDocuments ?? [],
         })),
       );
     }

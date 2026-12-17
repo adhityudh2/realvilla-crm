@@ -7,6 +7,8 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { PropertyMatches } from '../work/Matches';
 import { RecordEvents, RecordTasks } from '../work/shared';
+import { RecordDeals } from '../deals/shared';
+import { RecordDocuments } from '../documents/shared';
 import type { FieldMeta } from '../../types';
 import { Avatar, ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { FieldInput } from '../../FieldInput';
@@ -38,6 +40,8 @@ const TABS = [
   { key: 'other', groups: [] as string[], en: 'Other fields', es: 'Otros campos' },
   { key: 'matches', groups: [] as string[], en: 'Buyers', es: 'Compradores' },
   { key: 'work', groups: [] as string[], en: 'Tasks and appointments', es: 'Tareas y citas' },
+  { key: 'deals', groups: [] as string[], en: 'Deals', es: 'Operaciones' },
+  { key: 'documents', groups: [] as string[], en: 'Documents', es: 'Documentos' },
   { key: 'team', groups: [] as string[], en: 'Team', es: 'Equipo' },
   { key: 'history', groups: [] as string[], en: 'History', es: 'Historial' },
 ] as const;
@@ -416,6 +420,8 @@ export function PropertyDetailPage() {
     if (t.key === 'team' || t.key === 'history') return true;
     if (t.key === 'matches') return can('buyer', 'view');
     if (t.key === 'work') return can('task', 'view') || can('event', 'view');
+    if (t.key === 'deals') return can('deal', 'view');
+    if (t.key === 'documents') return can('document', 'view');
     return t.groups.some(canReadGroup);
   });
   const currentTab = visibleTabs.find((t) => t.key === tab) ?? visibleTabs[0]!;
@@ -516,6 +522,8 @@ export function PropertyDetailPage() {
             <RecordTasks objectKey="property" recordId={p.id} recordName={p.reference} />
           </div>
         )}
+        {currentTab.key === 'deals' && <RecordDeals filter={{ propertyId: p.id }} defaults={{ property: { id: p.id, name: [p.reference, p.titleEs || p.titleEn].filter(Boolean).join(' · ') } }} />}
+        {currentTab.key === 'documents' && <RecordDocuments objectKey="property" recordId={p.id} canAdd={p.permissions.edit} />}
         {currentTab.key === 'team' && <TeamTab p={p} onSaved={setSaved} />}
         {currentTab.key === 'history' && <HistoryTab p={p} />}
         {!['characteristics', 'media', 'other', 'team', 'history'].includes(currentTab.key) && currentTab.groups.map((g) => renderGroup(g))}

@@ -42,6 +42,13 @@ import { CalendarService } from './modules/work/calendar.service';
 import { TasksService } from './modules/work/tasks.service';
 import { WorkController } from './modules/work/work.controller';
 import { WorkLinksService } from './modules/work/work-links.service';
+import { DealAccessService } from './modules/deals/deal-access.service';
+import { DealsController } from './modules/deals/deals.controller';
+import { DealsService } from './modules/deals/deals.service';
+import { DocumentsController } from './modules/documents/documents.controller';
+import { DocumentsService } from './modules/documents/documents.service';
+import { OwnerReportController } from './modules/reports/owner-report.controller';
+import { OwnerReportService } from './modules/reports/owner-report.service';
 
 @Module({
   imports: [
@@ -69,6 +76,9 @@ import { WorkLinksService } from './modules/work/work-links.service';
     ImportsController,
     NotificationsController,
     WorkController,
+    DealsController,
+    DocumentsController,
+    OwnerReportController,
   ],
   providers: [
     AuditService,
@@ -91,6 +101,10 @@ import { WorkLinksService } from './modules/work/work-links.service';
     TasksService,
     AutomationsService,
     ImportsService,
+    DealAccessService,
+    DealsService,
+    DocumentsService,
+    OwnerReportService,
     { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

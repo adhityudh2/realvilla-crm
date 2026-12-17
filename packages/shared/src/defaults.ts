@@ -1,6 +1,7 @@
 import { ObjectKey, VisibilityMode } from './permissions';
 import { DEFAULT_WORKING_HOURS, WorkingHours } from './contacts';
 import { AutomationSettings, DEFAULT_AUTOMATIONS } from './work';
+import { CommissionSettings, DEFAULT_COMMISSION_SETTINGS } from './deals';
 
 export type Localized = { en: string; es: string };
 
@@ -72,6 +73,8 @@ export interface StageDefinition {
   kind: 'open' | 'won' | 'lost' | 'paused';
   requiresReason?: boolean;
   requiredFields?: string[];
+  /** Document categories the stage expects: shown as a checklist on the record. */
+  requiredDocuments?: string[];
 }
 
 const s = (key: string, en: string, es: string, color: string, kind: StageDefinition['kind'] = 'open', extra: Partial<StageDefinition> = {}): StageDefinition => ({ key, label: { en, es }, color, kind, ...extra });
@@ -110,14 +113,14 @@ export const DEFAULT_PIPELINES: Record<'buyer' | 'owner' | 'property' | 'deal', 
     s('withdrawn', 'Withdrawn', 'Retirado', 'red', 'lost'),
   ],
   deal: [
-    s('offer_made', 'Offer made', 'Oferta realizada', 'sky'),
+    s('offer_made', 'Offer made', 'Oferta realizada', 'sky', 'open', { requiredFields: ['offerAmount'] }),
     s('counter_offer', 'Counter-offer', 'Contraoferta', 'blue'),
-    s('accepted', 'Accepted', 'Aceptada', 'indigo'),
-    s('reservation', 'Reservation', 'Reserva', 'violet'),
-    s('arras_signed', 'Arras signed', 'Arras firmadas', 'orange'),
-    s('financing', 'Financing', 'Financiación', 'amber'),
-    s('notary_scheduled', 'Notary scheduled', 'Notaría programada', 'teal'),
-    s('completed', 'Completed', 'Completada', 'green', 'won'),
+    s('accepted', 'Accepted', 'Aceptada', 'indigo', 'open', { requiredFields: ['agreedPrice'] }),
+    s('reservation', 'Reservation', 'Reserva', 'violet', 'open', { requiredFields: ['reservationDeposit', 'reservationDate'], requiredDocuments: ['reservation_contract', 'deposit_receipt'] }),
+    s('arras_signed', 'Arras signed', 'Arras firmadas', 'orange', 'open', { requiredFields: ['arrasDeposit', 'arrasSignedAt', 'completionDeadline'], requiredDocuments: ['arras_contract', 'nota_simple'] }),
+    s('financing', 'Financing', 'Financiación', 'amber', 'open', { requiredDocuments: ['mortgage_preapproval'] }),
+    s('notary_scheduled', 'Notary scheduled', 'Notaría programada', 'teal', 'open', { requiredFields: ['notaryAt'], requiredDocuments: ['id_document', 'energy_certificate'] }),
+    s('completed', 'Completed', 'Completada', 'green', 'won', { requiredFields: ['deedDate', 'finalPrice'], requiredDocuments: ['deed', 'invoice'] }),
     s('fallen_through', 'Fallen through', 'Caída', 'red', 'lost', { requiresReason: true }),
   ],
 };
@@ -209,6 +212,8 @@ export const DEFAULT_LISTS: ListDefinition[] = [
     ['reservation_contract', 'Reservation contract', 'Contrato de reserva'],
     ['arras_contract', 'Arras contract', 'Contrato de arras'],
     ['deed', 'Deed of sale', 'Escritura de compraventa'],
+    ['offer_document', 'Signed offer', 'Oferta firmada'],
+    ['deposit_receipt', 'Deposit receipt', 'Justificante de la señal'],
     ['viewing_report', 'Viewing report', 'Informe de visita'],
     ['invoice', 'Invoice', 'Factura'],
     ['other', 'Other', 'Otro'],
@@ -221,6 +226,9 @@ export const DEFAULT_LISTS: ListDefinition[] = [
     ['financing_refused', 'Financing refused', 'Financiación denegada'],
     ['sold_privately', 'Sold privately', 'Vendido por su cuenta'],
     ['agreement_expired', 'Agreement expired', 'Encargo vencido'],
+    ['buyer_withdrew', 'Buyer withdrew', 'El comprador se retiró'],
+    ['seller_withdrew', 'Seller withdrew', 'El vendedor se retiró'],
+    ['legal_issue', 'Legal or registry problem', 'Problema legal o registral'],
     ['other', 'Other', 'Otro'],
   ]),
   l('banks', 'Banks', 'Bancos', [
@@ -288,6 +296,8 @@ export interface AgencySettings {
   sessionTimeoutMinutes: number;
   /** Automatic follow-ups, each switched on or off by the admin. */
   automations: AutomationSettings;
+  /** Tax on fees and the default commission splits (Settings > Commissions). */
+  commissions: CommissionSettings;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -309,4 +319,5 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   currency: 'EUR',
   sessionTimeoutMinutes: 480,
   automations: DEFAULT_AUTOMATIONS,
+  commissions: DEFAULT_COMMISSION_SETTINGS,
 };

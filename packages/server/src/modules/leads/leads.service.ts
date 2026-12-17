@@ -25,6 +25,7 @@ import { env } from '../../config/env';
 import {
   Buyer,
   ConsentRecord,
+  Deal,
   FieldGroup,
   MediaFile,
   OptionListItem,
@@ -38,6 +39,8 @@ import {
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { ContactRecord, ContactsService } from '../contacts/contacts.service';
+import { DealsService } from '../deals/deals.service';
+import { DocumentsService } from '../documents/documents.service';
 import { MediaService } from '../media/media.controller';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
@@ -97,6 +100,8 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
     private readonly settings: SettingsService,
     private readonly media: MediaService,
     private readonly audit: AuditService,
+    private readonly deals: DealsService,
+    private readonly documents: DocumentsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -286,13 +291,49 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
         await this.contacts.addActivity(tx, 'property', property.id, 'website_form', null, `${displayName(record)}: ${p.form.replace('_', ' ')}`, { submissionId: sub.id, objectKey: object, recordId: record.id });
       }
       await this.storeConsent(tx, object, record, sub, p, at);
+      // "Make an offer" on a listing starts a deal, with the form's files filed on it.
+      let deal: { deal: Deal; moved: string[] } | null = null;
+      if (p.offer && property && object === 'buyer' && Number(p.offer.amount) > 0) {
+        const validUntil = p.offer.validUntil ? new Date(p.offer.validUntil) : null;
+        deal = await this.deals.insert(
+          tx,
+          {
+            buyerId: record.id,
+            propertyId: property.id,
+            offerAmount: Number(p.offer.amount),
+            offerExpiresAt: validUntil && !Number.isNaN(validUntil.getTime()) ? validUntil : null,
+            conditions: p.offer.conditions?.trim() ?? '',
+            source: 'website',
+            submissionId: sub.id,
+          },
+          null,
+        );
+        if (p.offer.depositAmount && Number(p.offer.depositAmount) > 0) {
+          await tx.getRepository(Deal).update({ id: deal.deal.id }, { reservationDeposit: Number(p.offer.depositAmount) });
+          deal.deal.reservationDeposit = Number(p.offer.depositAmount);
+        }
+        for (const f of sub.files ?? []) {
+          const file = await tx.getRepository(MediaFile).findOne({ where: { id: f.fileId } });
+          if (!file) continue;
+          const offerPdf = f.kind === 'offerPdf';
+          await this.documents.insert(
+            tx,
+            'deal',
+            deal.deal.id,
+            { category: offerPdf ? 'offer_document' : 'deposit_receipt', title: offerPdf ? `Offer ${property.reference}` : `Deposit receipt ${property.reference}` },
+            file,
+            null,
+          );
+        }
+      }
       sub.recordId = record.id;
       sub.assignedUserId = record.responsibleUserId;
       await tx.getRepository(WebsiteSubmission).save(sub);
-      return { record, created };
+      return { record, created, deal };
     });
 
     const { record, created } = result;
+    if (result.deal) await this.deals.afterChange(null, result.deal.deal, result.deal.moved);
     const who = record.responsibleUserId ? [record.responsibleUserId] : await this.notifications.managers();
     const extra = property && property.responsibleUserId && property.responsibleUserId !== record.responsibleUserId ? [property.responsibleUserId] : [];
     const label = FORM_LABEL[p.form];

@@ -114,6 +114,10 @@ export const ACTIVITY_LABELS: Record<string, [string, string]> = {
   viewing_report: ['Viewing report', 'Informe de visita'],
   task_done: ['Task done', 'Tarea hecha'],
   matches_sent: ['Properties sent', 'Inmuebles enviados'],
+  document: ['Document added', 'Documento añadido'],
+  deal: ['Deal', 'Operación'],
+  offer: ['Offer', 'Oferta'],
+  owner_report: ['Owner report sent', 'Informe al propietario enviado'],
 };
 
 export const CONSENT_LABELS: Record<string, [string, string]> = {

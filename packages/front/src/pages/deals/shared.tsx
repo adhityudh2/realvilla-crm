@@ -1,0 +1,202 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CommissionBreakdown, CommissionSplit } from '@realvilla/shared';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../../api';
+import { useSession } from '../../auth';
+import { useI18n } from '../../i18n';
+import { OPTION_LABELS } from '../../labels';
+import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX } from '../../ui';
+import { formatPrice, useLabels } from '../properties/shared';
+import { RecordPicker, type LinkLabel } from '../work/shared';
+
+export interface DealRow extends Record<string, unknown> {
+  id: string;
+  title: string;
+  stage: string;
+  stageChangedAt: string;
+  stageReason: string | null;
+  buyerId: string;
+  propertyId: string;
+  ownerId: string | null;
+  responsibleUserId: string | null;
+  source: 'manual' | 'website';
+  createdAt: string;
+  updatedAt: string;
+  buyerName: string;
+  ownerName: string;
+  property: { id: string; reference: string; title: string; price: number | null; status: string } | null;
+  responsibleName: string;
+  sellingAgentName: string;
+  listingAgentId: string | null;
+  listingAgentName: string;
+  fieldAccess: Record<string, 'none' | 'read' | 'edit'>;
+  commission?: CommissionBreakdown;
+  splits?: CommissionSplit[];
+  custom?: Record<string, unknown>;
+}
+
+export interface DealOffer {
+  id: string;
+  party: 'buyer' | 'seller';
+  amount: number;
+  conditions: string;
+  offeredAt: string;
+  expiresAt: string | null;
+  status: 'open' | 'accepted' | 'rejected' | 'superseded';
+  createdById: string | null;
+}
+
+export interface DealDetail extends DealRow {
+  offers: DealOffer[];
+  checklist: { stage: string; documents: { category: string; present: boolean }[] }[];
+  can: { edit: boolean; delete: boolean; assign: boolean; editCommission: boolean };
+}
+
+export const SPLIT_ROLE_LABELS: Record<string, [string, string]> = {
+  agency: ['Agency', 'Agencia'],
+  listing: ['Listing agent', 'Captador'],
+  selling: ['Buyer’s agent', 'Agente del comprador'],
+  other: ['Other', 'Otro'],
+};
+
+export function useOptionLabel() {
+  const { tx } = useI18n();
+  return (key: string | null | undefined) => {
+    if (!key) return '';
+    const l = OPTION_LABELS[key];
+    return l ? tx(l[0], l[1]) : key.replace(/_/g, ' ');
+  };
+}
+
+export function useDealStages() {
+  const labels = useLabels();
+  const stages = labels.meta?.pipelines.find((p) => p.objectKey === 'deal')?.stages ?? [];
+  return { ...labels, stages, stage: (key: string) => stages.find((s) => s.key === key) };
+}
+
+export function DealStageBadge({ stage }: { stage: string }) {
+  const { pick } = useI18n();
+  const s = useDealStages().stage(stage);
+  const color = STAGE_COLOR_HEX[s?.color ?? 'gray'] ?? '#8a8a8a';
+  return (
+    <span className="badge" style={{ background: `${color}1f`, color }}>
+      {s ? pick(s.labelEn, s.labelEs) : stage}
+    </span>
+  );
+}
+
+/** The price a deal is at now: final, agreed, or the last offer. */
+export const dealPrice = (d: Record<string, unknown>): number | null =>
+  (d.finalPrice as number | null | undefined) ?? (d.agreedPrice as number | null | undefined) ?? (d.offerAmount as number | null | undefined) ?? null;
+
+export interface NewDealDefaults {
+  buyer?: LinkLabel;
+  property?: LinkLabel;
+}
+
+/** Starting a deal: the buyer, the property and the first offer. */
+export function NewDealModal({ defaults, onClose }: { defaults?: NewDealDefaults; onClose: () => void }) {
+  const { tx } = useI18n();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [buyer, setBuyer] = useState<LinkLabel | null>(defaults?.buyer ?? null);
+  const [property, setProperty] = useState<LinkLabel | null>(defaults?.property ?? null);
+  const [amount, setAmount] = useState('');
+  const [expires, setExpires] = useState('');
+  const [conditions, setConditions] = useState('');
+  const create = useMutation({
+    mutationFn: () =>
+      api.post<DealDetail>('/deals', {
+        buyerId: buyer!.id,
+        propertyId: property!.id,
+        offerAmount: Number(amount),
+        ...(expires ? { offerExpiresAt: new Date(expires).toISOString() } : {}),
+        ...(conditions.trim() ? { conditions: conditions.trim() } : {}),
+      }),
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ['deals'] });
+      navigate(`/deals/${d.id}`);
+    },
+  });
+  const ready = buyer && property && Number(amount) > 0;
+  return (
+    <Modal
+      title={tx('New deal', 'Nueva operación')}
+      onClose={onClose}
+      footer={<button className="btn primary" disabled={!ready || create.isPending} onClick={() => create.mutate()}>{tx('Start the deal', 'Abrir la operación')}</button>}
+    >
+      <div className="stack">
+        <Field label={tx('Buyer', 'Comprador')}>
+          {buyer ? (
+            <div className="row"><strong>{buyer.name}</strong>{!defaults?.buyer && <button className="btn ghost small" onClick={() => setBuyer(null)}>{tx('Change', 'Cambiar')}</button>}</div>
+          ) : (
+            <RecordPicker object="buyer" onPick={setBuyer} />
+          )}
+        </Field>
+        <Field label={tx('Property', 'Inmueble')}>
+          {property ? (
+            <div className="row"><strong>{property.name}</strong>{!defaults?.property && <button className="btn ghost small" onClick={() => setProperty(null)}>{tx('Change', 'Cambiar')}</button>}</div>
+          ) : (
+            <RecordPicker object="property" onPick={setProperty} />
+          )}
+        </Field>
+        <div className="grid2">
+          <Field label={tx('Offer (€)', 'Oferta (€)')}>
+            <input className="input" type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+          <Field label={tx('Offer valid until (optional)', 'Oferta válida hasta (opcional)')}>
+            <input className="input" type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} />
+          </Field>
+        </div>
+        <Field label={tx('Conditions (optional)', 'Condiciones (opcional)')}>
+          <textarea className="input" rows={2} value={conditions} onChange={(e) => setConditions(e.target.value)} placeholder={tx('Subject to mortgage, furniture included…', 'Sujeta a hipoteca, muebles incluidos…')} />
+        </Field>
+        <p className="small muted" style={{ margin: 0 }}>{tx('The owner is taken from the property. The buyer and owner move to their negotiating stages.', 'El propietario se toma del inmueble. Comprador y propietario pasan a sus etapas de negociación.')}</p>
+        <ErrorAlert error={create.error} />
+      </div>
+    </Modal>
+  );
+}
+
+/** Deals for one buyer, owner or property, shown on that record. */
+export function RecordDeals({ filter, defaults }: { filter: { buyerId?: string; ownerId?: string; propertyId?: string }; defaults?: NewDealDefaults }) {
+  const { tx, locale, formatDate } = useI18n();
+  const { can } = useSession();
+  const [creating, setCreating] = useState(false);
+  const query = new URLSearchParams(filter as Record<string, string>).toString();
+  const list = useQuery({ queryKey: ['deals', 'record', query], queryFn: () => api.get<{ items: DealRow[] }>(`/deals?${query}`), enabled: can('deal', 'view') });
+  if (!can('deal', 'view')) return null;
+  return (
+    <div className="stack tight">
+      <div className="row">
+        <h3 style={{ margin: 0 }}>{tx('Deals', 'Operaciones')}</h3>
+        <span className="spacer" />
+        {can('deal', 'create') && (defaults?.buyer || defaults?.property) && <button className="btn small" onClick={() => setCreating(true)}>{tx('New deal', 'Nueva operación')}</button>}
+      </div>
+      {list.isLoading ? (
+        <Loading />
+      ) : list.data?.items.length ? (
+        <table className="table">
+          <tbody>
+            {list.data.items.map((d) => (
+              <tr key={d.id}>
+                <td>
+                  <Link className="row-link" to={`/deals/${d.id}`}>{d.title}</Link>
+                  <div className="small muted">{[d.buyerName, d.property?.reference].filter(Boolean).join(' · ')}</div>
+                </td>
+                <td><DealStageBadge stage={d.stage} /></td>
+                <td className="small">{dealPrice(d) !== null ? formatPrice(dealPrice(d), locale) : ''}</td>
+                <td className="small muted hide-mobile">{formatDate(d.updatedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="small muted" style={{ margin: 0 }}>{tx('No deals yet.', 'Aún no hay operaciones.')}</p>
+      )}
+      <ErrorAlert error={list.error} />
+      {creating && <NewDealModal defaults={defaults} onClose={() => setCreating(false)} />}
+    </div>
+  );
+}

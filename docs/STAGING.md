@@ -14,7 +14,7 @@ The live staging copy is the Vercel project `realvilla-crm-front`: https://realv
   runs the migrations and adds the demo team, buyers, owners, tasks and appointments. The website listings are read
   from the live website (read only, nothing is written there).
 - Background jobs (lead escalation, automations) do not run here, because a serverless function only runs while it
-  answers a request. Uploaded photos are kept only for a short while (`/tmp`).
+  answers a request. Uploaded photos and documents are kept only for a short while (`/tmp`), so on staging a file can disappear after upload; the real server keeps them on disk.
 
 ## Vercel project settings
 

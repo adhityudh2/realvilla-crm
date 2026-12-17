@@ -11,6 +11,9 @@ import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { ConsentRecords, HistoryTab, MergeModal, OwnerPropertiesTab, PortalLinksTab, TeamTab, TimelineTab } from './Tabs';
 import { BuyerMatches } from '../work/Matches';
 import { RecordEvents, RecordTasks } from '../work/shared';
+import { RecordDeals } from '../deals/shared';
+import { RecordDocuments } from '../documents/shared';
+import { OwnerReportModal } from './OwnerReport';
 import { OBJECTS, StageBadge, useAgentName, useStages, waNumber, type ContactDetail, type DuplicateMatch } from './shared';
 
 type Draft = Record<string, unknown>;
@@ -26,6 +29,8 @@ const TABS: Record<ContactObject, { key: string; groups: string[]; en: string; e
     { key: 'finances', groups: ['finances'], en: 'Finances', es: 'Finanzas' },
     { key: 'search', groups: ['search'], en: 'What they want', es: 'Qué busca' },
     { key: 'matches', groups: [], en: 'Matches', es: 'Coincidencias' },
+    { key: 'deals', groups: [], en: 'Deals', es: 'Operaciones' },
+    { key: 'documents', groups: [], en: 'Documents', es: 'Documentos' },
     { key: 'portal', groups: [], en: 'Portal links', es: 'Enlaces de portales' },
     { key: 'notes', groups: ['notes'], en: 'Notes', es: 'Notas' },
     { key: 'consent', groups: ['consent'], en: 'Consent', es: 'Consentimiento' },
@@ -38,6 +43,8 @@ const TABS: Record<ContactObject, { key: string; groups: string[]; en: string; e
     { key: 'timeline', groups: [], en: 'Timeline', es: 'Cronología' },
     { key: 'work', groups: [], en: 'Tasks and appointments', es: 'Tareas y citas' },
     { key: 'properties', groups: [], en: 'Properties', es: 'Inmuebles' },
+    { key: 'deals', groups: [], en: 'Deals', es: 'Operaciones' },
+    { key: 'documents', groups: [], en: 'Documents', es: 'Documentos' },
     { key: 'valuation', groups: ['valuation'], en: 'Valuation', es: 'Valoración' },
     { key: 'confidential', groups: ['confidential'], en: 'Confidential', es: 'Confidencial' },
     { key: 'agreement', groups: ['agreement'], en: 'Agreement', es: 'Encargo' },
@@ -70,6 +77,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const [merging, setMerging] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const c = q.data;
 
   const setSaved = (data: ContactDetail | { id: string; visibility: 'none' }) => {
@@ -168,6 +176,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
     if (t.key === 'work') return can('task', 'view') || can('event', 'view');
     if (t.key === 'matches') return c.visibility !== 'limited' && can('property', 'view');
     if (t.key === 'properties') return c.visibility !== 'limited';
+    if (t.key === 'deals') return c.visibility !== 'limited' && can('deal', 'view');
+    if (t.key === 'documents') return c.visibility !== 'limited' && can('document', 'view');
     if (t.key === 'other') return (fieldsByGroup.get('__other') ?? []).some((f) => canRead(f.fieldGroupKey));
     return t.groups.some(canRead);
   });
@@ -239,6 +249,9 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           {c.phone && <a className="btn small" href={`tel:${c.phone}`}>{tx('Call', 'Llamar')}</a>}
           {wa && <a className="btn small" href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer noopener">WhatsApp</a>}
           {c.email && <a className="btn small" href={`mailto:${c.email}`}>Email</a>}
+          {object === 'owner' && c.visibility === 'full' && (
+            <button className="btn small" onClick={() => setReporting(true)}>{tx('Owner report', 'Informe al propietario')}</button>
+          )}
           {needsContact && c.permissions.edit && (
             <button className="btn small gold" disabled={contacted.isPending} onClick={() => contacted.mutate()}>{tx('Mark as contacted', 'Marcar como contactado')}</button>
           )}
@@ -295,6 +308,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           </div>
         )}
         {current.key === 'properties' && <OwnerPropertiesTab c={c} />}
+        {current.key === 'deals' && <RecordDeals filter={object === 'buyer' ? { buyerId: c.id } : { ownerId: c.id }} defaults={object === 'buyer' ? { buyer: { id: c.id, name } } : undefined} />}
+        {current.key === 'documents' && <RecordDocuments objectKey={object} recordId={c.id} canAdd={c.permissions.edit} />}
         {current.key === 'team' && <TeamTab object={object} c={c} onSaved={setSaved} />}
         {current.key === 'history' && <HistoryTab object={object} c={c} />}
         {current.key === 'search' && renderGroup('search', <SearchEditor value={criteria} disabled={!canEdit('search')} onChange={(v) => setDraft((d) => ({ ...d, searchCriteria: v }))} />)}
@@ -308,7 +323,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
             ))}
           </div>
         )}
-        {!['timeline', 'portal', 'properties', 'team', 'history', 'search', 'consent', 'other'].includes(current.key) && <div className="stack">{current.groups.map((g) => renderGroup(g))}</div>}
+        {!['timeline', 'portal', 'properties', 'deals', 'documents', 'team', 'history', 'search', 'consent', 'other'].includes(current.key) && <div className="stack">{current.groups.map((g) => renderGroup(g))}</div>}
       </div>
 
       {dirty && (
@@ -329,6 +344,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
       </div>
 
       {stageTarget && <StageModal object={object} c={c} target={stageTarget} onClose={() => setStageTarget(null)} onSaved={setSaved} />}
+      {reporting && <OwnerReportModal ownerId={c.id} defaultLocale={c.preferredLanguage === 'en' ? 'en' : 'es'} canSend={c.permissions.edit} onClose={() => setReporting(false)} />}
       {merging && <MergeModal object={object} c={c} onClose={() => setMerging(false)} onSaved={setSaved} />}
       {reviewing && <ReviewModal object={object} c={c} onClose={() => setReviewing(false)} onSaved={setSaved} />}
       {confirmDelete && (

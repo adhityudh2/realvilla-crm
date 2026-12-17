@@ -9,11 +9,15 @@ import { I18nProvider } from './i18n';
 import { ForgotPasswordPage, InvitePage, LoginPage, ResetPasswordPage } from './pages/Auth';
 import { ContactDetailPage } from './pages/contacts/Detail';
 import { ContactsPage } from './pages/contacts/List';
+import { DealDetailPage } from './pages/deals/Detail';
+import { DealsPage } from './pages/deals/List';
+import { DocumentsPage } from './pages/documents/List';
 import { LeadsInboxPage } from './pages/leads/Inbox';
 import { PropertyDetailPage } from './pages/properties/Detail';
 import { PropertiesPage } from './pages/properties/List';
 import { AgencyPage } from './pages/settings/Agency';
 import { AuditPage } from './pages/settings/Audit';
+import { CommissionsPage } from './pages/settings/Commissions';
 import { ListsPage, PipelinesPage, TagsPage } from './pages/settings/Customize';
 import { FieldsPage } from './pages/settings/Fields';
 import { ImportPage } from './pages/settings/Import';
@@ -79,6 +83,9 @@ function App() {
         <Route path="owners" element={<ContactsPage key="owner" object="owner" />} />
         <Route path="owners/:id" element={<ContactDetailPage key="owner" object="owner" />} />
         <Route path="leads" element={<LeadsInboxPage />} />
+        <Route path="deals" element={<DealsPage />} />
+        <Route path="deals/:id" element={<DealDetailPage />} />
+        <Route path="documents" element={<DocumentsPage />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="settings" element={<SettingsLayout />}>
@@ -93,6 +100,7 @@ function App() {
           <Route path="website" element={<RequireFlag flag="settings.manage"><WebsitePage /></RequireFlag>} />
           <Route path="import" element={<RequireFlag flag="settings.manage"><ImportPage /></RequireFlag>} />
           <Route path="automations" element={<RequireFlag flag="settings.manage"><AutomationsPage /></RequireFlag>} />
+          <Route path="commissions" element={<RequireFlag flag="settings.manage"><CommissionsPage /></RequireFlag>} />
           <Route path="agency" element={<RequireFlag flag="settings.manage"><AgencyPage /></RequireFlag>} />
           <Route path="audit" element={<RequireFlag flag="audit.read"><AuditPage /></RequireFlag>} />
         </Route>

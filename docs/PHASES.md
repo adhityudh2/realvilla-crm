@@ -9,7 +9,7 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 2 | Buyers, owners and leads: contacts import, website forms create leads, duplicates, consent | Luis’s existing contacts are imported and every website form arrives in the CRM as a lead. | Built; the website side is ready in realvilla-web and needs the shared secret and a deploy. Importing Luis's contacts waits for his file |
 | 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | Built, waiting for review. Google and Outlook calendar sync comes with the integrations in phase 7 |
 | **Release 1** | First version used by the team | | |
-| 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | |
+| 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
 | 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | |
 | 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | |
 | 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | |
@@ -68,3 +68,19 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   card with the buyer confirmation, tasks (own and team), the home page's day, buyer matches with the send preview,
   the tasks and appointments tab on records, matching buyers on a property, and the automation rules. The pictures
   are in [docs/screenshots](screenshots).
+
+## Phase 4 checks
+
+- API tests (`pnpm test`): a deal starts from a buyer, a property and an offer, takes the owner from the property and
+  the seller's fee from the owner's agreement, and moves the buyer and owner stages; an offer's expiry becomes a task;
+  offer rounds and counter-offers are kept and accepting one sets the agreed price; each stage asks for its fields
+  (reservation deposit and date, arras deposit and dates, notary, deed) and lists the documents still missing;
+  documents are kept on a record with versions, checked by file type, hidden from roles that may not see them, and
+  signed only with who signed and when; commission splits must add up to 100% and only a manager edits them, while
+  an agent sees their own share; a deal that falls through needs a reason and what happens to the deposit, and frees
+  the property, the buyer and the owner; a website offer becomes a deal with its deposit receipt; the owner report
+  leaves out buyer names and is emailed in the owner's language.
+- Screens (staging, made-up demo data): deals as a list, a board by stage and a commissions view; the deal page with
+  its stage bar, offers, missing documents, key dates, commission split and timeline; the documents page with
+  expiring documents; deals and documents tabs on buyers, owners and properties; the owner report with print to PDF
+  and email; commission settings with split templates.

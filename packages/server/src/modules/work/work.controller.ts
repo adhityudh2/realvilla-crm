@@ -65,6 +65,7 @@ const markSchema = z.object({ propertyId: uuid, state: z.enum(MATCH_STATES).null
 const sendSchema = z.object({ propertyIds: z.array(uuid).min(1).max(20), channel: z.enum(['email', 'whatsapp']), locale: z.enum(['en', 'es']).optional(), text: z.string().max(10_000).optional() });
 const previewSchema = z.object({ propertyIds: z.array(uuid).min(1).max(20), locale: z.enum(['en', 'es']).optional() });
 
+const eventLinkObject = (v?: string): 'buyer' | 'owner' | 'property' | undefined => (['buyer', 'owner', 'property'].includes(v ?? '') ? (v as 'buyer' | 'owner' | 'property') : undefined);
 const linkObject = (v?: string): WorkLinkObject | undefined => (WORK_LINK_OBJECTS as readonly string[]).includes(v ?? '') ? (v as WorkLinkObject) : undefined;
 
 @Controller()
@@ -82,7 +83,7 @@ export class WorkController {
   events(@Auth() auth: AuthState, @Query() q: Record<string, string | undefined>) {
     if (!q.from || !q.to) throw new BadRequestException({ code: 'VALIDATION', message: 'Give from and to.' });
     const userIds = q.userIds ? q.userIds.split(',').filter((u) => uuid.safeParse(u).success).slice(0, 50) : undefined;
-    return this.calendar.list(auth, { from: q.from, to: q.to, userIds, objectKey: linkObject(q.objectKey), recordId: q.recordId && uuid.safeParse(q.recordId).success ? q.recordId : undefined });
+    return this.calendar.list(auth, { from: q.from, to: q.to, userIds, objectKey: eventLinkObject(q.objectKey), recordId: q.recordId && uuid.safeParse(q.recordId).success ? q.recordId : undefined });
   }
 
   @Get('calendar/pending-reports')

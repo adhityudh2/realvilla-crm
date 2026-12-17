@@ -14,15 +14,15 @@ const AREAS = [
   { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: true },
   { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true },
   { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true },
-  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: false, phase: 4 },
+  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: true, object: 'deal' as const },
   { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: true },
   { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: true },
-  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: false, phase: 4 },
+  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: true, object: 'document' as const },
   { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: false, phase: 5 },
 ];
 
 export function Shell() {
-  const { me } = useSession();
+  const { me, can } = useSession();
   const { tx, pick } = useI18n();
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -46,7 +46,7 @@ export function Shell() {
           <Logo height={17} light />
           <small>CRM</small>
         </Link>
-        {AREAS.map((a) =>
+        {AREAS.filter((a) => !('object' in a) || !a.object || can(a.object, 'view')).map((a) =>
           a.ready ? (
             <NavLink key={a.to} to={a.to} end={a.to === '/'} className="nav-link">
               <Icon name={a.icon} />

@@ -185,6 +185,7 @@ export class TasksService {
       buyer: rows.filter((t) => t.objectKey === 'buyer').map((t) => t.recordId!),
       owner: rows.filter((t) => t.objectKey === 'owner').map((t) => t.recordId!),
       property: rows.filter((t) => t.objectKey === 'property').map((t) => t.recordId!),
+      deal: rows.filter((t) => t.objectKey === 'deal').map((t) => t.recordId!),
     });
     return rows.map((t) => ({
       ...t,
