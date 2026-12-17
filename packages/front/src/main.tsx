@@ -12,6 +12,7 @@ import { ContactsPage } from './pages/contacts/List';
 import { DealDetailPage } from './pages/deals/Detail';
 import { DealsPage } from './pages/deals/List';
 import { DocumentsPage } from './pages/documents/List';
+import { DashboardPage } from './pages/reports/Dashboard';
 import { LeadsInboxPage } from './pages/leads/Inbox';
 import { MarketingPage } from './pages/marketing/MarketingPage';
 import { PropertyDetailPage } from './pages/properties/Detail';
@@ -77,6 +78,7 @@ function App() {
       <Route path="/invite" element={<InvitePage />} />
       <Route element={<RequireAuth><Shell /></RequireAuth>}>
         <Route index element={<HomePage />} />
+        <Route path="dashboard" element={<DashboardPage />} />
         <Route path="properties" element={<PropertiesPage />} />
         <Route path="properties/:id" element={<PropertyDetailPage />} />
         <Route path="buyers" element={<ContactsPage key="buyer" object="buyer" />} />

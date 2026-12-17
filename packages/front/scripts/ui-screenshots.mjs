@@ -68,6 +68,14 @@ async function fillDemo() {
     const b = await tryCall(who, 'POST', '/contacts/buyers', { values, allowDuplicate: true });
     if (b) buyerIds[values.firstName] = b.id;
   }
+  // Two buyers agreed to see the agency's mortgage advisor, so the advisor's home has something in it.
+  if (users.advisor) {
+    for (const [who, name, status] of [['agent', 'Ana', 'in_study'], ['agent2', 'Bruno', 'pre_approved']]) {
+      if (!buyerIds[name]) continue;
+      await tryCall(who, 'PATCH', `/contacts/buyers/${buyerIds[name]}`, { advisorConsent: true, mortgageStatus: status });
+      await tryCall(who, 'PUT', `/contacts/buyers/${buyerIds[name]}/advisor`, { userId: users.advisor.id });
+    }
+  }
   const owners = [
     ['agent', { firstName: 'Carmen', lastName: 'Delgado', phone: '+34 600 222 301', email: 'carmen.d@example.com', stage: 'valuation_scheduled', leadSource: 'website_valuation' }],
     ['agent', { firstName: 'Peter', lastName: 'Lindqvist', phone: '+46 70 000 0000', email: 'peter.l@example.com', stage: 'on_market', leadSource: 'referral' }],
@@ -248,6 +256,14 @@ async function shoot(data) {
   await run('manager', 'marketing-templates', '/marketing?tab=templates', { full: true });
   await run('admin', 'marketing-brand', '/marketing?tab=brand', { full: true });
   await run('agent', 'marketing-library-agent', '/marketing', { full: true });
+  // Phase 6: dashboards and the financial advisor.
+  await run('manager', 'dashboard-agency', '/dashboard', { full: true });
+  await run('manager', 'dashboard-year', '/dashboard', { full: true, action: tab('Este año') });
+  await run('agent', 'dashboard-agent', '/dashboard', { full: true });
+  if (users.advisor) {
+    await run('advisor', 'advisor-home', '/');
+    if (data.buyerIds.Ana) await run('advisor', 'advisor-buyer', `/buyers/${data.buyerIds.Ana}`, { full: true });
+  }
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

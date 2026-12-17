@@ -61,6 +61,7 @@ const ERRORS_ES: Record<string, string> = {
   ALREADY_SAVED: 'Este anuncio ya está guardado para el comprador.',
   ALREADY_LINKED: 'Este propietario ya está vinculado al inmueble.',
   ALREADY_IMPORTED: 'Este archivo ya se importó. Súbelo de nuevo para volver a importarlo.',
+  ADVISOR_CONSENT: 'Primero registra el consentimiento del comprador para compartir sus datos con el asesor.',
 };
 
 const Ctx = createContext<I18n | null>(null);

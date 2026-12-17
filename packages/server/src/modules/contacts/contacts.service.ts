@@ -49,6 +49,7 @@ import {
   PortalCollection,
   PortalLink,
   RecordShare,
+  Role,
   User,
   WebsiteSubmission,
 } from '../../entities';
@@ -587,6 +588,9 @@ export class ContactsService {
     }
     const before = { ...r, custom: { ...r.custom } };
     Object.assign(r, pick(input, EDITABLE[object]));
+    // Consent withdrawn: the advisor loses the buyer at once.
+    const advisorRemoved = object === 'buyer' && (r as Buyer).advisorConsent !== true && !!(r as Buyer).advisorUserId ? (r as Buyer).advisorUserId : null;
+    if (advisorRemoved) (r as Buyer).advisorUserId = null;
     if (input.custom) r.custom = { ...r.custom, ...input.custom };
     const stages = await this.stages(object);
     const { changing } = await this.applyStage(object, r, input, stages);
@@ -618,6 +622,7 @@ export class ContactsService {
         meta,
       });
     }
+    if (object === 'buyer') await this.afterBuyerUpdate(auth, before as Buyer, saved as Buyer, advisorRemoved, meta);
     const duplicates = contactChanged ? await this.findDuplicates(ctx, saved, { objectKey: object, id }) : [];
     return { record: saved, changed: Object.keys(changed.after), duplicates };
   }
@@ -695,7 +700,15 @@ export class ContactsService {
     if (!canDo(ctx, 'buyer', 'assign', own) && !canDo(ctx, 'buyer', 'edit', own) && !hasFlag(ctx, 'records.reassign')) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot assign an advisor to this buyer.' });
     }
-    if (userId) await this.activeUser(userId);
+    if (userId) {
+      const advisor = await this.activeUser(userId);
+      const role = await this.db.getRepository(Role).findOne({ where: { id: advisor.roleId } });
+      if (!role?.isExternal) throw new BadRequestException({ code: 'VALIDATION', message: 'Pick someone with an outside partner role, such as the financial advisor.' });
+      // The advisor is an outside party: the buyer must have agreed to share their data first.
+      if (r.advisorConsent !== true) {
+        throw new BadRequestException({ code: 'ADVISOR_CONSENT', message: 'Record the buyer\'s consent to share their data with the advisor first.' });
+      }
+    }
     const before = r.advisorUserId;
     r.advisorUserId = userId;
     await this.repo('buyer').save(r);
@@ -704,6 +717,35 @@ export class ContactsService {
       await this.notifications.notify([userId], { type: 'advisor_assigned', title: { en: `New buyer for a financial assessment: ${displayName(r)}`, es: `Nuevo comprador para estudio financiero: ${displayName(r)}` }, objectKey: 'buyer', recordId: id });
     }
     return r;
+  }
+
+  /** The advisor's side of a buyer edit: consent withdrawn, or a new mortgage status for the agent. */
+  private async afterBuyerUpdate(auth: AuthState, before: Buyer, after: Buyer, advisorRemoved: string | null, meta: RequestMeta) {
+    if (advisorRemoved) {
+      await this.audit.log({ userId: auth.user.id, action: 'buyer.advisor_changed', objectKey: 'buyer', recordId: after.id, summary: `${displayName(after)}: consent withdrawn`, before: { advisorUserId: advisorRemoved }, after: { advisorUserId: null }, meta });
+    }
+    if (auth.role.isExternal && before.mortgageStatus !== after.mortgageStatus && after.responsibleUserId) {
+      const label = await this.optionLabel('mortgage_statuses', after.mortgageStatus);
+      await this.notifications.notify([after.responsibleUserId], {
+        type: 'advisor_update',
+        title: {
+          en: `${auth.user.firstName} set ${displayName(after)}'s mortgage to ${label?.en ?? after.mortgageStatus ?? 'none'}`,
+          es: `${auth.user.firstName} ha puesto la hipoteca de ${displayName(after)} en ${label?.es ?? after.mortgageStatus ?? 'ninguna'}`,
+        },
+        objectKey: 'buyer',
+        recordId: after.id,
+      });
+    }
+  }
+
+  private async optionLabel(_list: string, key: string | null): Promise<{ en: string; es: string } | null> {
+    return key ? MORTGAGE_LABELS[key] ?? null : null;
+  }
+
+  /** An outside partner opened a client: kept in the audit log. */
+  async logExternalView(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta) {
+    const r = await this.findOrFail(object, id);
+    await this.audit.log({ userId: auth.user.id, action: `${object}.viewed`, objectKey: object, recordId: id, summary: displayName(r), meta });
   }
 
   /** The admin settles a client registered by two agents. */
@@ -977,6 +1019,15 @@ export class ContactsService {
 }
 
 const isExternalRole = (ctx: AccessContext) => ctx.role.key === 'financial_advisor';
+
+/** The buyer's mortgage approval statuses, for the agent's notice. */
+const MORTGAGE_LABELS: Record<string, { en: string; es: string }> = {
+  not_started: { en: 'not started', es: 'sin empezar' },
+  in_study: { en: 'in study', es: 'en estudio' },
+  pre_approved: { en: 'pre-approved', es: 'preaprobada' },
+  approved: { en: 'approved', es: 'aprobada' },
+  refused: { en: 'refused', es: 'denegada' },
+};
 
 const pick = (input: Record<string, unknown>, keys: string[]) => {
   const out: Record<string, unknown> = {};

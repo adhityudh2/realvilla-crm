@@ -46,6 +46,10 @@ export function AgencyPage() {
       toast(tx('Agency settings saved', 'Ajustes de la agencia guardados'));
     },
   });
+  const testSummary = useMutation({
+    mutationFn: () => api.post('/dashboard/summary/test'),
+    onSuccess: () => toast(tx('Summary sent to your email', 'Resumen enviado a tu correo')),
+  });
   if (q.isLoading || !form) return <Loading />;
   const set = <K extends keyof AgencySettings>(k: K, v: AgencySettings[K]) => setForm({ ...form, [k]: v });
   const users = (directory.data ?? []).filter((u) => u.roleKey !== 'marketing_assistant' && u.roleKey !== 'financial_advisor');
@@ -170,6 +174,19 @@ export function AgencyPage() {
           <Field label={tx('Sign out after inactivity (minutes)', 'Cerrar sesión tras inactividad (minutos)')}><input className="input" type="number" min={15} max={10080} value={form.sessionTimeoutMinutes} onChange={num('sessionTimeoutMinutes')} /></Field>
           <Field label={tx('Keep data of inactive contacts (months)', 'Conservar datos de contactos inactivos (meses)')} hint={tx('For GDPR. After this, the CRM asks to anonymise them.', 'Por el RGPD. Después, el CRM propone anonimizarlos.')}><input className="input" type="number" min={6} max={120} value={form.dataRetentionMonths} onChange={num('dataRetentionMonths')} /></Field>
         </div>
+      </div>
+      <div className="card card-pad stack">
+        <h3>{tx('Reports', 'Informes')}</h3>
+        <label className="check">
+          <input type="checkbox" checked={form.monthlySummaryEmail ?? true} onChange={(e) => set('monthlySummaryEmail', e.target.checked)} />
+          {tx('Email a summary of the month to the Super Admins on the 1st', 'Enviar a los Super Admin un resumen del mes el día 1')}
+        </label>
+        <div>
+          <button type="button" className="btn small" disabled={testSummary.isPending} onClick={() => testSummary.mutate()}>
+            {tx('Send me last month now', 'Envíame ahora el del mes pasado')}
+          </button>
+        </div>
+        <ErrorAlert error={testSummary.error} />
       </div>
       <ErrorAlert error={save.error} />
       <div><button className="btn primary" disabled={save.isPending}>{tx('Save settings', 'Guardar ajustes')}</button></div>

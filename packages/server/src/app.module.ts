@@ -47,6 +47,8 @@ import { DealsController } from './modules/deals/deals.controller';
 import { DealsService } from './modules/deals/deals.service';
 import { DocumentsController } from './modules/documents/documents.controller';
 import { DocumentsService } from './modules/documents/documents.service';
+import { DashboardController } from './modules/reports/dashboard.controller';
+import { DashboardService } from './modules/reports/dashboard.service';
 import { OwnerReportController } from './modules/reports/owner-report.controller';
 import { OwnerReportService } from './modules/reports/owner-report.service';
 import { MarketingController } from './modules/marketing/marketing.controller';
@@ -81,6 +83,7 @@ import { MarketingService } from './modules/marketing/marketing.service';
     DealsController,
     DocumentsController,
     OwnerReportController,
+    DashboardController,
     MarketingController,
   ],
   providers: [
@@ -108,6 +111,7 @@ import { MarketingService } from './modules/marketing/marketing.service';
     DealsService,
     DocumentsService,
     OwnerReportService,
+    DashboardService,
     MarketingService,
     { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
