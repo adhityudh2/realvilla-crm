@@ -426,6 +426,10 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     // Keep the Spanish or English text when the other language document is missing.
     if (!enDoc) for (const k of ['titleEn', 'descriptionEn'] as const) delete incoming[k];
     if (!esDoc) for (const k of ['titleEs', 'descriptionEs'] as const) delete incoming[k];
+    // The CRM fills an empty language with the other one when it writes; don't import that copy back.
+    for (const [mine, other] of [['titleEs', 'titleEn'], ['descriptionEs', 'descriptionEn'], ['titleEn', 'titleEs'], ['descriptionEn', 'descriptionEs']] as const) {
+      if (!existing[mine] && existing[other] && incoming[mine] === existing[other]) delete incoming[mine];
+    }
     if (incoming.media) incoming.media = keepLocalFiles(existing.media, incoming.media);
 
     Object.assign(existing, incoming, link);
@@ -719,9 +723,12 @@ const pick = (o: Record<string, unknown>, keys: string[]) => Object.fromEntries(
 
 /** Photos uploaded in the CRM and not yet sent stay when the website's version comes in. */
 function keepLocalFiles(current: PropertyMedia, incoming: PropertyMedia): PropertyMedia {
-  const local = allImages(current).filter((i) => i.fileId && !i.assetId);
-  if (!local.length) return incoming;
   const out: PropertyMedia = JSON.parse(JSON.stringify(incoming));
+  // Keep the link to the original upload for photos that already reached Sanity.
+  const fileByAsset = new Map(allImages(current).filter((i) => i.fileId && i.assetId).map((i) => [i.assetId, i.fileId]));
+  for (const img of allImages(out)) if (img.assetId && !img.fileId && fileByAsset.has(img.assetId)) img.fileId = fileByAsset.get(img.assetId);
+  const local = allImages(current).filter((i) => i.fileId && !i.assetId);
+  if (!local.length) return out;
   if (current.cover?.fileId && !current.cover.assetId) out.cover = current.cover;
   for (const g of current.groups) {
     const localItems = g.items.filter((it) => it.kind === 'image' && it.fileId && !it.assetId);

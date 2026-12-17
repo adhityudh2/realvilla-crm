@@ -417,7 +417,8 @@ export class PropertiesService {
     if (input.responsibleUserId === null) responsibleUserId = ctx.userId;
 
     const stages = await this.stagesFor();
-    const status = this.resolveStatus(auth, input.status ?? stages.find((s) => s.isActive)?.key ?? 'draft');
+    const requested = input.status ?? stages.find((s) => s.isActive)?.key ?? 'draft';
+    const status = this.resolveStatus(auth, requested);
 
     const saved = await this.db.transaction(async (tx) => {
       const p = tx.getRepository(Property).create({
@@ -432,6 +433,8 @@ export class PropertiesService {
         reference: await this.nextReference(tx),
       });
       await this.checkRequired(p, status, stages);
+      // A request for approval must already be complete enough to go live.
+      if (status !== requested) await this.checkRequired(p, requested, stages);
       const row = await tx.getRepository(Property).save(p);
       if (row.price !== null) {
         await tx.getRepository(PropertyPriceChange).insert({ propertyId: row.id, oldPrice: null, newPrice: row.price, changedById: ctx.userId, source: 'crm' });
@@ -462,6 +465,7 @@ export class PropertiesService {
     let statusChanged = false;
     if (input.status && input.status !== p.status) {
       const status = this.resolveStatus(auth, input.status);
+      if (status !== input.status) await this.checkRequired(p, input.status, await this.stagesFor());
       statusChanged = status !== p.status;
       p.status = status;
       p.statusChangedAt = new Date();
@@ -570,10 +574,19 @@ export function diff(before: Record<string, any>, after: Record<string, any>) {
   const skip = new Set(['updatedAt', 'createdAt']);
   for (const k of Object.keys(after)) {
     if (skip.has(k)) continue;
-    if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) {
+    if (stableJson(before[k]) !== stableJson(after[k])) {
       out.before[k] = before[k];
       out.after[k] = after[k];
     }
   }
   return out;
+}
+
+/** JSON with object keys sorted, so jsonb values read back from Postgres compare equal. */
+export function stableJson(v: unknown): string {
+  return JSON.stringify(v, (_k, val) =>
+    val && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date)
+      ? Object.fromEntries(Object.keys(val).sort().map((k) => [k, (val as Record<string, unknown>)[k]]))
+      : val,
+  );
 }

@@ -63,7 +63,8 @@ const imageFromSanity = (img: any, captionEn?: string | null, captionEs?: string
   const ref = img?.asset?._ref;
   if (!ref) return null;
   return {
-    key: img._key ?? ptKey(),
+    // The cover image has no _key in Sanity; derive one from the asset so re-imports compare equal.
+    key: img._key ?? `a${ref.replace(/^image-/, '').slice(0, 11)}`,
     assetId: ref,
     captionEn: captionEn ?? null,
     captionEs: captionEs ?? null,
