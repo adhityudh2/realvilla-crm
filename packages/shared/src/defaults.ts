@@ -1,0 +1,268 @@
+import { ObjectKey, VisibilityMode } from './permissions';
+
+export type Localized = { en: string; es: string };
+
+export interface ObjectDefinition {
+  key: ObjectKey;
+  labelSingular: Localized;
+  labelPlural: Localized;
+  icon: string;
+  /** Whether admins can add custom fields and pipelines to it. */
+  customizable: boolean;
+  hasPipeline: boolean;
+}
+
+export const OBJECTS: ObjectDefinition[] = [
+  { key: 'buyer', labelSingular: { en: 'Buyer', es: 'Comprador' }, labelPlural: { en: 'Buyers', es: 'Compradores' }, icon: 'user-search', customizable: true, hasPipeline: true },
+  { key: 'owner', labelSingular: { en: 'Owner', es: 'Propietario' }, labelPlural: { en: 'Owners', es: 'Propietarios' }, icon: 'key', customizable: true, hasPipeline: true },
+  { key: 'property', labelSingular: { en: 'Property', es: 'Inmueble' }, labelPlural: { en: 'Properties', es: 'Inmuebles' }, icon: 'home', customizable: true, hasPipeline: true },
+  { key: 'deal', labelSingular: { en: 'Deal', es: 'Operación' }, labelPlural: { en: 'Deals', es: 'Operaciones' }, icon: 'handshake', customizable: true, hasPipeline: true },
+  { key: 'document', labelSingular: { en: 'Document', es: 'Documento' }, labelPlural: { en: 'Documents', es: 'Documentos' }, icon: 'file', customizable: false, hasPipeline: false },
+  { key: 'task', labelSingular: { en: 'Task', es: 'Tarea' }, labelPlural: { en: 'Tasks', es: 'Tareas' }, icon: 'checkbox', customizable: false, hasPipeline: false },
+  { key: 'event', labelSingular: { en: 'Appointment', es: 'Cita' }, labelPlural: { en: 'Calendar', es: 'Agenda' }, icon: 'calendar', customizable: false, hasPipeline: false },
+  { key: 'template', labelSingular: { en: 'Template', es: 'Plantilla' }, labelPlural: { en: 'Marketing', es: 'Marketing' }, icon: 'palette', customizable: false, hasPipeline: false },
+];
+
+export interface FieldGroupDefinition {
+  object: ObjectKey;
+  key: string;
+  label: Localized;
+  isSensitive: boolean;
+  position: number;
+}
+
+const g = (object: ObjectKey, key: string, en: string, es: string, isSensitive = false) => ({ object, key, en, es, isSensitive });
+
+export const FIELD_GROUPS: FieldGroupDefinition[] = [
+  g('buyer', 'general', 'General', 'General'),
+  g('buyer', 'contact', 'Personal and contact', 'Datos personales y contacto'),
+  g('buyer', 'lead', 'Lead details', 'Datos del lead'),
+  g('buyer', 'finances', 'Finances', 'Finanzas', true),
+  g('buyer', 'search', 'Search criteria', 'Criterios de búsqueda'),
+  g('buyer', 'notes', 'Comments', 'Comentarios'),
+  g('buyer', 'consent', 'Consent', 'Consentimiento'),
+  g('owner', 'general', 'General', 'General'),
+  g('owner', 'contact', 'Personal and contact', 'Datos personales y contacto'),
+  g('owner', 'confidential', 'Confidential data', 'Datos confidenciales', true),
+  g('owner', 'agreement', 'Agreement', 'Acuerdo'),
+  g('owner', 'notes', 'Comments', 'Comentarios'),
+  g('owner', 'consent', 'Consent', 'Consentimiento'),
+  g('property', 'general', 'General', 'General'),
+  g('property', 'listing', 'Listing', 'Anuncio'),
+  g('property', 'content', 'Title and description', 'Título y descripción'),
+  g('property', 'characteristics', 'Characteristics', 'Características'),
+  g('property', 'location', 'Location', 'Ubicación'),
+  g('property', 'media', 'Photos and media', 'Fotos y multimedia'),
+  g('property', 'legal', 'Legal and costs', 'Legal y gastos'),
+  g('property', 'owner_terms', 'Owner terms', 'Condiciones del propietario', true),
+  g('deal', 'general', 'General', 'General'),
+  g('deal', 'offer', 'Offer and terms', 'Oferta y condiciones'),
+  g('deal', 'commission', 'Commissions', 'Comisiones', true),
+  g('document', 'general', 'General', 'General'),
+  g('document', 'sensitive', 'ID and financial documents', 'Documentos de identidad y financieros', true),
+].map((x, i) => ({ object: x.object, key: x.key, label: { en: x.en, es: x.es }, isSensitive: x.isSensitive, position: i }));
+
+export interface StageDefinition {
+  key: string;
+  label: Localized;
+  color: string;
+  kind: 'open' | 'won' | 'lost' | 'paused';
+  requiresReason?: boolean;
+  requiredFields?: string[];
+}
+
+const s = (key: string, en: string, es: string, color: string, kind: StageDefinition['kind'] = 'open', extra: Partial<StageDefinition> = {}): StageDefinition => ({ key, label: { en, es }, color, kind, ...extra });
+
+export const DEFAULT_PIPELINES: Record<'buyer' | 'owner' | 'property' | 'deal', StageDefinition[]> = {
+  buyer: [
+    s('new_lead', 'New lead', 'Nuevo lead', 'sky'),
+    s('pending_qualification', 'Pending qualification', 'Pendiente de cualificar', 'blue'),
+    s('qualified', 'Qualified', 'Cualificado', 'indigo'),
+    s('financially_assessed', 'Financially assessed', 'Evaluado financieramente', 'violet', 'open', { requiredFields: ['maxBudget'] }),
+    s('actively_searching', 'Actively searching', 'Buscando activamente', 'teal'),
+    s('negotiating', 'Negotiating', 'Negociando', 'amber'),
+    s('reserved', 'Reserved', 'Reservado', 'orange'),
+    s('purchased', 'Purchased', 'Comprado', 'green', 'won'),
+    s('on_hold', 'On hold', 'En pausa', 'gray', 'paused'),
+    s('lost', 'Lost', 'Perdido', 'red', 'lost', { requiresReason: true }),
+  ],
+  owner: [
+    s('new_lead', 'New lead', 'Nuevo lead', 'sky'),
+    s('valuation_scheduled', 'Valuation scheduled', 'Valoración programada', 'blue'),
+    s('valuation_done', 'Valuation done', 'Valoración hecha', 'indigo'),
+    s('proposal_sent', 'Proposal sent', 'Propuesta enviada', 'violet'),
+    s('agreement_signed', 'Agreement signed', 'Acuerdo firmado', 'teal'),
+    s('on_market', 'On the market', 'En el mercado', 'cyan'),
+    s('offer_received', 'Offer received', 'Oferta recibida', 'amber'),
+    s('reserved', 'Reserved', 'Reservado', 'orange'),
+    s('sold', 'Sold', 'Vendido', 'green', 'won'),
+    s('withdrawn', 'Withdrawn or expired', 'Retirado o vencido', 'red', 'lost', { requiresReason: true }),
+  ],
+  property: [
+    s('draft', 'Draft', 'Borrador', 'gray'),
+    s('pending_approval', 'Pending approval', 'Pendiente de aprobación', 'amber'),
+    s('available', 'Available', 'Disponible', 'green', 'open', { requiredFields: ['price'] }),
+    s('reserved', 'Reserved', 'Reservado', 'orange'),
+    s('sold', 'Sold', 'Vendido', 'blue', 'won'),
+    s('withdrawn', 'Withdrawn', 'Retirado', 'red', 'lost'),
+  ],
+  deal: [
+    s('offer_made', 'Offer made', 'Oferta realizada', 'sky'),
+    s('counter_offer', 'Counter-offer', 'Contraoferta', 'blue'),
+    s('accepted', 'Accepted', 'Aceptada', 'indigo'),
+    s('reservation', 'Reservation', 'Reserva', 'violet'),
+    s('arras_signed', 'Arras signed', 'Arras firmadas', 'orange'),
+    s('financing', 'Financing', 'Financiación', 'amber'),
+    s('notary_scheduled', 'Notary scheduled', 'Notaría programada', 'teal'),
+    s('completed', 'Completed', 'Completada', 'green', 'won'),
+    s('fallen_through', 'Fallen through', 'Caída', 'red', 'lost', { requiresReason: true }),
+  ],
+};
+
+export const STAGE_COLORS = ['gray', 'red', 'orange', 'amber', 'green', 'teal', 'cyan', 'sky', 'blue', 'indigo', 'violet', 'pink'] as const;
+
+export interface ListDefinition {
+  key: string;
+  label: Localized;
+  items: { key: string; label: Localized }[];
+}
+
+const l = (key: string, en: string, es: string, items: [string, string, string][]): ListDefinition => ({
+  key,
+  label: { en, es },
+  items: items.map(([k, ien, ies]) => ({ key: k, label: { en: ien, es: ies } })),
+});
+
+export const DEFAULT_LISTS: ListDefinition[] = [
+  l('property_types', 'Property types', 'Tipos de inmueble', [
+    ['apartment', 'Apartment', 'Piso'],
+    ['penthouse', 'Penthouse', 'Ático'],
+    ['house', 'House', 'Casa'],
+    ['villa', 'Villa', 'Villa'],
+    ['townhouse', 'Townhouse', 'Adosado'],
+    ['studio', 'Studio', 'Estudio'],
+    ['duplex', 'Duplex', 'Dúplex'],
+    ['land', 'Land', 'Terreno'],
+    ['commercial', 'Commercial premises', 'Local comercial'],
+    ['garage', 'Garage', 'Garaje'],
+  ]),
+  l('operations', 'Operations', 'Operaciones', [
+    ['sale', 'Sale', 'Venta'],
+    ['rental', 'Rental', 'Alquiler'],
+  ]),
+  l('lead_sources', 'Lead sources', 'Orígenes de lead', [
+    ['website_contact', 'Website contact form', 'Formulario de contacto web'],
+    ['website_enquiry', 'Website property enquiry', 'Consulta de inmueble web'],
+    ['website_valuation', 'Website valuation form', 'Formulario de valoración web'],
+    ['website_mortgage', 'Website mortgage study', 'Estudio hipotecario web'],
+    ['website_offer', 'Website offer', 'Oferta web'],
+    ['portal', 'Property portal', 'Portal inmobiliario'],
+    ['referral', 'Referral', 'Recomendación'],
+    ['walk_in', 'Walk-in', 'Visita a oficina'],
+    ['phone', 'Phone call', 'Llamada'],
+    ['social_media', 'Social media', 'Redes sociales'],
+    ['whatsapp', 'WhatsApp', 'WhatsApp'],
+    ['other', 'Other', 'Otro'],
+  ]),
+  l('buyer_types', 'Buyer types', 'Tipos de comprador', [
+    ['first_home', 'First home', 'Primera vivienda'],
+    ['second_home', 'Second home', 'Segunda vivienda'],
+    ['investor', 'Investor', 'Inversor'],
+    ['relocation', 'Relocation', 'Traslado'],
+  ]),
+  l('document_categories', 'Document categories', 'Categorías de documento', [
+    ['id_document', 'ID document', 'Documento de identidad'],
+    ['proof_of_funds', 'Proof of funds', 'Justificante de fondos'],
+    ['mortgage_preapproval', 'Mortgage pre-approval', 'Preaprobación hipotecaria'],
+    ['listing_agreement', 'Listing agreement', 'Hoja de encargo'],
+    ['title_deed', 'Title deed', 'Escritura'],
+    ['nota_simple', 'Nota simple', 'Nota simple'],
+    ['energy_certificate', 'Energy certificate', 'Certificado energético'],
+    ['floor_plan', 'Floor plan', 'Plano'],
+    ['reservation_contract', 'Reservation contract', 'Contrato de reserva'],
+    ['arras_contract', 'Arras contract', 'Contrato de arras'],
+    ['deed', 'Deed of sale', 'Escritura de compraventa'],
+    ['viewing_report', 'Viewing report', 'Informe de visita'],
+    ['invoice', 'Invoice', 'Factura'],
+    ['other', 'Other', 'Otro'],
+  ]),
+  l('loss_reasons', 'Loss reasons', 'Motivos de pérdida', [
+    ['bought_elsewhere', 'Bought elsewhere', 'Compró en otro sitio'],
+    ['gave_up', 'Gave up searching', 'Dejó de buscar'],
+    ['not_reachable', 'Not reachable', 'No localizable'],
+    ['budget', 'Budget not enough', 'Presupuesto insuficiente'],
+    ['financing_refused', 'Financing refused', 'Financiación denegada'],
+    ['sold_privately', 'Sold privately', 'Vendido por su cuenta'],
+    ['agreement_expired', 'Agreement expired', 'Encargo vencido'],
+    ['other', 'Other', 'Otro'],
+  ]),
+  l('banks', 'Banks', 'Bancos', [
+    ['santander', 'Banco Santander', 'Banco Santander'],
+    ['bbva', 'BBVA', 'BBVA'],
+    ['caixabank', 'CaixaBank', 'CaixaBank'],
+    ['sabadell', 'Banco Sabadell', 'Banco Sabadell'],
+    ['bankinter', 'Bankinter', 'Bankinter'],
+    ['ing', 'ING', 'ING'],
+    ['unicaja', 'Unicaja', 'Unicaja'],
+    ['abanca', 'Abanca', 'Abanca'],
+    ['kutxabank', 'Kutxabank', 'Kutxabank'],
+    ['cajamar', 'Cajamar', 'Cajamar'],
+  ]),
+  l('financing_types', 'Financing types', 'Tipos de financiación', [
+    ['fixed', 'Fixed-rate mortgage', 'Hipoteca a tipo fijo'],
+    ['variable', 'Variable-rate mortgage', 'Hipoteca a tipo variable'],
+    ['mixed', 'Mixed-rate mortgage', 'Hipoteca mixta'],
+    ['non_resident', 'Non-resident mortgage', 'Hipoteca para no residentes'],
+    ['cash', 'Cash purchase', 'Compra al contado'],
+  ]),
+  l('agreement_types', 'Agreement types', 'Tipos de encargo', [
+    ['exclusive', 'Exclusive', 'Exclusiva'],
+    ['non_exclusive', 'Non-exclusive', 'Sin exclusiva'],
+    ['shared', 'Shared with other agencies', 'Compartido con otras agencias'],
+  ]),
+  l('event_types', 'Appointment types', 'Tipos de cita', [
+    ['viewing', 'Viewing', 'Visita'],
+    ['valuation', 'Valuation', 'Valoración'],
+    ['owner_meeting', 'Owner meeting', 'Reunión con propietario'],
+    ['buyer_meeting', 'Buyer meeting', 'Reunión con comprador'],
+    ['notary', 'Notary', 'Notaría'],
+    ['call', 'Call', 'Llamada'],
+    ['other', 'Other', 'Otro'],
+  ]),
+];
+
+export const DEFAULT_TAGS: { key: string; label: Localized; color: string }[] = [
+  { key: 'vip', label: { en: 'VIP', es: 'VIP' }, color: 'amber' },
+  { key: 'urgent', label: { en: 'Urgent', es: 'Urgente' }, color: 'red' },
+  { key: 'foreign_buyer', label: { en: 'Foreign buyer', es: 'Comprador extranjero' }, color: 'blue' },
+];
+
+export interface AgencySettings {
+  agencyName: string;
+  colleagueVisibility: VisibilityMode;
+  duplicateOwnership: 'first_registered' | 'admin_decides' | 'shared';
+  leadAssignment: 'manual' | 'round_robin' | 'by_municipality' | 'by_property_agent';
+  uncontactedLeadHours: number;
+  dataRetentionMonths: number;
+  stretchPricePercent: number;
+  exclusivityReminderDays: number[];
+  defaultLocale: 'en' | 'es';
+  timeZone: string;
+  currency: string;
+  sessionTimeoutMinutes: number;
+}
+
+export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
+  agencyName: 'REALVILLA',
+  colleagueVisibility: 'limited',
+  duplicateOwnership: 'first_registered',
+  leadAssignment: 'by_property_agent',
+  uncontactedLeadHours: 2,
+  dataRetentionMonths: 24,
+  stretchPricePercent: 5,
+  exclusivityReminderDays: [30, 14, 3],
+  defaultLocale: 'es',
+  timeZone: 'Europe/Madrid',
+  currency: 'EUR',
+  sessionTimeoutMinutes: 480,
+};

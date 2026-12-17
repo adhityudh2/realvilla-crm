@@ -1,0 +1,15 @@
+{
+  "name": "realvilla-crm",
+  "private": true,
+  "license": "AGPL-3.0",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter ./packages/server --filter ./packages/front dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "db:migrate": "pnpm --filter @realvilla/server db:migrate",
+    "db:seed": "pnpm --filter @realvilla/server db:seed"
+  }
+}

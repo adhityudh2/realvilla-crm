@@ -1,0 +1,224 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { SUPER_ADMIN_ROLE_KEY } from '@realvilla/shared';
+import { Repository } from 'typeorm';
+import { env } from '../../config/env';
+import type { AuthState, RequestMeta } from '../../common/request-context';
+import { Role, User } from '../../entities';
+import { AuditService } from '../audit/audit.service';
+import { AuthService } from '../auth/auth.service';
+import { MailService } from '../mail/mail.service';
+import { SettingsService } from '../settings/settings.service';
+
+const AVATAR_COLORS = ['gold', 'teal', 'blue', 'violet', 'orange', 'green', 'pink', 'gray'];
+
+export const publicUser = (u: User) => ({
+  id: u.id,
+  email: u.email,
+  firstName: u.firstName,
+  lastName: u.lastName,
+  phone: u.phone,
+  locale: u.locale,
+  status: u.status,
+  roleId: u.roleId,
+  totpEnabled: u.totpEnabled,
+  lastLoginAt: u.lastLoginAt,
+  deactivatedAt: u.deactivatedAt,
+  avatarColor: u.avatarColor,
+  createdAt: u.createdAt,
+});
+
+export interface InviteInput {
+  email: string;
+  firstName: string;
+  lastName?: string;
+  phone?: string;
+  roleId: string;
+  locale: 'en' | 'es';
+}
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectRepository(Role) private readonly roles: Repository<Role>,
+    private readonly auth: AuthService,
+    private readonly audit: AuditService,
+    private readonly mail: MailService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async describeMe(auth: AuthState) {
+    const agency = await this.settings.getAgency();
+    const r = auth.role;
+    return {
+      user: publicUser(auth.user),
+      role: {
+        id: r.id,
+        key: r.key,
+        nameEn: r.nameEn,
+        nameEs: r.nameEs,
+        isExternal: r.isExternal,
+        requireTwoFactor: r.requireTwoFactor,
+        publishMode: r.publishMode,
+        colleagueVisibility: r.colleagueVisibility,
+        objects: r.objects,
+        fieldGroups: r.fieldGroups,
+        flags: r.flags,
+      },
+      mustSetUpTwoFactor: r.requireTwoFactor && !auth.user.totpEnabled,
+      agency: {
+        agencyName: agency.agencyName,
+        colleagueVisibility: agency.colleagueVisibility,
+        defaultLocale: agency.defaultLocale,
+        timeZone: agency.timeZone,
+        currency: agency.currency,
+      },
+    };
+  }
+
+  async list() {
+    const rows = await this.users.find({ order: { status: 'ASC', firstName: 'ASC' } });
+    return rows.map(publicUser);
+  }
+
+  /** Minimal list for assignment pickers, available to every signed-in user. */
+  async directory() {
+    const rows = await this.users.find({ where: { status: 'active' }, order: { firstName: 'ASC' }, relations: { role: true } });
+    return rows
+      .filter((u) => !u.role.isExternal)
+      .map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, avatarColor: u.avatarColor, roleKey: u.role.key }));
+  }
+
+  private async getUser(id: string) {
+    const user = await this.users.findOne({ where: { id }, relations: { role: true } });
+    if (!user) throw new NotFoundException({ code: 'NOT_FOUND', message: 'User not found.' });
+    return user;
+  }
+
+  private async getRole(id: string) {
+    const role = await this.roles.findOne({ where: { id } });
+    if (!role) throw new BadRequestException({ code: 'ROLE_NOT_FOUND', message: 'Role not found.' });
+    return role;
+  }
+
+  /** At least one active Super Admin must always exist. */
+  private async assertKeepsSuperAdmin(changingUserId: string) {
+    const count = await this.users
+      .createQueryBuilder('u')
+      .innerJoin('u.role', 'r')
+      .where('r.key = :key AND u.status = :status AND u.id <> :id', { key: SUPER_ADMIN_ROLE_KEY, status: 'active', id: changingUserId })
+      .getCount();
+    if (count === 0) {
+      throw new BadRequestException({ code: 'LAST_SUPER_ADMIN', message: 'At least one active Super Admin must remain.' });
+    }
+  }
+
+  private async sendInvite(user: User, role: Role, inviter: User | null) {
+    const token = await this.auth.issueToken(user.id, 'invite');
+    const link = `${env.FRONT_URL}/invite?token=${token}`;
+    const es = user.locale === 'es';
+    const roleName = es ? role.nameEs : role.nameEn;
+    const by = inviter ? `${inviter.firstName} ${inviter.lastName}`.trim() : 'REALVILLA';
+    await this.mail.send({
+      to: user.email,
+      subject: es ? 'Tu acceso a REALVILLA CRM' : 'Your access to REALVILLA CRM',
+      text: es
+        ? `Hola ${user.firstName}:\n\n${by} te ha dado acceso a REALVILLA CRM como ${roleName}.\nPara crear tu contraseña, abre este enlace (caduca en 7 días):\n${link}`
+        : `Hi ${user.firstName},\n\n${by} has given you access to REALVILLA CRM as ${roleName}.\nTo set your password, open this link (it expires in 7 days):\n${link}`,
+    });
+    return link;
+  }
+
+  async invite(input: InviteInput, actor: User | null, meta?: RequestMeta) {
+    const email = input.email.trim().toLowerCase();
+    if (await this.users.findOne({ where: { email } })) {
+      throw new ConflictException({ code: 'EMAIL_TAKEN', message: 'A user with this email already exists.' });
+    }
+    const role = await this.getRole(input.roleId);
+    const count = await this.users.count();
+    const user = await this.users.save(
+      this.users.create({
+        email,
+        firstName: input.firstName.trim(),
+        lastName: (input.lastName ?? '').trim(),
+        phone: (input.phone ?? '').trim(),
+        roleId: role.id,
+        locale: input.locale,
+        status: 'invited',
+        avatarColor: AVATAR_COLORS[count % AVATAR_COLORS.length],
+      }),
+    );
+    const link = await this.sendInvite(user, role, actor);
+    await this.audit.log({
+      userId: actor?.id ?? null,
+      action: 'user.invited',
+      objectKey: 'user',
+      recordId: user.id,
+      summary: `${email} as ${role.nameEn}`,
+      after: publicUser(user),
+      meta,
+    });
+    return { user: publicUser(user), inviteLink: link };
+  }
+
+  async resendInvite(id: string, actor: User, meta: RequestMeta) {
+    const user = await this.getUser(id);
+    if (user.status !== 'invited') throw new BadRequestException({ code: 'NOT_INVITED', message: 'This user has already joined.' });
+    const link = await this.sendInvite(user, user.role, actor);
+    await this.audit.log({ userId: actor.id, action: 'user.invite_resent', objectKey: 'user', recordId: id, meta });
+    return { inviteLink: link };
+  }
+
+  async update(
+    id: string,
+    patch: Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'locale' | 'roleId'>>,
+    actor: User,
+    meta: RequestMeta,
+  ) {
+    const user = await this.getUser(id);
+    const before = publicUser(user);
+    if (patch.roleId && patch.roleId !== user.roleId) {
+      const role = await this.getRole(patch.roleId);
+      if (user.role.key === SUPER_ADMIN_ROLE_KEY && role.key !== SUPER_ADMIN_ROLE_KEY) await this.assertKeepsSuperAdmin(id);
+      // A new role takes effect at once: end their sessions so they sign in under it.
+      await this.auth.revokeAllSessions(id);
+    }
+    await this.users.update({ id }, patch);
+    const after = publicUser(await this.getUser(id));
+    await this.audit.log({ userId: actor.id, action: patch.roleId ? 'user.role_changed' : 'user.updated', objectKey: 'user', recordId: id, before, after, meta });
+    return after;
+  }
+
+  async updateProfile(auth: AuthState, patch: Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'locale'>>, meta: RequestMeta) {
+    await this.users.update({ id: auth.user.id }, patch);
+    await this.audit.log({ userId: auth.user.id, action: 'user.profile_updated', objectKey: 'user', recordId: auth.user.id, after: patch, meta });
+    return publicUser(await this.getUser(auth.user.id));
+  }
+
+  /** Deactivate, never delete: sessions end at once and history stays. */
+  async deactivate(id: string, actor: User, meta: RequestMeta) {
+    const user = await this.getUser(id);
+    if (user.role.key === SUPER_ADMIN_ROLE_KEY) await this.assertKeepsSuperAdmin(id);
+    await this.users.update({ id }, { status: 'deactivated', deactivatedAt: new Date() });
+    await this.auth.revokeAllSessions(id);
+    await this.audit.log({ userId: actor.id, action: 'user.deactivated', objectKey: 'user', recordId: id, summary: user.email, meta });
+    return publicUser(await this.getUser(id));
+  }
+
+  async reactivate(id: string, actor: User, meta: RequestMeta) {
+    const user = await this.getUser(id);
+    await this.users.update({ id }, { status: user.passwordHash ? 'active' : 'invited', deactivatedAt: null });
+    await this.audit.log({ userId: actor.id, action: 'user.reactivated', objectKey: 'user', recordId: id, summary: user.email, meta });
+    return publicUser(await this.getUser(id));
+  }
+
+  /** For a user who lost their phone: they set up two-factor again at next sign-in. */
+  async resetTwoFactor(id: string, actor: User, meta: RequestMeta) {
+    await this.getUser(id);
+    await this.users.update({ id }, { totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [] });
+    await this.auth.revokeAllSessions(id);
+    await this.audit.log({ userId: actor.id, action: 'user.two_factor_reset', objectKey: 'user', recordId: id, meta });
+    return { ok: true };
+  }
+}

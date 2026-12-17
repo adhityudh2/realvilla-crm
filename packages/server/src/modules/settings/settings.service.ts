@@ -1,0 +1,28 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { AgencySettings, DEFAULT_AGENCY_SETTINGS } from '@realvilla/shared';
+import { Repository } from 'typeorm';
+import { AppSetting } from '../../entities';
+
+const AGENCY_KEY = 'agency';
+
+@Injectable()
+export class SettingsService {
+  private cache: { value: AgencySettings; at: number } | null = null;
+
+  constructor(@InjectRepository(AppSetting) private readonly repo: Repository<AppSetting>) {}
+
+  async getAgency(): Promise<AgencySettings> {
+    if (this.cache && Date.now() - this.cache.at < 10_000) return this.cache.value;
+    const row = await this.repo.findOne({ where: { key: AGENCY_KEY } });
+    const value = { ...DEFAULT_AGENCY_SETTINGS, ...((row?.value as Partial<AgencySettings>) ?? {}) };
+    this.cache = { value, at: Date.now() };
+    return value;
+  }
+
+  async setAgency(value: AgencySettings, userId: string | null): Promise<AgencySettings> {
+    await this.repo.save({ key: AGENCY_KEY, value, updatedById: userId });
+    this.cache = null;
+    return this.getAgency();
+  }
+}
