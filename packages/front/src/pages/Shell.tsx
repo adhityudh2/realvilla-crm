@@ -6,6 +6,7 @@ import { api } from '../api';
 import { ME_KEY, useSession } from '../auth';
 import { useI18n } from '../i18n';
 import { Avatar, Icon, Logo } from '../ui';
+import { AdvisorHome } from './reports/AdvisorHome';
 import { MyDayPanel } from './work/MyDay';
 
 /** Areas of the CRM. Areas that later phases build are shown but not yet clickable. */
@@ -16,20 +17,23 @@ interface Area {
   es: string;
   ready: boolean;
   object?: ObjectKey;
+  /** Shown to the agency's own staff only, never to outside partners such as the financial advisor. */
+  internal?: boolean;
   phase?: number;
 }
 
 const AREAS: Area[] = [
   { to: '/', icon: 'home', en: 'Home', es: 'Inicio', ready: true },
-  { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: true },
-  { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: true },
-  { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true },
-  { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true },
-  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: true, object: 'deal' },
-  { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: true },
-  { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: true },
-  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: true, object: 'document' },
-  { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: true, object: 'template' },
+  { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', ready: true, internal: true },
+  { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: true, object: 'buyer' },
+  { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: true, object: 'owner', internal: true },
+  { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true, internal: true },
+  { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true, object: 'property', internal: true },
+  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: true, object: 'deal', internal: true },
+  { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: true, object: 'event', internal: true },
+  { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: true, object: 'task', internal: true },
+  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: true, object: 'document', internal: true },
+  { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: true, object: 'template', internal: true },
 ];
 
 export function Shell() {
@@ -57,7 +61,7 @@ export function Shell() {
           <Logo height={17} light />
           <small>CRM</small>
         </Link>
-        {AREAS.filter((a) => !a.object || can(a.object, 'view')).map((a) =>
+        {AREAS.filter((a) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal)).map((a) =>
           a.ready ? (
             <NavLink key={a.to} to={a.to} end={a.to === '/'} className="nav-link">
               <Icon name={a.icon} />
@@ -171,6 +175,8 @@ export function HomePage() {
   const { me, flag } = useSession();
   const { tx } = useI18n();
   if (!me) return null;
+  // Outside partners get their own simple screen (brief: financial advisor, "Simple screen").
+  if (me.role.isExternal) return <AdvisorHome />;
   const hour = new Date().getHours();
   const greet = hour < 13 ? tx('Good morning', 'Buenos días') : hour < 20 ? tx('Good afternoon', 'Buenas tardes') : tx('Good evening', 'Buenas noches');
   const steps = [
@@ -189,6 +195,7 @@ export function HomePage() {
           <h1>{greet}, {me.user.firstName}</h1>
           <p>{tx('Your appointments and tasks for today.', 'Tus citas y tareas de hoy.')}</p>
         </div>
+        <Link className="btn" to="/dashboard">{flag('dashboard.agency') ? tx('Agency dashboard', 'Panel de la agencia') : tx('My figures', 'Mis cifras')}</Link>
       </div>
       <MyDayPanel />
       <div className="card" style={{ marginTop: 16 }}>

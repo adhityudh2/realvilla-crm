@@ -67,6 +67,7 @@ const agencySchema = z.object({
   sessionTimeoutMinutes: z.number().int().min(15).max(60 * 24 * 7),
   automations: automationsSchema.optional(),
   commissions: commissionsSchema.optional(),
+  monthlySummaryEmail: z.boolean().optional(),
 });
 
 @Controller('settings')

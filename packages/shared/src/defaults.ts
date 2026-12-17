@@ -301,6 +301,8 @@ export interface AgencySettings {
   commissions: CommissionSettings;
   /** Brand kit and the approval setting (Marketing, Brand kit). */
   marketing: MarketingSettings;
+  /** Email the agency's monthly summary to the Super Admins on the 1st. */
+  monthlySummaryEmail: boolean;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -324,4 +326,5 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   automations: DEFAULT_AUTOMATIONS,
   commissions: DEFAULT_COMMISSION_SETTINGS,
   marketing: DEFAULT_MARKETING_SETTINGS,
+  monthlySummaryEmail: true,
 };

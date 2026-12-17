@@ -87,7 +87,12 @@ draws social posts (Instagram square, portrait, carousel and story, Facebook), a
 valuation pack with comparables, from agency or personal templates and the brand kit, in Spanish or English. Pictures
 and PDFs are drawn in the browser; the library keeps them with their caption and an optional approval step. Posts are
 downloaded with the caption ready to paste; posting straight to Instagram and Facebook needs a Meta Business app and
-Meta's review, which comes with the integrations in phase 7.
+Meta's review, which comes with the integrations in phase 7. And reports: a dashboard (Dashboard in the menu) that shows
+an admin or manager the whole agency, or one agent, and an agent their own figures, for this month, quarter, year or
+chosen dates against the period before, with print to PDF and, for admins, an Excel download. On the 1st of each
+month the admins get last month's summary by email (Settings, Agency, Reports; it needs RESEND_API_KEY). The
+financial advisor signs in to a page of the buyers given to them; a buyer can only be given to the advisor after
+agreeing to it, every record the advisor opens is logged, and the agent is told when the mortgage status changes.
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

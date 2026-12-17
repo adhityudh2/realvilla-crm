@@ -8,3 +8,4 @@ export * from './contacts';
 export * from './work';
 export * from './deals';
 export * from './marketing';
+export * from './dashboard';

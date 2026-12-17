@@ -11,7 +11,7 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | **Release 1** | First version used by the team | | |
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
 | 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook comes with the integrations in phase 7 |
-| 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | |
+| 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | Built, waiting for review. The monthly summary email needs the email key (RESEND_API_KEY) to go out |
 | 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | |
 
 ## Phase 0 checks
@@ -100,3 +100,19 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   to the listing, the caption filled from the property, download and save to the library; the brochure, the
   presentation and the valuation pack as PDF; the Marketing page with the library (filters, approval, download,
   caption copy), templates and the brand kit.
+
+## Phase 6 checks
+
+- API tests (`pnpm test`): a manager sees the whole agency and can pick one agent, an agent sees only their own
+  figures and cannot ask for someone else's; this month, quarter, year and custom dates each compare with the period
+  before; only an admin downloads the Excel file and the download is in the activity log; the monthly summary goes
+  out once on the 1st after 08:00 in the agency's time zone, not twice, and not when it is switched off; the
+  financial advisor has no dashboard, can only be given a buyer who agreed to it, only sees the buyers given to them,
+  every record they open is in the activity log, the agent is told when they change the mortgage status, and a buyer
+  who withdraws consent is taken away from the advisor at once.
+- Screens (staging, made-up demo data): the agency dashboard for Luis and the manager (new leads, buyers and owners
+  by stage, listings, offers, deals, commissions expected, invoiced and received, the funnel from lead to purchase,
+  lead sources, what needs attention, coming deadlines, the team table), each figure opening the matching list; the
+  same page for an agent with only their own figures; printing to PDF; the Excel download for an admin; Settings,
+  Agency, Reports to switch the monthly email on or off and send last month's to yourself; the advisor's home page
+  with their buyers and mortgage status, and a buyer's page as the advisor sees it.

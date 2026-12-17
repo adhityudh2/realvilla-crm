@@ -92,8 +92,11 @@ export class ContactsController {
   }
 
   @Get(':object/:id')
-  get(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string) {
-    return this.contacts.get(object, auth, id);
+  async get(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string, @Meta() meta: RequestMeta) {
+    const out = await this.contacts.get(object, auth, id);
+    // An outside partner's every look at a client is on the record (brief: financial advisor, "Activity").
+    if (auth.role.isExternal) await this.contacts.logExternalView(object, auth, id, meta);
+    return out;
   }
 
   @Patch(':object/:id')

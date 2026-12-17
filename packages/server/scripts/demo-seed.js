@@ -36,6 +36,7 @@ const PEOPLE = [
   { key: 'manager', role: 'manager', firstName: 'Marta', lastName: 'Ruiz', color: '#2e7d4f' },
   { key: 'agent', role: 'agent', firstName: 'Carlos', lastName: 'Pérez', color: '#2f6db4' },
   { key: 'agent2', role: 'agent', firstName: 'Lucía', lastName: 'Gómez', color: '#7b4fa0' },
+  { key: 'advisor', role: 'financial_advisor', firstName: 'Pablo', lastName: 'Navarro', color: '#b4572f' },
 ];
 
 (async () => {

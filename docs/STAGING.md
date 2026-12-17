@@ -48,3 +48,5 @@ Sign in with `DEMO_PASSWORD` as:
   CRM does for admins.
 - `manager@demo.realvilla.test`: Marta Ruiz, manager. Sees the whole team.
 - `agent@demo.realvilla.test` and `agent2@demo.realvilla.test`: Carlos Pérez and Lucía Gómez, agents.
+- `advisor@demo.realvilla.test`: Pablo Navarro, the financial advisor. Asks to set up two-step sign-in on first use
+  like the admin, then sees only the two buyers who agreed to work with him.

@@ -120,6 +120,7 @@ export function Loading() {
 }
 
 const paths: Record<string, string> = {
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   home: 'M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   buyers: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21c0-4 4-6 8-6s8 2 8 6',
   owners: 'M12 3 3 9v12h18V9zM9 21v-6h6v6',

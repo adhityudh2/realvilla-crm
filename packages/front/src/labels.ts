@@ -64,6 +64,8 @@ export const FLAG_LABELS: Record<PermissionFlag, Pair> = {
 export const OPTION_LABELS: Record<string, Pair> = {
   not_needed: ['No mortgage', 'Sin hipoteca'],
   not_started: ['Not started', 'Sin empezar'],
+  in_study: ['In study', 'En estudio'],
+  pre_approved: ['Pre-approved', 'Preaprobada'],
   applied: ['Applied', 'Solicitada'],
   appraisal: ['Appraisal', 'Tasación'],
   approved: ['Approved', 'Aprobada'],

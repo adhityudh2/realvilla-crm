@@ -117,6 +117,10 @@ describe('Phase 2: buyers, owners and website leads', () => {
     // The financial advisor sees no buyers until one is assigned to them.
     const adv = await as('advisor').get('/api/contacts/buyers').expect(200);
     expect(adv.body.items).toHaveLength(0);
+    // Assignment waits for the buyer's consent to share their data with the advisor.
+    const noConsent = await as('agent').put(`/api/contacts/buyers/${buyerId}/advisor`, { userId: userId.advisor }).expect(400);
+    expect(noConsent.body.code).toBe('ADVISOR_CONSENT');
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { advisorConsent: true }).expect(200);
     await as('agent').put(`/api/contacts/buyers/${buyerId}/advisor`, { userId: userId.advisor }).expect(200);
     const adv2 = await as('advisor').get('/api/contacts/buyers').expect(200);
     expect(adv2.body.items.map((r: any) => r.id)).toEqual([buyerId]);
