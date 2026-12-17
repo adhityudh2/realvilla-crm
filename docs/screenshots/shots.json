@@ -17,7 +17,7 @@
   {
     "file": "04-property-detail.png",
     "who": "admin",
-    "url": "/properties/a03fdfcd-1d65-49b8-b763-402ce82612e7"
+    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
   },
   {
     "file": "05-buyers-list.png",
@@ -32,7 +32,7 @@
   {
     "file": "07-buyer-detail.png",
     "who": "agent",
-    "url": "/buyers/53beaf7a-d0ab-4a42-9f44-c52a616bc3c4"
+    "url": "/buyers/2d2b6b74-53e9-46a6-abbc-1e4732eb3f7e"
   },
   {
     "file": "08-owners.png",
@@ -107,17 +107,17 @@
   {
     "file": "22-buyer-matches.png",
     "who": "agent",
-    "url": "/buyers/53beaf7a-d0ab-4a42-9f44-c52a616bc3c4"
+    "url": "/buyers/2d2b6b74-53e9-46a6-abbc-1e4732eb3f7e"
   },
   {
     "file": "23-buyer-tasks-appointments.png",
     "who": "agent",
-    "url": "/buyers/53beaf7a-d0ab-4a42-9f44-c52a616bc3c4"
+    "url": "/buyers/2d2b6b74-53e9-46a6-abbc-1e4732eb3f7e"
   },
   {
     "file": "24-property-buyers.png",
     "who": "admin",
-    "url": "/properties/a03fdfcd-1d65-49b8-b763-402ce82612e7"
+    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
   },
   {
     "file": "25-settings-automations.png",
@@ -132,7 +132,7 @@
   {
     "file": "27-deal-detail.png",
     "who": "agent",
-    "url": "/deals/51f9db66-0ccb-4014-9a02-4b8e8daa5698"
+    "url": "/deals/626f0323-1088-4a51-976e-1d5175f74f31"
   },
   {
     "file": "28-commissions.png",
@@ -148,5 +148,40 @@
     "file": "30-settings-commissions.png",
     "who": "admin",
     "url": "/settings/commissions"
+  },
+  {
+    "file": "31-studio-post.png",
+    "who": "manager",
+    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
+  },
+  {
+    "file": "32-studio-brochure.png",
+    "who": "manager",
+    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
+  },
+  {
+    "file": "33-studio-agent.png",
+    "who": "agent",
+    "url": "/properties/c9d4886c-80a6-4b5f-a9a7-ab7504e5b594"
+  },
+  {
+    "file": "34-marketing-library.png",
+    "who": "manager",
+    "url": "/marketing"
+  },
+  {
+    "file": "35-marketing-templates.png",
+    "who": "manager",
+    "url": "/marketing?tab=templates"
+  },
+  {
+    "file": "36-marketing-brand.png",
+    "who": "admin",
+    "url": "/marketing?tab=brand"
+  },
+  {
+    "file": "37-marketing-library-agent.png",
+    "who": "agent",
+    "url": "/marketing"
   }
 ]
