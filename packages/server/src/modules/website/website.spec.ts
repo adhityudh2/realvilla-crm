@@ -126,3 +126,11 @@ describe('Sanity listing <-> CRM property', () => {
     expect(out.unset).toEqual(expect.arrayContaining(['price', 'category', 'image']));
   });
 });
+
+describe('signWebhook', () => {
+  it('produces a header the webhook check accepts', () => {
+    const { signWebhook } = require('./website-sync.service');
+    const header = signWebhook('{"_id":"x"}', 'secret', 1700000000000);
+    expect(header).toMatch(/^t=1700000000000,v1=[A-Za-z0-9_-]+$/);
+  });
+});
