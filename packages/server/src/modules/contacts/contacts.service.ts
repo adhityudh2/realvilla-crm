@@ -1,0 +1,1000 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import {
+  AccessContext,
+  ActivityType,
+  CONTACT_ACTIVITY_TYPES,
+  ConsentChannel,
+  ConsentKind,
+  ContactObject,
+  FieldAccess,
+  RecordOwnership,
+  RecordVisibility,
+  STANDARD_FIELDS,
+  SUPER_ADMIN_ROLE_KEY,
+  VISIBILITY_OBJECTS,
+  canDo,
+  canDoAny,
+  displayName,
+  effectiveVisibility,
+  emptySearchCriteria,
+  fieldGroupAccess,
+  fieldGroupAccessOnCreate,
+  hasFlag,
+  normalizeEmail,
+  normalizePhone,
+  recordVisibility,
+  scopeOf,
+} from '@realvilla/shared';
+import { Brackets, DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
+import type { AuthState, RequestMeta } from '../../common/request-context';
+import {
+  Activity,
+  AuditLog,
+  Buyer,
+  ConsentRecord,
+  FieldGroup,
+  FieldMetadata,
+  Notification,
+  OptionList,
+  Owner,
+  OwnerProperty,
+  PipelineStage,
+  PortalCollection,
+  PortalLink,
+  RecordShare,
+  User,
+  WebsiteSubmission,
+} from '../../entities';
+import { AuditService } from '../audit/audit.service';
+import { diff, stableJson } from '../properties/properties.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { SettingsService } from '../settings/settings.service';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export type ContactRecord = Buyer | Owner;
+export const ENTITY_OF = { buyer: Buyer, owner: Owner } as const;
+
+/** Columns users write through the generic update: every standard field except stage and agent. */
+export const EDITABLE: Record<ContactObject, string[]> = {
+  buyer: STANDARD_FIELDS.filter((f) => f.object === 'buyer' && !['stage', 'responsibleUserId'].includes(f.name)).map((f) => f.name),
+  owner: STANDARD_FIELDS.filter((f) => f.object === 'owner' && !['stage', 'responsibleUserId'].includes(f.name)).map((f) => f.name),
+};
+
+/** Always returned for a record the user can see at all (name, stage and agent are the "limited" view). */
+const LIMITED_FIELDS = ['id', 'firstName', 'lastName', 'stage', 'responsibleUserId', 'tags'] as const;
+const SYSTEM_FIELDS = [
+  'stageChangedAt',
+  'stageReason',
+  'stageNote',
+  'contactedAt',
+  'escalatedAt',
+  'ownershipReview',
+  'createdAt',
+  'updatedAt',
+] as const;
+
+export interface ContactInput {
+  [field: string]: unknown;
+  custom?: Record<string, unknown>;
+  stage?: string;
+  stageReason?: string | null;
+  stageNote?: string | null;
+  responsibleUserId?: string | null;
+}
+
+export interface ContactListQuery {
+  q?: string;
+  stage?: string[];
+  /** A user id, or "none" for leads waiting for an agent. */
+  responsibleUserId?: string;
+  leadSource?: string;
+  tag?: string;
+  needsContact?: boolean;
+  review?: boolean;
+  advisorUserId?: string;
+  sort?: 'updated' | 'created' | 'name';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface DuplicateMatch {
+  objectKey: ContactObject;
+  id: string;
+  name: string | null;
+  stage: string;
+  responsibleUserId: string | null;
+  matchedOn: ('phone' | 'email')[];
+  /** The user can open this record. */
+  canOpen: boolean;
+  createdAt: Date;
+}
+
+const isEmpty = (v: unknown) =>
+  v === null || v === undefined || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0);
+
+const isAdmin = (ctx: AccessContext) => ctx.role.key === SUPER_ADMIN_ROLE_KEY;
+
+@Injectable()
+export class ContactsService {
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  repo(object: ContactObject, manager: EntityManager = this.db.manager): Repository<ContactRecord> {
+    return manager.getRepository(ENTITY_OF[object] as any) as Repository<ContactRecord>;
+  }
+
+  // ---------- metadata ----------
+
+  async schema(object: ContactObject) {
+    const [fields, groups] = await Promise.all([
+      this.db.getRepository(FieldMetadata).find({ where: { objectKey: object } }),
+      this.db.getRepository(FieldGroup).find({ where: { objectKey: object } }),
+    ]);
+    return { fields, groups, groupOf: new Map(fields.map((f) => [f.name, f.fieldGroupKey])) };
+  }
+
+  async stages(object: ContactObject) {
+    return this.db
+      .getRepository(PipelineStage)
+      .createQueryBuilder('s')
+      .innerJoin('s.pipeline', 'p')
+      .where('p.objectKey = :o', { o: object })
+      .orderBy('s.position', 'ASC')
+      .getMany();
+  }
+
+  /** The first active stage: where new leads start. */
+  async firstStage(object: ContactObject) {
+    const stages = await this.stages(object);
+    return stages.find((s) => s.isActive) ?? stages[0];
+  }
+
+  async ownership(object: ContactObject, r: ContactRecord): Promise<RecordOwnership> {
+    const shares = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: r.id } });
+    return {
+      responsibleUserId: r.responsibleUserId,
+      shares: shares.map((s) => ({ userId: s.userId, access: s.access })),
+      assignedUserIds: object === 'buyer' && (r as Buyer).advisorUserId ? [(r as Buyer).advisorUserId!] : [],
+    };
+  }
+
+  private groupAccess(ctx: AccessContext, object: ContactObject, groups: FieldGroup[], own: RecordOwnership) {
+    return Object.fromEntries(groups.map((g) => [g.key, fieldGroupAccess(ctx, object, g, own)])) as Record<string, FieldAccess>;
+  }
+
+  /** Keeps only what the user may read. */
+  shape(object: ContactObject, r: ContactRecord, access: Record<string, FieldAccess>, groupOf: Map<string, string>, visibility: RecordVisibility) {
+    const out: Record<string, any> = {};
+    for (const k of LIMITED_FIELDS) out[k] = (r as any)[k];
+    out.name = displayName(r);
+    out.visibility = visibility;
+    if (visibility === 'limited') return out;
+    for (const k of SYSTEM_FIELDS) out[k] = (r as any)[k];
+    if (object === 'buyer') out.advisorUserId = (r as Buyer).advisorUserId;
+    for (const col of EDITABLE[object]) {
+      const g = groupOf.get(col);
+      if (g && access[g] && access[g] !== 'none') out[col] = (r as any)[col];
+    }
+    const custom: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(r.custom ?? {})) {
+      const g = groupOf.get(k);
+      if (g && access[g] && access[g] !== 'none') custom[k] = v;
+    }
+    out.custom = custom;
+    return out;
+  }
+
+  async findOrFail(object: ContactObject, id: string, manager?: EntityManager): Promise<ContactRecord> {
+    const r = await this.repo(object, manager).findOne({ where: { id } });
+    if (!r) throw new NotFoundException({ code: 'NOT_FOUND', message: `${object === 'buyer' ? 'Buyer' : 'Owner'} not found.` });
+    return r;
+  }
+
+  /** Loads a record and checks the user may do `action` on it. */
+  async authorize(object: ContactObject, auth: AuthState, id: string, action: 'view' | 'edit' | 'delete' | 'assign') {
+    const r = await this.findOrFail(object, id);
+    const own = await this.ownership(object, r);
+    if (!canDo(auth.access, object, action, own)) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: `You cannot ${action === 'view' ? 'open' : action} this record.` });
+    }
+    return { r, own };
+  }
+
+  // ---------- reading ----------
+
+  /** SQL for "the user's own and shared records". */
+  private inScopeSql(object: ContactObject, alias: string) {
+    const advisor = object === 'buyer' ? ` OR ${alias}.advisor_user_id = :me` : '';
+    return `(${alias}.responsible_user_id = :me${advisor} OR EXISTS (SELECT 1 FROM record_share s WHERE s.object_key = '${object}' AND s.record_id = ${alias}.id AND s.user_id = :me))`;
+  }
+
+  private seesColleagues(ctx: AccessContext, object: ContactObject) {
+    return VISIBILITY_OBJECTS.includes(object) && canDoAny(ctx, object, 'view') && effectiveVisibility(ctx) !== 'private' && !isExternalRole(ctx);
+  }
+
+  async list(object: ContactObject, auth: AuthState, q: ContactListQuery) {
+    const ctx = auth.access;
+    const scope = scopeOf(ctx, object, 'view');
+    if (scope === 'none') throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot see these records.' });
+    const qb = this.repo(object).createQueryBuilder('c').setParameter('me', ctx.userId);
+    const scoped = scope !== 'all';
+    const inScope = scope === 'own' ? 'c.responsible_user_id = :me' : this.inScopeSql(object, 'c');
+    const colleagues = scoped && this.seesColleagues(ctx, object);
+    if (scoped && !colleagues) qb.andWhere(inScope);
+
+    // Filters on anything beyond name, stage and agent only look at records the user fully sees.
+    const deepFilter = q.leadSource || q.tag || q.needsContact || q.advisorUserId;
+    if (scoped && colleagues && deepFilter) qb.andWhere(inScope);
+
+    if (q.q?.trim()) {
+      const term = `%${q.q.trim().toLowerCase()}%`;
+      const phone = normalizePhone(q.q)?.replace('+', '') ?? null;
+      qb.andWhere(
+        new Brackets((w) => {
+          w.where(`LOWER(c.first_name || ' ' || c.last_name) LIKE :term`, { term });
+          const contact = new Brackets((x) => {
+            x.where('c.email_normalized LIKE :term', { term });
+            if (phone && phone.length >= 6) {
+              x.orWhere(`REPLACE(c.phone_normalized, '+', '') LIKE :phone`, { phone: `%${phone.slice(-9)}%` });
+              x.orWhere(`REPLACE(c.whatsapp_normalized, '+', '') LIKE :phone`);
+            }
+          });
+          if (scoped && colleagues) w.orWhere(new Brackets((x) => x.where(inScope).andWhere(contact)));
+          else w.orWhere(contact);
+        }),
+      );
+    }
+    if (q.stage?.length) qb.andWhere('c.stage IN (:...stage)', { stage: q.stage });
+    if (q.responsibleUserId === 'none') qb.andWhere('c.responsible_user_id IS NULL');
+    else if (q.responsibleUserId) qb.andWhere('c.responsible_user_id = :rid', { rid: q.responsibleUserId });
+    if (q.leadSource) qb.andWhere('c.lead_source = :src', { src: q.leadSource });
+    if (q.tag) qb.andWhere(`c.tags @> :tag::jsonb`, { tag: JSON.stringify([q.tag]) });
+    if (q.review) qb.andWhere('c.ownership_review = true');
+    if (q.advisorUserId && object === 'buyer') qb.andWhere('c.advisor_user_id = :adv', { adv: q.advisorUserId });
+    if (q.needsContact) {
+      const first = await this.firstStage(object);
+      qb.andWhere('c.stage = :first AND c.contacted_at IS NULL', { first: first?.key });
+    }
+    switch (q.sort) {
+      case 'created':
+        qb.orderBy('c.created_at', 'DESC');
+        break;
+      case 'name':
+        qb.orderBy('LOWER(c.first_name)', 'ASC').addOrderBy('LOWER(c.last_name)', 'ASC');
+        break;
+      default:
+        qb.orderBy('c.updated_at', 'DESC');
+    }
+    const pageSize = Math.min(Math.max(q.pageSize ?? 50, 1), 500);
+    const page = Math.max(q.page ?? 1, 1);
+    qb.skip((page - 1) * pageSize).take(pageSize);
+    const [rows, total] = await qb.getManyAndCount();
+    const items = await this.shapeMany(object, ctx, rows);
+    return { items, total, page, pageSize };
+  }
+
+  private async shapeMany(object: ContactObject, ctx: AccessContext, rows: ContactRecord[]) {
+    if (!rows.length) return [];
+    const { groups, groupOf } = await this.schema(object);
+    const shares = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: In(rows.map((r) => r.id)) } });
+    return rows.map((r) => {
+      const own: RecordOwnership = {
+        responsibleUserId: r.responsibleUserId,
+        shares: shares.filter((s) => s.recordId === r.id).map((s) => ({ userId: s.userId, access: s.access })),
+        assignedUserIds: object === 'buyer' && (r as Buyer).advisorUserId ? [(r as Buyer).advisorUserId!] : [],
+      };
+      const visibility = recordVisibility(ctx, object, own);
+      const s = this.shape(object, r, this.groupAccess(ctx, object, groups, own), groupOf, visibility);
+      // Lists stay light: long texts and structured fields are left for the record page.
+      delete s.notes;
+      delete s.financialNotes;
+      delete s.searchCriteria;
+      delete s.custom;
+      return s;
+    });
+  }
+
+  async get(object: ContactObject, auth: AuthState, id: string) {
+    const ctx = auth.access;
+    const r = await this.findOrFail(object, id);
+    const own = await this.ownership(object, r);
+    const visibility = recordVisibility(ctx, object, own);
+    if (visibility === 'none') throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot open this record.' });
+    const { groups, groupOf } = await this.schema(object);
+    const access = this.groupAccess(ctx, object, groups, own);
+    const out = this.shape(object, r, access, groupOf, visibility);
+    if (object === 'buyer' && out.searchCriteria !== undefined) out.searchCriteria = { ...emptySearchCriteria(), ...(out.searchCriteria ?? {}) };
+    const full = visibility === 'full';
+    const admin = isAdmin(ctx) || hasFlag(ctx, 'records.reassign');
+    return {
+      ...out,
+      access,
+      shares: full ? own.shares ?? [] : [],
+      permissions: {
+        edit: canDo(ctx, object, 'edit', own),
+        delete: canDo(ctx, object, 'delete', own),
+        assign: canDo(ctx, object, 'assign', own) || hasFlag(ctx, 'records.reassign'),
+        merge: this.canMerge(ctx, object),
+        resolveReview: admin,
+      },
+    };
+  }
+
+  /** What to send back after a change: the record as this user may see it (a user can lose sight of it by handing it on). */
+  async view(object: ContactObject, auth: AuthState, id: string) {
+    try {
+      return await this.get(object, auth, id);
+    } catch (e) {
+      if (e instanceof ForbiddenException) return { id, visibility: 'none' as const };
+      throw e;
+    }
+  }
+
+  // ---------- duplicates ----------
+
+  /** Phone (any of the person's numbers) or email shared with an existing buyer or owner. */
+  async findDuplicates(
+    ctx: AccessContext | null,
+    input: Record<string, unknown> | { phone?: unknown; whatsapp?: unknown; email?: unknown },
+
+    exclude?: { objectKey: ContactObject; id: string },
+    manager: EntityManager = this.db.manager,
+  ): Promise<DuplicateMatch[]> {
+    const phones = [...new Set([normalizePhone((input as Record<string, unknown>).phone as string), normalizePhone((input as Record<string, unknown>).whatsapp as string)].filter(Boolean))] as string[];
+    const email = normalizeEmail((input as Record<string, unknown>).email as string);
+    if (!phones.length && !email) return [];
+    const out: DuplicateMatch[] = [];
+    for (const object of ['buyer', 'owner'] as ContactObject[]) {
+      const qb = this.repo(object, manager).createQueryBuilder('c');
+      qb.where(
+        new Brackets((w) => {
+          if (phones.length) {
+            w.orWhere('c.phone_normalized IN (:...phones)', { phones });
+            w.orWhere('c.whatsapp_normalized IN (:...phones)', { phones });
+          }
+          if (email) w.orWhere('c.email_normalized = :email', { email });
+        }),
+      );
+      if (exclude?.objectKey === object) qb.andWhere('c.id <> :ex', { ex: exclude.id });
+      const rows = await qb.orderBy('c.created_at', 'ASC').take(20).getMany();
+      for (const r of rows) {
+        const matchedOn: ('phone' | 'email')[] = [];
+        if (phones.some((p) => p === r.phoneNormalized || p === r.whatsappNormalized)) matchedOn.push('phone');
+        if (email && email === r.emailNormalized) matchedOn.push('email');
+        let canOpen = true;
+        let name: string | null = displayName(r);
+        if (ctx) {
+          const own = await this.ownership(object, r);
+          const vis = recordVisibility(ctx, object, own);
+          canOpen = vis !== 'none';
+          // With private visibility the user only learns that the person is already registered.
+          if (vis === 'none') name = null;
+        }
+        out.push({ objectKey: object, id: r.id, name, stage: r.stage, responsibleUserId: r.responsibleUserId, matchedOn, canOpen, createdAt: r.createdAt });
+      }
+    }
+    return out;
+  }
+
+  // ---------- writing ----------
+
+  async validate(object: ContactObject, input: ContactInput, fields: FieldMetadata[]) {
+    const lists = await this.db.getRepository(OptionList).find({ relations: { items: true } });
+    const listKeys = (key: string) => new Set((lists.find((l) => l.key === key)?.items ?? []).map((i) => i.key));
+    for (const f of fields) {
+      const value = f.isCustom ? input.custom?.[f.name] : input[f.name];
+      if (value === undefined || value === null || value === '') continue;
+      const listKey = f.settings?.listKey as string | undefined;
+      const options = f.settings?.options as string[] | undefined;
+      if (f.type === 'SELECT' && (listKey || options)) {
+        const allowed = listKey ? listKeys(listKey) : new Set(options);
+        if (!allowed.has(String(value))) {
+          throw new BadRequestException({ code: 'VALIDATION', message: `“${value}” is not a valid choice for ${f.labelEn}.`, field: f.name });
+        }
+      }
+      if (f.type === 'MULTI_SELECT' && listKey) {
+        const allowed = listKeys(listKey);
+        if (!Array.isArray(value) || value.some((v) => !allowed.has(String(v)))) {
+          throw new BadRequestException({ code: 'VALIDATION', message: `Invalid choices for ${f.labelEn}.`, field: f.name });
+        }
+      }
+      if (f.type === 'EMAIL' && !normalizeEmail(String(value))) {
+        throw new BadRequestException({ code: 'VALIDATION', message: `“${value}” is not a valid email address.`, field: f.name });
+      }
+    }
+    if (input.tags !== undefined) {
+      const tags = await this.db.query(`SELECT key FROM tag WHERE is_active = true`);
+      const allowed = new Set(tags.map((t: { key: string }) => t.key));
+      if (!Array.isArray(input.tags) || input.tags.some((t) => !allowed.has(String(t)))) {
+        throw new BadRequestException({ code: 'VALIDATION', message: 'Unknown tag.', field: 'tags' });
+      }
+    }
+    if (input.custom) {
+      const custom = new Set(fields.filter((f) => f.isCustom).map((f) => f.name));
+      const unknown = Object.keys(input.custom).filter((k) => !custom.has(k));
+      if (unknown.length) throw new BadRequestException({ code: 'VALIDATION', message: `Unknown fields: ${unknown.join(', ')}` });
+    }
+    if (object === 'owner' && input.feeType === 'percentage' && typeof input.feeValue === 'number' && input.feeValue > 100) {
+      throw new BadRequestException({ code: 'VALIDATION', message: 'A percentage fee cannot be above 100.', field: 'feeValue' });
+    }
+  }
+
+  private checkWritable(object: ContactObject, input: ContactInput, groupOf: Map<string, string>, access: (group: string) => FieldAccess) {
+    const touched = [...EDITABLE[object].filter((c) => input[c] !== undefined), ...Object.keys(input.custom ?? {})];
+    if (input.stage !== undefined || input.stageReason !== undefined) touched.push('stage');
+    const blocked = touched.filter((name) => {
+      const g = groupOf.get(name);
+      return !g || access(g) !== 'edit';
+    });
+    if (blocked.length) throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot change some of these fields.', fields: blocked });
+  }
+
+  /** Stage rules: required fields, a reason for lost or withdrawn, a date for on hold. */
+  private async applyStage(object: ContactObject, r: ContactRecord, input: ContactInput, stages: PipelineStage[]) {
+    const key = input.stage ?? r.stage;
+    const stage = stages.find((s) => s.key === key);
+    if (!stage || (!stage.isActive && key !== r.stage)) throw new BadRequestException({ code: 'VALIDATION', message: `Unknown stage “${key}”.` });
+    const changing = key !== r.stage;
+    if (changing) {
+      r.stage = key;
+      r.stageChangedAt = new Date();
+      if (input.stageReason === undefined) r.stageReason = null;
+      if (input.stageNote === undefined) r.stageNote = null;
+    }
+    if (input.stageReason !== undefined) r.stageReason = input.stageReason || null;
+    if (input.stageNote !== undefined) r.stageNote = (input.stageNote as string) || null;
+    if (stage.requiresReason && changing) {
+      if (!r.stageReason) throw new BadRequestException({ code: 'REASON_REQUIRED', message: `Give a reason before moving to ${stage.labelEn}.` });
+      const reasons = await this.db.query(
+        `SELECT i.key FROM option_list_item i JOIN option_list l ON l.id = i.list_id WHERE l.key = 'loss_reasons'`,
+      );
+      if (!reasons.some((x: { key: string }) => x.key === r.stageReason)) {
+        throw new BadRequestException({ code: 'VALIDATION', message: `“${r.stageReason}” is not a loss reason.` });
+      }
+    }
+    if (stage.kind === 'paused' && object === 'buyer' && changing && !(r as Buyer).onHoldUntil) {
+      throw new BadRequestException({ code: 'REQUIRED_FIELDS', message: 'Set the date to follow up before putting the buyer on hold.', fields: ['onHoldUntil'] });
+    }
+    const missing = stage.requiredFields.filter((f) => isEmpty((r as any)[f] ?? r.custom?.[f]));
+    if (missing.length) {
+      throw new BadRequestException({ code: 'REQUIRED_FIELDS', message: `Fill in ${missing.join(', ')} before moving to ${stage.labelEn}.`, fields: missing });
+    }
+    // Moving a new lead forward means someone has dealt with it.
+    const first = stages.find((s) => s.isActive) ?? stages[0];
+    if (changing && first && key !== first.key && !r.contactedAt) r.contactedAt = new Date();
+    return { stage, changing };
+  }
+
+  private normalize(r: ContactRecord) {
+    r.phoneNormalized = normalizePhone(r.phone);
+    r.whatsappNormalized = normalizePhone(r.whatsapp);
+    r.emailNormalized = normalizeEmail(r.email);
+    if (r.email) r.email = r.email.trim();
+  }
+
+  /**
+   * Saves a new record without permission checks. Used by the CRM screens (after their checks),
+   * website forms and spreadsheet imports.
+   */
+  async insert(object: ContactObject, data: Partial<ContactRecord> & { custom?: Record<string, unknown> }, actorId: string | null, manager: EntityManager) {
+    const repo = this.repo(object, manager);
+    const r = repo.create({
+      ...data,
+      tags: data.tags ?? [],
+      custom: data.custom ?? {},
+      stageChangedAt: new Date(),
+      createdById: actorId,
+    } as any) as unknown as ContactRecord;
+    this.normalize(r);
+    return repo.save(r);
+  }
+
+  async create(object: ContactObject, auth: AuthState, input: ContactInput, opts: { allowDuplicate?: boolean }, meta: RequestMeta) {
+    const ctx = auth.access;
+    if (!canDoAny(ctx, object, 'create')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot add these records.' });
+    const { fields, groups, groupOf } = await this.schema(object);
+    const onCreate = (key: string) => {
+      const g = groups.find((x) => x.key === key);
+      return g ? fieldGroupAccessOnCreate(ctx, object, g) : 'none';
+    };
+    this.checkWritable(object, input, groupOf, onCreate);
+    await this.validate(object, input, fields);
+    if (!String(input.firstName ?? '').trim()) throw new BadRequestException({ code: 'REQUIRED_FIELDS', message: 'Fill in the first name.', fields: ['firstName'] });
+
+    let responsibleUserId: string | null = input.responsibleUserId === undefined ? ctx.userId : input.responsibleUserId;
+    if (responsibleUserId !== ctx.userId) {
+      if (scopeOf(ctx, object, 'create') !== 'all' && !hasFlag(ctx, 'records.reassign')) {
+        throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You can only add records for yourself.' });
+      }
+      if (responsibleUserId) await this.activeUser(responsibleUserId);
+    }
+
+    // Duplicate check and the lead ownership rule (brief: "Duplicates and lead ownership").
+    const matches = await this.findDuplicates(ctx, input);
+    const sameObjectOthers = matches.filter((m) => m.objectKey === object && m.responsibleUserId && m.responsibleUserId !== responsibleUserId);
+    const agency = await this.settings.getAgency();
+    let review = false;
+    if (sameObjectOthers.length) {
+      const override = isAdmin(ctx) || hasFlag(ctx, 'records.reassign');
+      if (agency.duplicateOwnership === 'first_registered' && !override) {
+        throw new ConflictException({
+          code: 'DUPLICATE_OWNED',
+          message: 'This person is already registered by another agent, who keeps them. Ask a manager if they should move to you.',
+          matches,
+        });
+      }
+      if (agency.duplicateOwnership === 'shared' && !override) {
+        throw new ConflictException({ code: 'DUPLICATE_SHARED', message: 'This person is already registered. You can join as a collaborator.', matches });
+      }
+      if (agency.duplicateOwnership === 'admin_decides' && !override) review = true;
+    }
+    if (matches.length && !opts.allowDuplicate) {
+      throw new ConflictException({ code: 'DUPLICATE', message: 'Someone with this phone or email is already in the CRM.', matches });
+    }
+
+    const stages = await this.stages(object);
+    const first = stages.find((s) => s.isActive) ?? stages[0];
+    const saved = await this.db.transaction(async (tx) => {
+      const draft = this.repo(object, tx).create({ stage: first.key } as any) as unknown as ContactRecord;
+      Object.assign(draft, pick(input, EDITABLE[object]));
+      await this.applyStage(object, draft, { ...input, stage: input.stage ?? first.key }, stages);
+      const row = await this.insert(
+        object,
+        { ...draft, custom: input.custom ?? {}, responsibleUserId, ownershipReview: review, contactedAt: draft.contactedAt } as any,
+        ctx.userId,
+        tx,
+      );
+      await this.addActivity(tx, object, row.id, 'created', ctx.userId, '', { leadSource: row.leadSource });
+      await this.recordConsentFromFields(tx, object, row, null, ctx.userId, 'in_person');
+      return row;
+    });
+    await this.audit.log({ userId: ctx.userId, action: `${object}.created`, objectKey: object, recordId: saved.id, summary: displayName(saved), after: saved, meta });
+    if (review) {
+      await this.notifications.notify(await this.notifications.usersWithRoles([SUPER_ADMIN_ROLE_KEY]), {
+        type: 'ownership_review',
+        title: `Same client registered twice: ${displayName(saved)}`,
+        body: 'Decide which agent keeps this client.',
+        objectKey: object,
+        recordId: saved.id,
+      });
+    }
+    return saved;
+  }
+
+  async update(object: ContactObject, auth: AuthState, id: string, input: ContactInput, meta: RequestMeta) {
+    const ctx = auth.access;
+    const r = await this.findOrFail(object, id);
+    const own = await this.ownership(object, r);
+    if (!canDo(ctx, object, 'edit', own)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot edit this record.' });
+    const { fields, groups, groupOf } = await this.schema(object);
+    const access = this.groupAccess(ctx, object, groups, own);
+    this.checkWritable(object, input, groupOf, (g) => access[g] ?? 'none');
+    await this.validate(object, input, fields);
+    if (input.responsibleUserId !== undefined && input.responsibleUserId !== r.responsibleUserId) {
+      throw new BadRequestException({ code: 'VALIDATION', message: 'Use reassign to change the responsible agent.' });
+    }
+    const before = { ...r, custom: { ...r.custom } };
+    Object.assign(r, pick(input, EDITABLE[object]));
+    if (input.custom) r.custom = { ...r.custom, ...input.custom };
+    const stages = await this.stages(object);
+    const { changing } = await this.applyStage(object, r, input, stages);
+    this.normalize(r);
+
+    // A changed phone or email may now match someone else: say so, but the edit stands.
+    const contactChanged = ['phone', 'whatsapp', 'email'].some((k) => input[k] !== undefined && input[k] !== (before as any)[k]);
+    const saved = await this.db.transaction(async (tx) => {
+      const row = await this.repo(object, tx).save(r);
+      if (changing) {
+        await this.addActivity(tx, object, id, 'stage_changed', ctx.userId, r.stageNote ?? '', { from: before.stage, to: r.stage, reason: r.stageReason });
+      }
+      await this.recordConsentChanges(tx, object, before as ContactRecord, row, ctx.userId);
+      return row;
+    });
+    const changed = diff(before, saved);
+    delete changed.after.phoneNormalized;
+    delete changed.after.whatsappNormalized;
+    delete changed.after.emailNormalized;
+    if (Object.keys(changed.after).length) {
+      await this.audit.log({
+        userId: ctx.userId,
+        action: changing ? `${object}.stage_changed` : `${object}.updated`,
+        objectKey: object,
+        recordId: id,
+        summary: changing ? `${displayName(saved)}: ${before.stage} → ${saved.stage}` : displayName(saved),
+        before: changed.before,
+        after: changed.after,
+        meta,
+      });
+    }
+    const duplicates = contactChanged ? await this.findDuplicates(ctx, saved, { objectKey: object, id }) : [];
+    return { record: saved, changed: Object.keys(changed.after), duplicates };
+  }
+
+  async reassign(object: ContactObject, auth: AuthState, id: string, userId: string, meta: RequestMeta) {
+    const ctx = auth.access;
+    const r = await this.findOrFail(object, id);
+    const own = await this.ownership(object, r);
+    if (!canDo(ctx, object, 'assign', own) && !hasFlag(ctx, 'records.reassign')) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot reassign this record.' });
+    }
+    await this.activeUser(userId);
+    const before = r.responsibleUserId;
+    if (before === userId) return r;
+    r.responsibleUserId = userId;
+    await this.db.transaction(async (tx) => {
+      await this.repo(object, tx).save(r);
+      await this.addActivity(tx, object, id, 'assigned', ctx.userId, '', { from: before, to: userId });
+    });
+    await this.audit.log({ userId: ctx.userId, action: `${object}.reassigned`, objectKey: object, recordId: id, summary: displayName(r), before: { responsibleUserId: before }, after: { responsibleUserId: userId }, meta });
+    if (userId !== ctx.userId) {
+      await this.notifications.notify([userId], { type: 'assigned', title: `${displayName(r)} is now yours`, objectKey: object, recordId: id });
+    }
+    return r;
+  }
+
+  async setShares(object: ContactObject, auth: AuthState, id: string, input: { userId: string; access: 'view' | 'edit' }[], meta: RequestMeta) {
+    const ctx = auth.access;
+    const r = await this.findOrFail(object, id);
+    const own = await this.ownership(object, r);
+    if (!canDo(ctx, object, 'assign', own) && !canDo(ctx, object, 'edit', own) && !hasFlag(ctx, 'records.reassign')) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot change who works on this record.' });
+    }
+    const unique = [...new Map(input.filter((s) => s.userId !== r.responsibleUserId).map((s) => [s.userId, s])).values()];
+    for (const s of unique) await this.activeUser(s.userId);
+    await this.db.transaction(async (tx) => {
+      const repo = tx.getRepository(RecordShare);
+      await repo.delete({ objectKey: object, recordId: id });
+      if (unique.length) await repo.insert(unique.map((s) => ({ objectKey: object, recordId: id, userId: s.userId, access: s.access, createdById: ctx.userId })));
+    });
+    await this.audit.log({ userId: ctx.userId, action: `${object}.team_changed`, objectKey: object, recordId: id, summary: displayName(r), before: own.shares, after: unique, meta });
+    return unique;
+  }
+
+  /** "Shared ownership" rule: the agent joins an existing client as a collaborator. */
+  async joinAsCollaborator(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta) {
+    const agency = await this.settings.getAgency();
+    if (agency.duplicateOwnership !== 'shared') throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Clients are not shared between agents in this agency.' });
+    if (!canDoAny(auth.access, object, 'create')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot add these records.' });
+    const r = await this.findOrFail(object, id);
+    if (r.responsibleUserId === auth.user.id) return r;
+    await this.db
+      .getRepository(RecordShare)
+      .createQueryBuilder()
+      .insert()
+      .values({ objectKey: object, recordId: id, userId: auth.user.id, access: 'edit', createdById: auth.user.id })
+      .orIgnore()
+      .execute();
+    await this.audit.log({ userId: auth.user.id, action: `${object}.collaborator_joined`, objectKey: object, recordId: id, summary: displayName(r), meta });
+    if (r.responsibleUserId) {
+      await this.notifications.notify([r.responsibleUserId], {
+        type: 'collaborator_joined',
+        title: `${auth.user.firstName} also works with ${displayName(r)}`,
+        objectKey: object,
+        recordId: id,
+      });
+    }
+    return r;
+  }
+
+  async setAdvisor(auth: AuthState, id: string, userId: string | null, meta: RequestMeta) {
+    const ctx = auth.access;
+    const r = (await this.findOrFail('buyer', id)) as Buyer;
+    const own = await this.ownership('buyer', r);
+    if (!canDo(ctx, 'buyer', 'assign', own) && !canDo(ctx, 'buyer', 'edit', own) && !hasFlag(ctx, 'records.reassign')) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot assign an advisor to this buyer.' });
+    }
+    if (userId) await this.activeUser(userId);
+    const before = r.advisorUserId;
+    r.advisorUserId = userId;
+    await this.repo('buyer').save(r);
+    await this.audit.log({ userId: ctx.userId, action: 'buyer.advisor_changed', objectKey: 'buyer', recordId: id, summary: displayName(r), before: { advisorUserId: before }, after: { advisorUserId: userId }, meta });
+    if (userId && userId !== before) {
+      await this.notifications.notify([userId], { type: 'advisor_assigned', title: `New buyer for a financial assessment: ${displayName(r)}`, objectKey: 'buyer', recordId: id });
+    }
+    return r;
+  }
+
+  /** The admin settles a client registered by two agents. */
+  async resolveReview(object: ContactObject, auth: AuthState, id: string, keepUserId: string | null, meta: RequestMeta) {
+    const ctx = auth.access;
+    if (!isAdmin(ctx) && !hasFlag(ctx, 'records.reassign')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only a manager or the Super Admin decides this.' });
+    const r = await this.findOrFail(object, id);
+    if (keepUserId && keepUserId !== r.responsibleUserId) await this.reassign(object, auth, id, keepUserId, meta);
+    await this.repo(object).update({ id }, { ownershipReview: false } as any);
+    await this.audit.log({ userId: ctx.userId, action: `${object}.ownership_resolved`, objectKey: object, recordId: id, summary: displayName(r), after: { keepUserId }, meta });
+    return this.findOrFail(object, id);
+  }
+
+  async remove(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta) {
+    const { r } = await this.authorize(object, auth, id, 'delete');
+    await this.db.transaction(async (tx) => {
+      await this.deleteChildren(tx, object, id);
+      await this.repo(object, tx).delete({ id });
+    });
+    await this.audit.log({ userId: auth.user.id, action: `${object}.deleted`, objectKey: object, recordId: id, summary: displayName(r), before: r, meta });
+  }
+
+  private async deleteChildren(tx: EntityManager, object: ContactObject, id: string) {
+    await tx.getRepository(RecordShare).delete({ objectKey: object, recordId: id });
+    await tx.getRepository(Activity).delete({ objectKey: object, recordId: id });
+    await tx.getRepository(ConsentRecord).delete({ objectKey: object, recordId: id });
+    await tx.getRepository(Notification).delete({ objectKey: object, recordId: id });
+    await tx.getRepository(WebsiteSubmission).update({ objectKey: object, recordId: id }, { recordId: null });
+    if (object === 'buyer') {
+      await tx.getRepository(PortalLink).delete({ buyerId: id });
+      await tx.getRepository(PortalCollection).delete({ buyerId: id });
+    } else {
+      await tx.getRepository(OwnerProperty).delete({ ownerId: id });
+    }
+  }
+
+  canMerge(ctx: AccessContext, object: ContactObject) {
+    return isAdmin(ctx) || (scopeOf(ctx, object, 'delete') === 'all' && scopeOf(ctx, object, 'edit') === 'all');
+  }
+
+  /**
+   * Merges `sourceId` into `targetId` and deletes the source. Empty fields of the target are filled
+   * from the source; the whole history (timeline, consent, links, properties, team) moves across.
+   */
+  async merge(object: ContactObject, auth: AuthState, targetId: string, sourceId: string, meta: RequestMeta) {
+    const ctx = auth.access;
+    if (!this.canMerge(ctx, object)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only an admin can merge records.' });
+    if (targetId === sourceId) throw new BadRequestException({ code: 'VALIDATION', message: 'Pick two different records.' });
+    const target = await this.findOrFail(object, targetId);
+    const source = await this.findOrFail(object, sourceId);
+    const before = { target: { ...target }, source: { ...source } };
+    const filled: string[] = [];
+    for (const col of [...EDITABLE[object], 'advisorUserId', 'contactedAt']) {
+      if (col === 'tags') continue;
+      if (isEmpty((target as any)[col]) && !isEmpty((source as any)[col])) {
+        (target as any)[col] = (source as any)[col];
+        filled.push(col);
+      }
+    }
+    target.tags = [...new Set([...(target.tags ?? []), ...(source.tags ?? [])])];
+    target.custom = { ...(source.custom ?? {}), ...(target.custom ?? {}) };
+    if (source.notes?.trim() && target.notes?.trim() && !target.notes.includes(source.notes.trim())) {
+      target.notes = `${target.notes.trim()}\n\n${source.notes.trim()}`;
+    }
+    if (!target.responsibleUserId) target.responsibleUserId = source.responsibleUserId;
+    target.ownershipReview = false;
+    // The earliest registration counts as the client's start.
+    if (source.createdAt < target.createdAt) target.createdAt = source.createdAt;
+    this.normalize(target);
+
+    await this.db.transaction(async (tx) => {
+      const move = async (entity: any, where: Record<string, unknown>, set: Record<string, unknown>) => tx.getRepository(entity).update(where, set);
+      await move(Activity, { objectKey: object, recordId: sourceId }, { recordId: targetId });
+      await move(ConsentRecord, { objectKey: object, recordId: sourceId }, { recordId: targetId });
+      await move(Notification, { objectKey: object, recordId: sourceId }, { recordId: targetId });
+      await move(WebsiteSubmission, { objectKey: object, recordId: sourceId }, { recordId: targetId });
+      // Shares and owner links: move those the target does not have yet.
+      await tx.query(
+        `UPDATE record_share s SET record_id = $1 WHERE s.object_key = $3 AND s.record_id = $2
+           AND s.user_id <> COALESCE($4::uuid, '00000000-0000-0000-0000-000000000000')
+           AND NOT EXISTS (SELECT 1 FROM record_share t WHERE t.object_key = $3 AND t.record_id = $1 AND t.user_id = s.user_id)`,
+        [targetId, sourceId, object, target.responsibleUserId],
+      );
+      if (source.responsibleUserId && source.responsibleUserId !== target.responsibleUserId) {
+        // The other agent keeps working with the client as a collaborator.
+        await tx
+          .getRepository(RecordShare)
+          .createQueryBuilder()
+          .insert()
+          .values({ objectKey: object, recordId: targetId, userId: source.responsibleUserId, access: 'edit', createdById: ctx.userId })
+          .orIgnore()
+          .execute();
+      }
+      await tx.getRepository(RecordShare).delete({ objectKey: object, recordId: sourceId });
+      if (object === 'buyer') {
+        await move(PortalLink, { buyerId: sourceId }, { buyerId: targetId });
+        await move(PortalCollection, { buyerId: sourceId }, { buyerId: targetId });
+      } else {
+        await tx.query(
+          `UPDATE owner_property o SET owner_id = $1 WHERE o.owner_id = $2
+             AND NOT EXISTS (SELECT 1 FROM owner_property t WHERE t.owner_id = $1 AND t.property_id = o.property_id)`,
+          [targetId, sourceId],
+        );
+        await tx.getRepository(OwnerProperty).delete({ ownerId: sourceId });
+      }
+      await this.repo(object, tx).save(target);
+      await this.repo(object, tx).delete({ id: sourceId });
+      await this.addActivity(tx, object, targetId, 'merged', ctx.userId, displayName(source), { mergedId: sourceId, filled });
+    });
+    await this.audit.log({ userId: ctx.userId, action: `${object}.merged`, objectKey: object, recordId: targetId, summary: `${displayName(source)} → ${displayName(target)}`, before, after: { filled }, meta });
+    await this.audit.log({ userId: ctx.userId, action: `${object}.merged_away`, objectKey: object, recordId: sourceId, summary: `Merged into ${displayName(target)}`, before: before.source, meta });
+    return this.findOrFail(object, targetId);
+  }
+
+  // ---------- timeline ----------
+
+  async addActivity(
+    manager: EntityManager,
+    object: ContactObject | 'property',
+    recordId: string,
+    type: ActivityType,
+    userId: string | null,
+    body = '',
+    metaData: Record<string, unknown> = {},
+    occurredAt = new Date(),
+  ) {
+    return manager.getRepository(Activity).save(
+      manager.getRepository(Activity).create({ objectKey: object, recordId, type, userId, body, meta: metaData, occurredAt }),
+    );
+  }
+
+  async timeline(object: ContactObject, auth: AuthState, id: string, type?: string) {
+    const { r } = await this.authorize(object, auth, id, 'view');
+    const where: Record<string, unknown> = { objectKey: object, recordId: r.id };
+    if (type) where.type = In(type.split(','));
+    const rows = await this.db.getRepository(Activity).find({ where, order: { occurredAt: 'DESC' }, take: 300 });
+    return rows;
+  }
+
+  async logActivity(object: ContactObject, auth: AuthState, id: string, input: { type: ActivityType; body: string; occurredAt?: string }, meta: RequestMeta) {
+    const { r } = await this.authorize(object, auth, id, 'edit');
+    const at = input.occurredAt ? new Date(input.occurredAt) : new Date();
+    if (at.getTime() > Date.now() + 5 * 60_000) throw new BadRequestException({ code: 'VALIDATION', message: 'Log what has happened; plan future work as a task.' });
+    const row = await this.db.transaction(async (tx) => {
+      const a = await this.addActivity(tx, object, id, input.type, auth.user.id, input.body, {}, at);
+      if (CONTACT_ACTIVITY_TYPES.includes(input.type) && !r.contactedAt) {
+        await this.repo(object, tx).update({ id }, { contactedAt: at } as any);
+      }
+      return a;
+    });
+    await this.audit.log({ userId: auth.user.id, action: `${object}.activity_logged`, objectKey: object, recordId: id, summary: input.type, meta });
+    return row;
+  }
+
+  async deleteActivity(object: ContactObject, auth: AuthState, id: string, activityId: string, meta: RequestMeta) {
+    await this.authorize(object, auth, id, 'edit');
+    const a = await this.db.getRepository(Activity).findOne({ where: { id: activityId, objectKey: object, recordId: id } });
+    if (!a) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Entry not found.' });
+    // Only entries people typed can go, and only by their author (or an admin). System entries are history.
+    const manual = ['call', 'whatsapp', 'email', 'meeting', 'note'].includes(a.type);
+    if (!manual || (a.userId !== auth.user.id && !isAdmin(auth.access))) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'This entry cannot be removed.' });
+    }
+    await this.db.getRepository(Activity).delete({ id: activityId });
+    await this.audit.log({ userId: auth.user.id, action: `${object}.activity_deleted`, objectKey: object, recordId: id, summary: a.type, before: a, meta });
+  }
+
+  async markContacted(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta) {
+    const { r } = await this.authorize(object, auth, id, 'edit');
+    if (r.contactedAt) return r;
+    r.contactedAt = new Date();
+    await this.repo(object).update({ id }, { contactedAt: r.contactedAt } as any);
+    await this.audit.log({ userId: auth.user.id, action: `${object}.contacted`, objectKey: object, recordId: id, summary: displayName(r), meta });
+    return r;
+  }
+
+  // ---------- consent ----------
+
+  async consents(object: ContactObject, auth: AuthState, id: string) {
+    const { r, own } = await this.authorize(object, auth, id, 'view');
+    const { groups } = await this.schema(object);
+    const g = groups.find((x) => x.key === 'consent');
+    if (!g || fieldGroupAccess(auth.access, object, g, own) === 'none') return [];
+    return this.db.getRepository(ConsentRecord).find({ where: { objectKey: object, recordId: r.id }, order: { at: 'DESC' } });
+  }
+
+  /** Records a consent given or withdrawn, and keeps the record's consent fields current. */
+  async addConsent(
+    object: ContactObject,
+    auth: AuthState,
+    id: string,
+    input: { kind: ConsentKind; granted: boolean; channel: ConsentChannel; wording?: string; at?: string },
+    meta: RequestMeta,
+  ) {
+    const { r, own } = await this.authorize(object, auth, id, 'edit');
+    const { groups } = await this.schema(object);
+    const g = groups.find((x) => x.key === 'consent');
+    if (!g || fieldGroupAccess(auth.access, object, g, own) !== 'edit') throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot change consent.' });
+    if (input.kind === 'advisor' && object !== 'buyer') throw new BadRequestException({ code: 'VALIDATION', message: 'Only buyers have advisor consent.' });
+    if (input.kind === 'publish' && object !== 'owner') throw new BadRequestException({ code: 'VALIDATION', message: 'Only owners have publishing consent.' });
+    const at = input.at ? new Date(input.at) : new Date();
+    const saved = await this.db.transaction(async (tx) => {
+      const row = await tx.getRepository(ConsentRecord).save(
+        tx.getRepository(ConsentRecord).create({ objectKey: object, recordId: id, kind: input.kind, granted: input.granted, channel: input.channel, wording: input.wording ?? '', recordedById: auth.user.id, at }),
+      );
+      await this.repo(object, tx).update({ id }, consentFields(object, input.kind, input.granted, input.channel, at) as any);
+      await this.addActivity(tx, object, id, 'consent', auth.user.id, '', { kind: input.kind, granted: input.granted, channel: input.channel });
+      return row;
+    });
+    await this.audit.log({ userId: auth.user.id, action: `${object}.consent_recorded`, objectKey: object, recordId: id, summary: `${input.kind}: ${input.granted ? 'granted' : 'withdrawn'}`, after: saved, meta });
+    return saved;
+  }
+
+  /** When consent fields are filled on a new record, keep a consent record too. */
+  async recordConsentFromFields(tx: EntityManager, object: ContactObject, r: ContactRecord, submissionId: string | null, userId: string | null, fallbackChannel: ConsentChannel) {
+    const rows: Partial<ConsentRecord>[] = [];
+    const channel = (r.privacyChannel ?? fallbackChannel) as ConsentChannel;
+    if (r.privacyAcceptedAt) rows.push({ kind: 'privacy', granted: true, at: r.privacyAcceptedAt, channel });
+    if (r.marketingConsent !== null && r.marketingConsent !== undefined) rows.push({ kind: 'marketing', granted: r.marketingConsent, at: new Date(), channel });
+    if (object === 'buyer' && (r as Buyer).advisorConsent !== null && (r as Buyer).advisorConsent !== undefined) rows.push({ kind: 'advisor', granted: !!(r as Buyer).advisorConsent, at: new Date(), channel });
+    if (object === 'owner' && (r as Owner).publishConsent !== null && (r as Owner).publishConsent !== undefined) rows.push({ kind: 'publish', granted: !!(r as Owner).publishConsent, at: new Date(), channel });
+    if (rows.length) {
+      await tx.getRepository(ConsentRecord).insert(rows.map((x) => ({ ...x, objectKey: object, recordId: r.id, submissionId, recordedById: userId, wording: '' })) as any);
+    }
+  }
+
+  /** A consent field edited on the record also leaves a consent record. */
+  private async recordConsentChanges(tx: EntityManager, object: ContactObject, before: ContactRecord, after: ContactRecord, userId: string) {
+    const channel = (after.privacyChannel ?? 'in_person') as ConsentChannel;
+    const rows: Partial<ConsentRecord>[] = [];
+    if (!before.privacyAcceptedAt && after.privacyAcceptedAt) rows.push({ kind: 'privacy', granted: true, at: after.privacyAcceptedAt });
+    if (before.marketingConsent !== after.marketingConsent && after.marketingConsent !== null) rows.push({ kind: 'marketing', granted: !!after.marketingConsent, at: new Date() });
+    if (object === 'buyer') {
+      const b = before as Buyer;
+      const a = after as Buyer;
+      if (b.advisorConsent !== a.advisorConsent && a.advisorConsent !== null) rows.push({ kind: 'advisor', granted: !!a.advisorConsent, at: new Date() });
+    } else {
+      const b = before as Owner;
+      const a = after as Owner;
+      if (b.publishConsent !== a.publishConsent && a.publishConsent !== null) rows.push({ kind: 'publish', granted: !!a.publishConsent, at: new Date() });
+    }
+    if (rows.length) {
+      await tx.getRepository(ConsentRecord).insert(rows.map((x) => ({ ...x, channel, objectKey: object, recordId: after.id, recordedById: userId, wording: '', submissionId: null })) as any);
+    }
+  }
+
+  // ---------- helpers ----------
+
+  async activeUser(id: string) {
+    const u = await this.db.getRepository(User).findOne({ where: { id } });
+    if (!u || u.status === 'deactivated') throw new BadRequestException({ code: 'VALIDATION', message: 'That user is not active.' });
+    return u;
+  }
+
+  async auditTrail(object: ContactObject, auth: AuthState, id: string) {
+    await this.authorize(object, auth, id, 'view');
+    const rows = await this.db.getRepository(AuditLog).find({ where: { objectKey: object, recordId: id }, order: { at: 'DESC' }, take: 100 });
+    return rows.map((r) => ({ id: r.id, at: r.at, userId: r.userId, action: r.action, summary: r.summary }));
+  }
+
+  /** For tests and the merge screen: two records' values side by side. */
+  compare(a: unknown, b: unknown) {
+    return stableJson(a) === stableJson(b);
+  }
+
+  applyScope(qb: SelectQueryBuilder<any>, object: ContactObject, ctx: AccessContext, alias: string) {
+    const scope = scopeOf(ctx, object, 'view');
+    if (scope === 'all') return qb;
+    return qb.andWhere(scope === 'own' ? `${alias}.responsible_user_id = :me` : this.inScopeSql(object, alias), { me: ctx.userId });
+  }
+}
+
+const isExternalRole = (ctx: AccessContext) => ctx.role.key === 'financial_advisor';
+
+const pick = (input: Record<string, unknown>, keys: string[]) => {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (input[k] !== undefined) out[k] = input[k];
+  return out;
+};
+
+export function consentFields(object: ContactObject, kind: ConsentKind, granted: boolean, channel: ConsentChannel, at: Date) {
+  switch (kind) {
+    case 'privacy':
+      return granted ? { privacyAcceptedAt: at, privacyChannel: channel } : { privacyAcceptedAt: null, privacyChannel: null };
+    case 'marketing':
+      return { marketingConsent: granted };
+    case 'advisor':
+      return object === 'buyer' ? { advisorConsent: granted } : {};
+    case 'publish':
+      return object === 'owner' ? { publishConsent: granted } : {};
+    default:
+      return {};
+  }
+}

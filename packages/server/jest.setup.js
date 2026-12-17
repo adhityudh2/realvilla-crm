@@ -9,3 +9,4 @@ process.env.SANITY_WRITES = 'test-only';
 process.env.SANITY_WEBHOOK_SECRET = 'test-webhook-secret';
 process.env.SANITY_LISTEN = 'false';
 process.env.STORAGE_DIR = require('node:path').join(require('node:os').tmpdir(), 'realvilla-crm-test-storage');
+process.env.LEADS_WEBHOOK_SECRET = 'test-leads-secret-test-leads-secret-0001';

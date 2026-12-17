@@ -1,5 +1,6 @@
 import { FieldMetadataType as T } from './field-metadata-type';
 import { ObjectKey } from './permissions';
+import { CONSENT_CHANNELS } from './contacts';
 
 export interface StandardFieldDefinition {
   object: ObjectKey;
@@ -38,6 +39,7 @@ export const STANDARD_FIELDS: StandardFieldDefinition[] = [
     ['firstContactAt', T.DATE, 'lead', 'First contact', 'Primer contacto'],
     ['buyerType', T.SELECT, 'lead', 'Buyer type', 'Tipo de comprador', { listKey: 'buyer_types' }],
     ['targetMoveDate', T.DATE, 'lead', 'Target move date', 'Fecha objetivo'],
+    ['onHoldUntil', T.DATE, 'lead', 'On hold until', 'En pausa hasta'],
     ['urgency', T.SELECT, 'lead', 'Urgency', 'Urgencia', { options: ['low', 'medium', 'high'] }],
     ['savings', T.MONEY, 'finances', 'Available savings', 'Ahorros disponibles'],
     ['downPayment', T.MONEY, 'finances', 'Down payment', 'Entrada'],
@@ -48,12 +50,14 @@ export const STANDARD_FIELDS: StandardFieldDefinition[] = [
     ['financingType', T.SELECT, 'finances', 'Type of financing', 'Tipo de financiación', { listKey: 'financing_types' }],
     ['mortgageStatus', T.SELECT, 'finances', 'Mortgage approval status', 'Estado de la hipoteca', { options: ['not_started', 'in_study', 'pre_approved', 'approved', 'refused'] }],
     ['preApprovalExpiresAt', T.DATE, 'finances', 'Pre-approval expiry', 'Caducidad de la preaprobación'],
+    ['needsFinancialAssessment', T.BOOLEAN, 'finances', 'Needs a financial assessment', 'Necesita estudio financiero'],
     ['financialNotes', T.RICH_TEXT, 'finances', 'Financial assessment notes', 'Notas de evaluación financiera'],
     ['searchCriteria', T.TEXT, 'search', 'Search criteria', 'Criterios de búsqueda', { structured: true }],
     ['notes', T.RICH_TEXT, 'notes', 'Comments and requirements', 'Comentarios y requisitos'],
     ['privacyAcceptedAt', T.DATE_TIME, 'consent', 'Privacy notice accepted', 'Aviso de privacidad aceptado'],
     ['marketingConsent', T.BOOLEAN, 'consent', 'Marketing consent', 'Consentimiento de marketing'],
     ['advisorConsent', T.BOOLEAN, 'consent', 'Consent to share with financial advisor', 'Consentimiento para el asesor financiero'],
+    ['privacyChannel', T.SELECT, 'consent', 'Privacy notice accepted through', 'Aviso de privacidad aceptado por', { options: [...CONSENT_CHANNELS] }],
   ]),
   ...def('owner', [
     ['firstName', T.TEXT, 'general', 'First name', 'Nombre', undefined, true],
@@ -85,6 +89,13 @@ export const STANDARD_FIELDS: StandardFieldDefinition[] = [
     ['notes', T.RICH_TEXT, 'notes', 'Comments', 'Comentarios'],
     ['privacyAcceptedAt', T.DATE_TIME, 'consent', 'Privacy notice accepted', 'Aviso de privacidad aceptado'],
     ['publishConsent', T.BOOLEAN, 'consent', 'Consent to publish photos and address', 'Consentimiento para publicar fotos y dirección'],
+    ['privacyChannel', T.SELECT, 'consent', 'Privacy notice accepted through', 'Aviso de privacidad aceptado por', { options: [...CONSENT_CHANNELS] }],
+    ['marketingConsent', T.BOOLEAN, 'consent', 'Marketing consent', 'Consentimiento de marketing'],
+    ['valuationAddress', T.TEXT, 'valuation', 'Address of the home to value', 'Dirección del inmueble a valorar'],
+    ['valuationMunicipality', T.SELECT, 'valuation', 'Municipality', 'Municipio', { listKey: 'municipalities' }],
+    ['valuationPropertyType', T.SELECT, 'valuation', 'Property type', 'Tipo de inmueble', { listKey: 'property_types' }],
+    ['valuationLatitude', T.NUMBER, 'valuation', 'Latitude', 'Latitud'],
+    ['valuationLongitude', T.NUMBER, 'valuation', 'Longitude', 'Longitud'],
   ]),
   ...def('property', [
     ['reference', T.TEXT, 'general', 'Reference', 'Referencia'],

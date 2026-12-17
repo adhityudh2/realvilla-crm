@@ -43,6 +43,16 @@ const schema = z.object({
    *  on        - all (production)
    */
   SANITY_WRITES: z.enum(['off', 'test-only', 'on']).default('test-only'),
+  /**
+   * Shared secret the website uses to sign the leads it sends from its forms.
+   * Set the same value as CRM_LEADS_SECRET on the website. Without it the leads address is closed.
+   */
+  LEADS_WEBHOOK_SECRET: z.string().min(24).optional(),
+  /** Run the lead escalation and reminder checks every few minutes. */
+  BACKGROUND_JOBS: z
+    .string()
+    .optional()
+    .transform((v) => v !== 'false'),
   /** Website address, used for links to a listing. */
   WEBSITE_URL: z.string().url().default('https://realvilla.es'),
 });

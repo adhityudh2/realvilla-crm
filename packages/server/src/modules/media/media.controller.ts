@@ -42,6 +42,14 @@ const sniff = (b: Buffer): string | null => {
   return null;
 };
 
+const DOCUMENT_TYPES: Record<string, string> = { ...IMAGE_TYPES, 'application/pdf': 'pdf' };
+const sniffDocument = (b: Buffer): string | null => {
+  if (b.length > 4 && b.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  return sniff(b);
+};
+
+export const isDocumentPath = (path: string) => path.startsWith('documents/') || path.startsWith('documents\\');
+
 @Injectable()
 export class MediaService {
   constructor(@InjectRepository(MediaFile) private readonly files: Repository<MediaFile>) {}
@@ -60,6 +68,20 @@ export class MediaService {
     await writeFile(join(env.STORAGE_DIR, path), file.buffer);
     const name = file.originalname.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `photo.${IMAGE_TYPES[type]}`;
     return this.files.save(this.files.create({ sha256, fileName: name, mimeType: type, size: file.size, path, uploadedById: userId }));
+  }
+
+  /** Stores a document (PDF or picture) received with a lead. Served only through the record it belongs to. */
+  async saveDocument(buffer: Buffer, originalName: string, uploadedById: string | null) {
+    const type = sniffDocument(buffer);
+    if (!type) throw new BadRequestException({ code: 'BAD_FILE', message: 'Send a PDF, JPG, PNG or WebP file.' });
+    const sha256 = createHash('sha256').update(buffer).digest('hex');
+    const ext = DOCUMENT_TYPES[type];
+    const dir = join('documents', sha256.slice(0, 2));
+    const path = join(dir, `${sha256}.${ext}`);
+    await mkdir(join(env.STORAGE_DIR, dir), { recursive: true });
+    await writeFile(join(env.STORAGE_DIR, path), buffer);
+    const name = originalName.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `document.${ext}`;
+    return this.files.save(this.files.create({ sha256, fileName: name, mimeType: type, size: buffer.length, path, uploadedById }));
   }
 
   async find(id: string) {
@@ -88,6 +110,8 @@ export class MediaController {
   @Get(':id')
   async get(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
     const f = await this.media.find(id);
+    // Documents (IDs, receipts, offers) are served only through the record they belong to.
+    if (isDocumentPath(f.path)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
     res.setHeader('Content-Type', f.mimeType);
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
