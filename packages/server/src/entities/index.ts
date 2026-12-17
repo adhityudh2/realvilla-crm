@@ -36,6 +36,11 @@ import type {
   TaskStatus,
   ViewingReportEntry,
   WorkLinkObject,
+  CommissionSplit,
+  DocumentObject,
+  DocumentStatus,
+  OfferParty,
+  OfferStatus,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -669,6 +674,123 @@ export class BuyerPropertyMatch {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** One sale from first offer to deed: a buyer, a property and its owner (brief: "Deals"). */
+@Entity('deal')
+export class Deal {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ default: '' }) title: string;
+  @Index() @Column() stage: string;
+  @Column({ type: 'timestamptz' }) stageChangedAt: Date;
+  @Column({ type: 'varchar', nullable: true }) stageReason: string | null;
+  @Column({ type: 'text', nullable: true }) stageNote: string | null;
+  @Index() @Column('uuid') buyerId: string;
+  @Index() @Column('uuid') propertyId: string;
+  @Index() @Column({ type: 'uuid', nullable: true }) ownerId: string | null;
+  @Index() @Column({ type: 'uuid', nullable: true }) responsibleUserId: string | null;
+  /** The agent who brought the buyer, when not the listing agent. */
+  @Column({ type: 'uuid', nullable: true }) sellingAgentId: string | null;
+
+  // offer
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) offerAmount: number | null;
+  @Column({ type: 'timestamptz', nullable: true }) offerExpiresAt: Date | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) agreedPrice: number | null;
+  @Column({ type: 'text', default: '' }) conditions: string;
+  // reservation
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) reservationDeposit: number | null;
+  @Column({ type: 'date', nullable: true }) reservationDate: string | null;
+  @Column({ type: 'text', default: '' }) reservationRefundTerms: string;
+  @Column({ type: 'timestamptz', nullable: true }) depositReceivedAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) depositReceivedById: string | null;
+  // arras
+  @Column({ type: 'varchar', nullable: true }) arrasType: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) arrasDeposit: number | null;
+  @Column({ type: 'date', nullable: true }) arrasSignedAt: string | null;
+  @Column({ type: 'date', nullable: true }) completionDeadline: string | null;
+  // financing
+  @Column({ type: 'varchar', nullable: true }) financingBank: string | null;
+  @Column({ type: 'varchar', nullable: true }) mortgageStatus: string | null;
+  @Column({ type: 'date', nullable: true }) appraisalDate: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) appraisalValue: number | null;
+  @Column({ type: 'date', nullable: true }) financingDeadline: string | null;
+  // notary and completion
+  @Column({ type: 'varchar', nullable: true }) notaryName: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) notaryAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) notaryEventId: string | null;
+  @Column({ type: 'date', nullable: true }) deedDate: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) finalPrice: number | null;
+  @Column({ type: 'varchar', nullable: true }) depositOutcome: string | null;
+  // commission
+  @Column({ type: 'varchar', nullable: true }) sellerFeeType: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) sellerFeeValue: number | null;
+  @Column({ type: 'varchar', nullable: true }) buyerFeeType: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) buyerFeeValue: number | null;
+  @Column({ type: 'numeric', precision: 5, scale: 2, nullable: true, transformer: numeric }) vatPercent: number | null;
+  @Column({ type: 'varchar', nullable: true }) externalAgencyName: string | null;
+  @Column({ type: 'numeric', precision: 5, scale: 2, nullable: true, transformer: numeric }) externalAgencyPercent: number | null;
+  @Column({ type: 'jsonb', default: [] }) splits: CommissionSplit[];
+  @Column({ type: 'varchar', default: 'expected' }) commissionStatus: string;
+  @Column({ type: 'date', nullable: true }) invoicedAt: string | null;
+  @Column({ type: 'date', nullable: true }) receivedAt: string | null;
+
+  @Column({ type: 'varchar', default: 'manual' }) source: string;
+  @Column({ type: 'uuid', nullable: true }) submissionId: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb', default: {} }) custom: Record<string, any>;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** One round of negotiation on a deal: an offer or a counter-offer. */
+@Entity('deal_offer')
+export class DealOffer {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') dealId: string;
+  @Column({ type: 'varchar' }) party: OfferParty;
+  @Column({ type: 'numeric', precision: 12, scale: 2, transformer: numeric }) amount: number;
+  @Column({ type: 'text', default: '' }) conditions: string;
+  @Column({ type: 'timestamptz' }) offeredAt: Date;
+  @Column({ type: 'timestamptz', nullable: true }) expiresAt: Date | null;
+  @Column({ type: 'varchar', default: 'open' }) status: OfferStatus;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+/** A document kept on a buyer, owner, property or deal. Its file versions are in DocumentVersion. */
+@Entity('document')
+@Index(['objectKey', 'recordId'])
+export class RecordDocument {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: DocumentObject;
+  @Column('uuid') recordId: string;
+  /** Key from the "document_categories" list. */
+  @Index() @Column() category: string;
+  @Column() title: string;
+  @Column({ type: 'varchar', default: 'draft' }) status: DocumentStatus;
+  @Column({ type: 'varchar', nullable: true }) signedBy: string | null;
+  @Column({ type: 'date', nullable: true }) signedAt: string | null;
+  @Index() @Column({ type: 'date', nullable: true }) expiresAt: string | null;
+  @Column({ type: 'text', default: '' }) notes: string;
+  @Column({ default: 1 }) currentVersion: number;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('document_version')
+@Index(['documentId', 'version'], { unique: true })
+export class DocumentVersion {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column('uuid') documentId: string;
+  @Column() version: number;
+  @Column('uuid') fileId: string;
+  @Column() fileName: string;
+  @Column() mimeType: string;
+  @Column() size: number;
+  @Column({ type: 'uuid', nullable: true }) uploadedById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 export const ENTITIES = [
   Role,
   User,
@@ -703,4 +825,8 @@ export const ENTITIES = [
   CalendarEvent,
   Task,
   BuyerPropertyMatch,
+  Deal,
+  DealOffer,
+  RecordDocument,
+  DocumentVersion,
 ];

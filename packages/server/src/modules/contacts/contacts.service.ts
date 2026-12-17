@@ -822,7 +822,7 @@ export class ContactsService {
 
   async addActivity(
     manager: EntityManager,
-    object: ContactObject | 'property',
+    object: ContactObject | 'property' | 'deal',
     recordId: string,
     type: ActivityType,
     userId: string | null,

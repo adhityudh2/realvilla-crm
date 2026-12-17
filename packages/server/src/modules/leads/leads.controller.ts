@@ -59,7 +59,7 @@ export const leadSchema = z
   .refine((p) => p.form !== 'offer' || p.offer, { message: 'An offer needs its amount', path: ['offer'] });
 
 const eventSchema = z.object({
-  type: z.enum(['whatsapp_click', 'phone_click', 'email_click']),
+  type: z.enum(['listing_view', 'whatsapp_click', 'phone_click', 'email_click']),
   propertyCode: s(40).optional(),
   path: s(300).optional(),
   locale: z.enum(['en', 'es']).optional(),

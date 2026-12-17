@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
-import { VISIBILITY_MODES } from '@realvilla/shared';
+import { SPLIT_ROLES, VISIBILITY_MODES } from '@realvilla/shared';
 import { z } from 'zod';
 import { Auth, AuthState, Meta, RequestMeta, RequireFlags } from '../../common/request-context';
 import { ZodPipe } from '../../common/zod.pipe';
@@ -19,6 +19,26 @@ const automationsSchema = z.object({
   propertyNoViewing: onDays(365),
   newListingAlert: on,
 });
+
+const splitLine = z.object({ role: z.enum(SPLIT_ROLES), percent: z.number().min(0).max(100) });
+const commissionsSchema = z
+  .object({
+    vatPercent: z.number().min(0).max(30),
+    vatLabel: z.string().trim().min(1).max(20),
+    defaultBuyerFeePercent: z.number().min(0).max(20),
+    splitTemplates: z
+      .array(
+        z.object({
+          key: z.string().regex(/^[a-z0-9_]{1,40}$/),
+          label: z.string().trim().min(1).max(60),
+          lines: z.array(splitLine).min(1).max(10).refine((l) => Math.abs(l.reduce((t, x) => t + x.percent, 0) - 100) < 0.01, 'The shares must add up to 100%'),
+        }),
+      )
+      .min(1)
+      .max(20),
+    defaultTemplateKey: z.string().max(40),
+  })
+  .refine((c) => c.splitTemplates.some((t) => t.key === c.defaultTemplateKey), 'Pick a default split that exists');
 
 const agencySchema = z.object({
   agencyName: z.string().trim().min(1).max(80),
@@ -46,6 +66,7 @@ const agencySchema = z.object({
   currency: z.string().length(3),
   sessionTimeoutMinutes: z.number().int().min(15).max(60 * 24 * 7),
   automations: automationsSchema.optional(),
+  commissions: commissionsSchema.optional(),
 });
 
 @Controller('settings')

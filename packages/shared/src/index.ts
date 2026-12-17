@@ -6,3 +6,4 @@ export * from './standard-fields';
 export * from './property';
 export * from './contacts';
 export * from './work';
+export * from './deals';

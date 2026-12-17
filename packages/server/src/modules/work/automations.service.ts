@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { VIEWING_EVENT_TYPE, addDaysYmd, startOfDayInZone, ymdInZone } from '@realvilla/shared';
 import { DataSource } from 'typeorm';
 import { env } from '../../config/env';
-import { Buyer, CalendarEvent, Property, PropertyPriceChange } from '../../entities';
+import { Buyer, CalendarEvent, Property, PropertyPriceChange, RecordDocument } from '../../entities';
 import { ContactsService } from '../contacts/contacts.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -229,6 +229,26 @@ export class AutomationsService implements OnApplicationBootstrap, OnApplication
         });
         made += got.length;
       }
+    }
+    // Uploaded documents with an expiry date (ID, pre-approval, certificates and so on).
+    const docs = await this.db
+      .getRepository(RecordDocument)
+      .createQueryBuilder('d')
+      .where('d.expires_at IS NOT NULL AND d.expires_at <= :limit AND d.expires_at >= :from', { limit, from: addDaysYmd(today, -1) })
+      .andWhere(`d.status <> 'expired'`)
+      .getMany();
+    for (const d of docs) {
+      const table = { buyer: 'buyer', owner: 'owner', property: 'property', deal: 'deal' }[d.objectKey];
+      const [parent] = table ? await this.db.query(`SELECT responsible_user_id AS "userId" FROM "${table}" WHERE id = $1`, [d.recordId]) : [];
+      const to = [...new Set([parent?.userId, d.createdById].filter((x): x is string => !!x))];
+      const got = await this.notifications.notify(to.length ? to : managers, {
+        type: 'document_expiring',
+        title: { en: `${d.title}: expires on ${d.expiresAt}`, es: `${d.title}: caduca el ${d.expiresAt}` },
+        objectKey: d.objectKey,
+        recordId: d.recordId,
+        dedupeKey: `doc_expiry:document:${d.id}:${d.expiresAt}`,
+      });
+      made += got.length;
     }
     return made;
   }

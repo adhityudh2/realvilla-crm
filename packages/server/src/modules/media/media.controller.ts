@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
-import { canDoAny } from '@realvilla/shared';
+import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_TYPES, canDoAny } from '@realvilla/shared';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -42,11 +42,29 @@ const sniff = (b: Buffer): string | null => {
   return null;
 };
 
-const DOCUMENT_TYPES: Record<string, string> = { ...IMAGE_TYPES, 'application/pdf': 'pdf' };
-const sniffDocument = (b: Buffer): string | null => {
+const DOCUMENT_TYPES = DOCUMENT_MIME_TYPES;
+const HEIC_BRANDS = ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'mif1', 'msf1'];
+
+/** Works out a document's type from its bytes; Office files also need a matching file name. */
+export const sniffDocument = (b: Buffer, name = ''): string | null => {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
   if (b.length > 4 && b.subarray(0, 5).toString() === '%PDF-') return 'application/pdf';
+  if (b.length > 12 && b.subarray(4, 8).toString() === 'ftyp' && HEIC_BRANDS.includes(b.subarray(8, 12).toString())) return 'image/heic';
+  if (b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04) {
+    // Word and Excel files are zip files; their entry names show which one it is.
+    if (ext === 'docx' && b.includes('word/')) return DOCX;
+    if (ext === 'xlsx' && b.includes('xl/')) return XLSX;
+    return null;
+  }
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]))) {
+    if (ext === 'doc') return 'application/msword';
+    if (ext === 'xls') return 'application/vnd.ms-excel';
+    return null;
+  }
   return sniff(b);
 };
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export const isDocumentPath = (path: string) => path.startsWith('documents/') || path.startsWith('documents\\');
 
@@ -70,10 +88,14 @@ export class MediaService {
     return this.files.save(this.files.create({ sha256, fileName: name, mimeType: type, size: file.size, path, uploadedById: userId }));
   }
 
-  /** Stores a document (PDF or picture) received with a lead. Served only through the record it belongs to. */
+  /**
+   * Stores a document: PDF, Word, Excel, JPG, PNG, WebP or HEIC up to 25 MB.
+   * Served only through the record it belongs to, never at /media/:id.
+   */
   async saveDocument(buffer: Buffer, originalName: string, uploadedById: string | null) {
-    const type = sniffDocument(buffer);
-    if (!type) throw new BadRequestException({ code: 'BAD_FILE', message: 'Send a PDF, JPG, PNG or WebP file.' });
+    if (buffer.length > DOCUMENT_MAX_BYTES) throw new BadRequestException({ code: 'BAD_FILE', message: 'Documents can be up to 25 MB.' });
+    const type = sniffDocument(buffer, originalName);
+    if (!type) throw new BadRequestException({ code: 'BAD_FILE', message: 'Send a PDF, Word, Excel, JPG, PNG or HEIC file.' });
     const sha256 = createHash('sha256').update(buffer).digest('hex');
     const ext = DOCUMENT_TYPES[type];
     const dir = join('documents', sha256.slice(0, 2));
