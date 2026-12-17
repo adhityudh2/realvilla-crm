@@ -7,6 +7,8 @@ export interface MailMessage {
   subject: string;
   text: string;
   html?: string;
+  /** Where replies go, e.g. the agent who sent it. */
+  replyTo?: string;
 }
 
 /**
@@ -20,12 +22,12 @@ export class MailService {
   /** Last messages, kept in memory for local testing. */
   readonly outbox: MailMessage[] = [];
 
-  async send(message: MailMessage): Promise<void> {
+  async send(message: MailMessage): Promise<{ ok: boolean; error?: string }> {
     this.outbox.push(message);
     if (this.outbox.length > 50) this.outbox.shift();
     if (!this.resend) {
       this.logger.log(`[mail not sent: no RESEND_API_KEY] to=${message.to} subject="${message.subject}"\n${message.text}`);
-      return;
+      return { ok: true };
     }
     const { error } = await this.resend.emails.send({
       from: env.MAIL_FROM,
@@ -33,7 +35,12 @@ export class MailService {
       subject: message.subject,
       text: message.text,
       html: message.html,
+      replyTo: message.replyTo,
     });
-    if (error) this.logger.error(`Resend error for ${message.to}: ${error.message}`);
+    if (error) {
+      this.logger.error(`Resend error for ${message.to}: ${error.message}`);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
   }
 }

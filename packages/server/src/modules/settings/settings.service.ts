@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { AgencySettings, DEFAULT_AGENCY_SETTINGS } from '@realvilla/shared';
+import { AgencySettings, DEFAULT_AGENCY_SETTINGS, withAutomationDefaults } from '@realvilla/shared';
 import { Repository } from 'typeorm';
 import { AppSetting } from '../../entities';
 
@@ -15,7 +15,8 @@ export class SettingsService {
   async getAgency(): Promise<AgencySettings> {
     if (this.cache && Date.now() - this.cache.at < 10_000) return this.cache.value;
     const row = await this.repo.findOne({ where: { key: AGENCY_KEY } });
-    const value = { ...DEFAULT_AGENCY_SETTINGS, ...((row?.value as Partial<AgencySettings>) ?? {}) };
+    const saved = (row?.value as Partial<AgencySettings>) ?? {};
+    const value = { ...DEFAULT_AGENCY_SETTINGS, ...saved, automations: withAutomationDefaults(saved.automations) };
     this.cache = { value, at: Date.now() };
     return value;
   }

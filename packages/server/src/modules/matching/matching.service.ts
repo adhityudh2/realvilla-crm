@@ -1,0 +1,427 @@
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import {
+  BuyerSearchCriteria,
+  MatchState,
+  SEARCH_FEATURES,
+  SearchFeature,
+  canDo,
+  displayName,
+  emptySearchCriteria,
+  websitePath,
+} from '@realvilla/shared';
+import { DataSource, EntityManager, In } from 'typeorm';
+import { env } from '../../config/env';
+import type { AuthState, RequestMeta } from '../../common/request-context';
+import { Buyer, BuyerPropertyMatch, Property, User, WebsiteAttribute } from '../../entities';
+import { AuditService } from '../audit/audit.service';
+import { ContactsService } from '../contacts/contacts.service';
+import { MailService } from '../mail/mail.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PropertiesService } from '../properties/properties.service';
+import { SettingsService } from '../settings/settings.service';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export interface MatchResult {
+  score: number;
+  /** Over the buyer's budget, within the stretch percentage. */
+  stretch: boolean;
+  matched: string[];
+  missed: string[];
+  /** The preferred criteria that matched, out of all preferred: "3 of 4 extras". */
+  extras: { matched: string[]; total: number };
+}
+
+/** Words that identify each search feature among the website attributes, in English and Spanish. */
+const FEATURE_WORDS: Record<SearchFeature, RegExp> = {
+  garage: /garage|garaje|parking|aparcamiento|plaza de garaje/i,
+  terrace: /terrace|terraza/i,
+  pool: /pool|piscina/i,
+  lift: /elevator|lift|ascensor/i,
+  garden: /garden|jard[ií]n/i,
+  seaView: /sea ?view|vistas? al mar/i,
+};
+
+/** The property facts matching needs. */
+type Candidate = Pick<Property, 'id' | 'reference' | 'status' | 'operation' | 'propertyType' | 'price' | 'bedrooms' | 'bathrooms' | 'builtArea' | 'municipality' | 'attributes' | 'responsibleUserId'>;
+
+/**
+ * Checks a property against a buyer's search (brief: "Matching").
+ * Required criteria exclude; preferred ones add points. A price up to `stretchPercent` over budget is a "stretch" match.
+ * Returns null when the property does not fit.
+ */
+export function scoreMatch(c: BuyerSearchCriteria, p: Candidate, features: Set<SearchFeature>, stretchPercent: number, fallbackMaxPrice: number | null = null): MatchResult | null {
+  const matched: string[] = [];
+  const missed: string[] = [];
+  const extrasMatched: string[] = [];
+  let extrasTotal = 0;
+  let stretch = false;
+  let requiredTotal = 0;
+  let requiredMet = 0;
+
+  const check = (key: string, applies: boolean, ok: boolean, importance: 'required' | 'preferred') => {
+    if (!applies) return true;
+    if (importance === 'required') {
+      requiredTotal++;
+      if (!ok) return false;
+      requiredMet++;
+      matched.push(key);
+      return true;
+    }
+    extrasTotal++;
+    if (ok) {
+      extrasMatched.push(key);
+      matched.push(key);
+    } else missed.push(key);
+    return true;
+  };
+
+  if (c.operation && (p.operation ?? 'sale') !== c.operation) return null;
+
+  if (!check('location', c.locations?.length > 0, !!p.municipality && c.locations.includes(p.municipality), c.locationsImportance)) return null;
+  if (!check('type', c.propertyTypes?.length > 0, !!p.propertyType && c.propertyTypes.includes(p.propertyType), c.propertyTypesImportance)) return null;
+  if (!check('bedrooms', c.minBedrooms != null, p.bedrooms != null && p.bedrooms >= c.minBedrooms!, c.minBedroomsImportance)) return null;
+  if (!check('bathrooms', c.minBathrooms != null, p.bathrooms != null && p.bathrooms >= c.minBathrooms!, c.minBathroomsImportance)) return null;
+  const areaOk = p.builtArea != null && (c.minArea == null || p.builtArea >= c.minArea) && (c.maxArea == null || p.builtArea <= c.maxArea);
+  if (!check('area', c.minArea != null || c.maxArea != null, areaOk, c.areaImportance)) return null;
+
+  // Price: the search's range, or the buyer's maximum budget when the search has none.
+  const maxPrice = c.maxPrice ?? fallbackMaxPrice;
+  const priceImportance = c.maxPrice == null && c.minPrice == null && fallbackMaxPrice != null ? 'required' : c.priceImportance;
+  if (maxPrice != null || c.minPrice != null) {
+    const price = p.price;
+    const inRange = price != null && (c.minPrice == null || price >= c.minPrice) && (maxPrice == null || price <= maxPrice);
+    const withinStretch =
+      !inRange && price != null && maxPrice != null && (c.minPrice == null || price >= c.minPrice) && price <= maxPrice * (1 + stretchPercent / 100);
+    if (priceImportance === 'required') {
+      requiredTotal++;
+      if (inRange) {
+        requiredMet++;
+        matched.push('price');
+      } else if (withinStretch) {
+        stretch = true;
+        missed.push('price');
+      } else return null;
+    } else {
+      extrasTotal++;
+      if (inRange) {
+        extrasMatched.push('price');
+        matched.push('price');
+      } else {
+        if (withinStretch) stretch = true;
+        missed.push('price');
+      }
+    }
+  }
+
+  for (const f of SEARCH_FEATURES) {
+    const importance = c.features?.[f];
+    if (!importance) continue;
+    if (!check(f, true, features.has(f), importance)) return null;
+  }
+
+  const total = requiredTotal + extrasTotal;
+  const score = total === 0 ? 100 : Math.round(((requiredMet + extrasMatched.length) / total) * 100);
+  return { score, stretch, matched, missed, extras: { matched: extrasMatched, total: extrasTotal } };
+}
+
+/** A buyer whose search can be matched: open stage and some criteria or a budget. */
+const hasSearch = (b: Pick<Buyer, 'searchCriteria' | 'maxBudget'>) => !!b.searchCriteria || b.maxBudget != null;
+
+@Injectable()
+export class MatchingService {
+  private readonly log = new Logger('Matching');
+  private featureCache: { at: number; ids: Record<SearchFeature, string[]> } | null = null;
+
+  constructor(
+    @InjectDataSource() private readonly db: DataSource,
+    private readonly contacts: ContactsService,
+    private readonly properties: PropertiesService,
+    private readonly settings: SettingsService,
+    private readonly notifications: NotificationsService,
+    private readonly mail: MailService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ---------- helpers ----------
+
+  /** Website attribute ids that stand for each search feature, found by their names. */
+  private async featureIds() {
+    if (this.featureCache && Date.now() - this.featureCache.at < 5 * 60_000) return this.featureCache.ids;
+    const attrs = await this.db.getRepository(WebsiteAttribute).find();
+    const ids = Object.fromEntries(SEARCH_FEATURES.map((f) => [f, [] as string[]])) as Record<SearchFeature, string[]>;
+    for (const a of attrs) {
+      const text = `${a.labelEn} ${a.labelEs} ${a.shortLabelEn} ${a.shortLabelEs}`;
+      for (const f of SEARCH_FEATURES) {
+        // "Balcony and terrace" is a terrace; "Garage Spaces" counts as a garage when above zero.
+        if (FEATURE_WORDS[f].test(text)) ids[f].push(a.sanityId);
+      }
+    }
+    this.featureCache = { at: Date.now(), ids };
+    return ids;
+  }
+
+  private async featuresOf(p: Pick<Property, 'attributes'>): Promise<Set<SearchFeature>> {
+    const ids = await this.featureIds();
+    const out = new Set<SearchFeature>();
+    for (const f of SEARCH_FEATURES) {
+      const has = (p.attributes ?? []).some((v) => {
+        if (!ids[f].includes(v.metaId)) return false;
+        if (v.boolean === true) return true;
+        if (typeof v.number === 'number' && v.number > 0) return true;
+        if (typeof v.select === 'string' && /^(s[ií]|yes|true)$/i.test(v.select)) return true;
+        return false;
+      });
+      if (has) out.add(f);
+    }
+    return out;
+  }
+
+  private async openBuyerStages() {
+    return (await this.contacts.stages('buyer')).filter((s) => s.kind === 'open').map((s) => s.key);
+  }
+
+  async states(buyerIds: string[], propertyIds?: string[]) {
+    if (!buyerIds.length) return new Map<string, BuyerPropertyMatch>();
+    const where: any = { buyerId: In(buyerIds) };
+    if (propertyIds?.length) where.propertyId = In(propertyIds);
+    const rows = await this.db.getRepository(BuyerPropertyMatch).find({ where });
+    return new Map(rows.map((r) => [`${r.buyerId}:${r.propertyId}`, r]));
+  }
+
+  /**
+   * Records what happened between a buyer and a property. A later step never goes back:
+   * "sent" does not undo "viewed", but "rejected" and "interested" always apply.
+   */
+  async setState(manager: EntityManager, buyerId: string, propertyId: string, state: MatchState, userId: string | null) {
+    const repo = manager.getRepository(BuyerPropertyMatch);
+    const row = await repo.findOne({ where: { buyerId, propertyId } });
+    const rank: Record<MatchState, number> = { sent: 1, viewed: 2, interested: 3, rejected: 3 };
+    if (row) {
+      if (state === 'sent') {
+        row.sentAt = new Date();
+        if (rank[row.state] > rank.sent) return repo.save(row);
+      }
+      if (state === 'viewed' && rank[row.state] > rank.viewed) return row;
+      row.state = state;
+      row.updatedById = userId;
+      return repo.save(row);
+    }
+    return repo.save(repo.create({ buyerId, propertyId, state, updatedById: userId, sentAt: state === 'sent' ? new Date() : null }));
+  }
+
+  // ---------- buyer -> properties ----------
+
+  async forBuyer(auth: AuthState, buyerId: string, opts: { includeRejected?: boolean } = {}) {
+    const { r } = await this.contacts.authorize('buyer', auth, buyerId, 'view');
+    const buyer = r as Buyer;
+    const agency = await this.settings.getAgency();
+    if (!hasSearch(buyer)) return { hasSearch: false, items: [] };
+    const criteria = { ...(buyer.searchCriteria ?? this.emptyCriteria()) };
+    const props = await this.db.getRepository(Property).find({ where: { status: 'available' } });
+    const states = await this.states([buyer.id]);
+    const items: any[] = [];
+    for (const p of props) {
+      if (!canDo(auth.access, 'property', 'view', await this.properties.ownership(p))) continue;
+      const res = scoreMatch(criteria, p, await this.featuresOf(p), agency.stretchPricePercent, buyer.maxBudget);
+      if (!res) continue;
+      const state = states.get(`${buyer.id}:${p.id}`);
+      if (state?.state === 'rejected' && !opts.includeRejected) continue;
+      items.push({
+        ...res,
+        state: state?.state ?? null,
+        sentAt: state?.sentAt ?? null,
+        property: this.propertyCard(p),
+      });
+    }
+    items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || b.score - a.score || (a.property.price ?? 0) - (b.property.price ?? 0));
+    return { hasSearch: true, items };
+  }
+
+  private propertyCard(p: Property) {
+    return {
+      id: p.id,
+      reference: p.reference,
+      title: p.titleEs || p.titleEn || p.reference,
+      titleEn: p.titleEn,
+      titleEs: p.titleEs,
+      price: p.price,
+      bedrooms: p.bedrooms,
+      bathrooms: p.bathrooms,
+      builtArea: p.builtArea,
+      municipality: p.municipality,
+      propertyType: p.propertyType,
+      responsibleUserId: p.responsibleUserId,
+      websiteState: p.websiteState,
+    };
+  }
+
+  private emptyCriteria(): BuyerSearchCriteria {
+    // A buyer with only a budget: no zone or type limits, so every sale under the budget fits.
+    return { ...emptySearchCriteria(), locations: [], propertyTypes: [] };
+  }
+
+  // ---------- property -> buyers ----------
+
+  /** Buyers whose search fits the property. Agents see their own buyers; managers see all. */
+  async forProperty(auth: AuthState | null, propertyId: string) {
+    const p = await this.db.getRepository(Property).findOne({ where: { id: propertyId } });
+    if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Property not found.' });
+    if (auth && !canDo(auth.access, 'property', 'view', await this.properties.ownership(p))) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot open this property.' });
+    }
+    const agency = await this.settings.getAgency();
+    const open = await this.openBuyerStages();
+    const qb = this.db
+      .getRepository(Buyer)
+      .createQueryBuilder('b')
+      .where('b.stage IN (:...open)', { open: open.length ? open : ['__none__'] })
+      .andWhere('(b.search_criteria IS NOT NULL OR b.max_budget IS NOT NULL)');
+    if (auth) this.contacts.applyScope(qb, 'buyer', auth.access, 'b');
+    const buyers = await qb.getMany();
+    const features = await this.featuresOf(p);
+    const states = await this.states(buyers.map((b) => b.id), [p.id]);
+    const items: any[] = [];
+    for (const b of buyers) {
+      const res = scoreMatch(b.searchCriteria ?? this.emptyCriteria(), p, features, agency.stretchPricePercent, b.maxBudget);
+      if (!res) continue;
+      const state = states.get(`${b.id}:${p.id}`);
+      if (state?.state === 'rejected') continue;
+      items.push({
+        ...res,
+        state: state?.state ?? null,
+        sentAt: state?.sentAt ?? null,
+        buyer: { id: b.id, name: displayName(b), stage: b.stage, responsibleUserId: b.responsibleUserId, maxBudget: b.maxBudget },
+      });
+    }
+    items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || b.score - a.score);
+    return { property: this.propertyCard(p), items };
+  }
+
+  // ---------- marking ----------
+
+  async mark(auth: AuthState, buyerId: string, propertyId: string, state: MatchState | null, meta: RequestMeta) {
+    await this.contacts.authorize('buyer', auth, buyerId, 'edit');
+    if (!(await this.db.getRepository(Property).exist({ where: { id: propertyId } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Property not found.' });
+    if (state === null) {
+      await this.db.getRepository(BuyerPropertyMatch).delete({ buyerId, propertyId });
+    } else {
+      const row = await this.db.getRepository(BuyerPropertyMatch).findOne({ where: { buyerId, propertyId } });
+      if (row) {
+        row.state = state;
+        row.updatedById = auth.user.id;
+        await this.db.getRepository(BuyerPropertyMatch).save(row);
+      } else await this.setState(this.db.manager, buyerId, propertyId, state, auth.user.id);
+    }
+    await this.audit.log({ userId: auth.user.id, action: 'match.marked', objectKey: 'buyer', recordId: buyerId, summary: `${propertyId}: ${state ?? 'cleared'}`, meta });
+    return { ok: true };
+  }
+
+  // ---------- sending ----------
+
+  /** The text sent to the buyer: one line per property with its price and website link. */
+  async composeMessage(buyer: Buyer, props: Property[], agent: User | null, locale: 'en' | 'es') {
+    const es = locale === 'es';
+    const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n));
+    const lines = props.map((p) => {
+      const title = (es ? p.titleEs || p.titleEn : p.titleEn || p.titleEs) || p.reference;
+      const url = p.websiteState === 'published' ? `${env.WEBSITE_URL}${websitePath(p.reference, locale)}` : '';
+      return `• ${p.reference} · ${title}${p.price != null ? ` · ${money(p.price)}` : ''}${url ? `\n  ${url}` : ''}`;
+    });
+    const hello = es ? `Hola ${buyer.firstName},` : `Hello ${buyer.firstName},`;
+    const intro = es
+      ? `te envío ${props.length === 1 ? 'un inmueble que encaja' : 'unos inmuebles que encajan'} con lo que buscas:`
+      : `here ${props.length === 1 ? 'is a property that matches' : 'are some properties that match'} what you are looking for:`;
+    const outro = es ? '¿Te gustaría visitar alguno? Dime qué día te viene bien.' : 'Would you like to see any of them? Let me know which day suits you.';
+    const sign = agent ? `\n${displayName(agent)}\nREALVILLA` : '\nREALVILLA';
+    const text = `${hello}\n\n${intro}\n\n${lines.join('\n')}\n\n${outro}\n${sign}`;
+    const subject = es ? `Inmuebles para ti · REALVILLA` : `Properties for you · REALVILLA`;
+    return { subject, text };
+  }
+
+  /** The message as it would go to the buyer, for the agent to read and edit first. */
+  async preview(auth: AuthState, buyerId: string, propertyIds: string[], locale?: 'en' | 'es') {
+    const { r } = await this.contacts.authorize('buyer', auth, buyerId, 'view');
+    const buyer = r as Buyer;
+    const props = await this.db.getRepository(Property).find({ where: { id: In(propertyIds) } });
+    if (!props.length) throw new BadRequestException({ code: 'VALIDATION', message: 'Choose at least one property.' });
+    const order = new Map(propertyIds.map((id, i) => [id, i]));
+    props.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    const lang = locale ?? (buyer.preferredLanguage === 'en' ? 'en' : 'es');
+    const agent = await this.db.getRepository(User).findOne({ where: { id: auth.user.id } });
+    const composed = await this.composeMessage(buyer, props, agent, lang);
+    return { ...composed, locale: lang, phone: buyer.whatsapp || buyer.phone || null, email: buyer.email };
+  }
+
+  /**
+   * Sends matches to the buyer. Email goes out from the CRM; for WhatsApp the CRM returns the text and
+   * the agent sends it from their phone. Either way the send is logged on the buyer's timeline.
+   */
+  async send(auth: AuthState, buyerId: string, input: { propertyIds: string[]; channel: 'email' | 'whatsapp'; locale?: 'en' | 'es'; text?: string }, meta: RequestMeta) {
+    const { r } = await this.contacts.authorize('buyer', auth, buyerId, 'edit');
+    const buyer = r as Buyer;
+    const props = await this.db.getRepository(Property).find({ where: { id: In(input.propertyIds) } });
+    if (!props.length) throw new BadRequestException({ code: 'VALIDATION', message: 'Choose at least one property.' });
+    const order = new Map(input.propertyIds.map((id, i) => [id, i]));
+    props.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+    const locale = input.locale ?? (buyer.preferredLanguage === 'en' ? 'en' : 'es');
+    const agent = await this.db.getRepository(User).findOne({ where: { id: auth.user.id } });
+    const composed = await this.composeMessage(buyer, props, agent, locale);
+    const text = input.text?.trim() ? input.text.trim() : composed.text;
+
+    if (input.channel === 'email') {
+      if (!buyer.email) throw new BadRequestException({ code: 'NO_EMAIL', message: 'This buyer has no email address.' });
+      const res = await this.mail.send({ to: buyer.email, subject: composed.subject, text, replyTo: agent?.email });
+      if (!res.ok) throw new BadRequestException({ code: 'MAIL_FAILED', message: `The email could not be sent: ${res.error ?? 'unknown error'}` });
+    }
+
+    await this.db.transaction(async (tx) => {
+      for (const p of props) await this.setState(tx, buyer.id, p.id, 'sent', auth.user.id);
+      await this.contacts.addActivity(tx, 'buyer', buyer.id, 'matches_sent', auth.user.id, props.map((p) => p.reference).join(', '), {
+        channel: input.channel,
+        propertyIds: props.map((p) => p.id),
+        references: props.map((p) => p.reference),
+      });
+    });
+    await this.audit.log({ userId: auth.user.id, action: 'matches.sent', objectKey: 'buyer', recordId: buyer.id, summary: `${input.channel}: ${props.map((p) => p.reference).join(', ')}`, meta });
+    return { channel: input.channel, text, subject: composed.subject, phone: buyer.whatsapp || buyer.phone || null, email: buyer.email };
+  }
+
+  // ---------- new listing alert ----------
+
+  /**
+   * Tells the agents of matching buyers that a property became available or its price dropped.
+   * One notification per agent per change; `changeKey` names the change (status date or price change id).
+   */
+  async alertNewListing(propertyId: string, reason: 'available' | 'price_drop', changeKey: string) {
+    const res = await this.forProperty(null, propertyId);
+    if (!res.items.length) return 0;
+    const byAgent = new Map<string, string[]>();
+    for (const m of res.items) {
+      const agent = m.buyer.responsibleUserId;
+      if (!agent) continue;
+      byAgent.set(agent, [...(byAgent.get(agent) ?? []), m.buyer.name]);
+    }
+    let sent = 0;
+    const ref = res.property.reference;
+    for (const [agent, names] of byAgent) {
+      const list = names.slice(0, 5).join(', ') + (names.length > 5 ? '…' : '');
+      const got = await this.notifications.notify([agent], {
+        type: 'match_new_listing',
+        title:
+          reason === 'available'
+            ? { en: `${ref} is available and matches ${names.length} of your buyers`, es: `${ref} está disponible y encaja con ${names.length} de tus compradores` }
+            : { en: `${ref} dropped its price and matches ${names.length} of your buyers`, es: `${ref} ha bajado de precio y encaja con ${names.length} de tus compradores` },
+        body: { en: list, es: list },
+        objectKey: 'property',
+        recordId: propertyId,
+        dedupeKey: `newlisting:${propertyId}:${reason}:${changeKey}`,
+      });
+      sent += got.length;
+    }
+    if (sent) this.log.log(`${ref}: told ${sent} agent(s) about matching buyers (${reason})`);
+    return sent;
+  }
+
+}

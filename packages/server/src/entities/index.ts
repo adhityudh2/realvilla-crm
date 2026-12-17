@@ -29,6 +29,13 @@ import type {
   PermissionFlag,
   PublishMode,
   VisibilityMode,
+  EventStatus,
+  MatchState,
+  TaskPriority,
+  TaskRecurrence,
+  TaskStatus,
+  ViewingReportEntry,
+  WorkLinkObject,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -591,6 +598,77 @@ export class ImportJob {
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
+
+/** An appointment in the calendar: a viewing, a valuation, a meeting, the notary... */
+@Entity('calendar_event')
+@Index(['startAt', 'endAt'])
+export class CalendarEvent {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  /** Key from the "event_types" list. "viewing" links a property and one or more buyers. */
+  @Column() type: string;
+  @Column({ default: '' }) title: string;
+  @Column({ type: 'timestamptz' }) startAt: Date;
+  @Column({ type: 'timestamptz' }) endAt: Date;
+  @Column({ default: false }) allDay: boolean;
+  @Column({ default: '' }) location: string;
+  @Column({ type: 'text', default: '' }) notes: string;
+  /** The agent whose calendar it is in. */
+  @Index() @Column('uuid') userId: string;
+  /** Colleagues who also attend; it shows in their calendars too. */
+  @Column({ type: 'jsonb', default: [] }) attendeeUserIds: string[];
+  @Index() @Column({ type: 'uuid', nullable: true }) propertyId: string | null;
+  @Column({ type: 'jsonb', default: [] }) buyerIds: string[];
+  @Index() @Column({ type: 'uuid', nullable: true }) ownerId: string | null;
+  @Index() @Column({ type: 'varchar', default: 'scheduled' }) status: EventStatus;
+  /** Viewing report: one line per buyer. */
+  @Column({ type: 'jsonb', nullable: true }) report: ViewingReportEntry[] | null;
+  @Column({ type: 'text', default: '' }) reportNotes: string;
+  @Column({ type: 'timestamptz', nullable: true }) reportedAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** A to-do with a due date, an owner and usually a linked record. */
+@Entity('task')
+@Index(['objectKey', 'recordId'])
+export class Task {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column() title: string;
+  @Column({ type: 'text', default: '' }) description: string;
+  @Index() @Column({ type: 'timestamptz', nullable: true }) dueAt: Date | null;
+  /** Due on the day, at no particular time. */
+  @Column({ default: true }) dueAllDay: boolean;
+  @Column({ type: 'varchar', default: 'normal' }) priority: TaskPriority;
+  @Index() @Column({ type: 'varchar', default: 'open' }) status: TaskStatus;
+  /** Who has to do it. */
+  @Index() @Column('uuid') assigneeId: string;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @Column({ type: 'varchar', nullable: true }) objectKey: WorkLinkObject | null;
+  @Column({ type: 'uuid', nullable: true }) recordId: string | null;
+  @Column({ type: 'uuid', nullable: true }) eventId: string | null;
+  @Column({ type: 'varchar', default: 'none' }) recurrence: TaskRecurrence;
+  /** Set on tasks the follow-up rules create, so each is made once. */
+  @Index({ unique: true }) @Column({ type: 'varchar', nullable: true }) automationKey: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) completedAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) completedById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** What happened between a buyer and one of our properties, so matches remember it. */
+@Entity('buyer_property_match')
+@Index(['buyerId', 'propertyId'], { unique: true })
+export class BuyerPropertyMatch {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') buyerId: string;
+  @Index() @Column('uuid') propertyId: string;
+  @Column({ type: 'varchar' }) state: MatchState;
+  @Column({ type: 'timestamptz', nullable: true }) sentAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) updatedById: string | null;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
 export const ENTITIES = [
   Role,
   User,
@@ -622,4 +700,7 @@ export const ENTITIES = [
   WebsiteEvent,
   Notification,
   ImportJob,
+  CalendarEvent,
+  Task,
+  BuyerPropertyMatch,
 ];

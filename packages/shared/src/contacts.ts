@@ -108,6 +108,11 @@ export const ACTIVITY_TYPES = [
   'portal_links_sent',
   'property_linked',
   'escalated',
+  'appointment',
+  'viewing',
+  'viewing_report',
+  'task_done',
+  'matches_sent',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 

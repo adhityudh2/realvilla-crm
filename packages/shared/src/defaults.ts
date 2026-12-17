@@ -1,5 +1,6 @@
 import { ObjectKey, VisibilityMode } from './permissions';
 import { DEFAULT_WORKING_HOURS, WorkingHours } from './contacts';
+import { AutomationSettings, DEFAULT_AUTOMATIONS } from './work';
 
 export type Localized = { en: string; es: string };
 
@@ -285,6 +286,8 @@ export interface AgencySettings {
   timeZone: string;
   currency: string;
   sessionTimeoutMinutes: number;
+  /** Automatic follow-ups, each switched on or off by the admin. */
+  automations: AutomationSettings;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -305,4 +308,5 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   timeZone: 'Europe/Madrid',
   currency: 'EUR',
   sessionTimeoutMinutes: 480,
+  automations: DEFAULT_AUTOMATIONS,
 };
