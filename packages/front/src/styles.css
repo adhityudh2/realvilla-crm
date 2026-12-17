@@ -258,7 +258,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; cursor: pointer; color: var(--ink-2); }
 .chip.on { color: var(--ink); font-weight: 600; }
 .cal-bar { justify-content: space-between; align-items: center; }
-.cal-title { font-size: 16px; margin-left: 6px; text-transform: capitalize; }
+.cal-title { font-size: 16px; margin-left: 6px; }
 .cal-people { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .cal-grid { display: grid; overflow-x: auto; }
 .cal-corner { border-bottom: 1px solid var(--line); padding: 6px; }
@@ -268,6 +268,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .cal-allday { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px; min-height: 30px; display: flex; flex-direction: column; gap: 2px; }
 .cal-pill { border: none; border-radius: 6px; color: #fff; font-size: 12px; padding: 2px 6px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-hours > div { padding: 0 6px; text-align: right; transform: translateY(-7px); }
+.cal-hours > div:first-child { transform: none; padding-top: 2px; }
 .cal-col { position: relative; border-left: 1px solid var(--line); }
 .cal-slot { border-bottom: 1px solid #f1eee8; cursor: pointer; }
 .cal-slot:hover { background: #fcfbf8; }

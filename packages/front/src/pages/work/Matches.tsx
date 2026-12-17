@@ -7,7 +7,7 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, Modal, useToast } from '../../ui';
 import { useAgentName, waNumber } from '../contacts/shared';
-import { formatPrice } from '../properties/shared';
+import { formatPrice, useLabels } from '../properties/shared';
 
 interface MatchBase {
   score: number;
@@ -74,6 +74,7 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
   const qc = useQueryClient();
   const toast = useToast();
   const agentName = useAgentName();
+  const labels = useLabels();
   const [showRejected, setShowRejected] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -121,7 +122,7 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
                   <td>
                     <Link className="row-link" to={`/properties/${m.property.id}`}>{m.property.reference} · {m.property.title}</Link>
                     <div className="small muted">
-                      {[formatPrice(m.property.price, locale), m.property.municipality, m.property.bedrooms != null ? tx(`${m.property.bedrooms} bed`, `${m.property.bedrooms} dorm.`) : '', m.property.builtArea ? `${m.property.builtArea} m²` : '', agentName(m.property.responsibleUserId)]
+                      {[formatPrice(m.property.price, locale), labels.item('municipalities', m.property.municipality), m.property.bedrooms != null ? tx(`${m.property.bedrooms} bed`, `${m.property.bedrooms} dorm.`) : '', m.property.builtArea ? `${m.property.builtArea} m²` : '', agentName(m.property.responsibleUserId)]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>

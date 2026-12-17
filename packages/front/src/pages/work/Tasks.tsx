@@ -51,7 +51,8 @@ export function TasksPage() {
     );
   }
 
-  const count = (k: TaskView) => (k === 'today' ? counts.data?.today : k === 'overdue' ? counts.data?.overdue : k === 'open' ? counts.data?.open : undefined);
+  // The counts are the user's own, so they show only on their own list.
+  const count = (k: TaskView) => (seeTeam && assignee !== 'me' ? undefined : k === 'today' ? counts.data?.today : k === 'overdue' ? counts.data?.overdue : k === 'open' ? counts.data?.open : undefined);
 
   return (
     <div className="page">

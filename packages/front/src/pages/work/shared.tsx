@@ -17,7 +17,7 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Modal, useToast } from '../../ui';
 import { waNumber } from '../contacts/shared';
-import { useDirectory, useMeta } from '../properties/shared';
+import { useDirectory, useLabels, useMeta } from '../properties/shared';
 
 // ---------- types ----------
 
@@ -452,6 +452,7 @@ function roundedNow() {
 // ---------- appointment details ----------
 
 export function EventDetailModal({ id, onClose }: { id: string; onClose: () => void }) {
+  const labels = useLabels();
   const { tx, pick, errorText } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
@@ -510,7 +511,7 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
             {tx('Calendar of', 'Agenda de')} <strong>{userName(e.userId)}</strong>
             {e.attendeeUserIds.length > 0 && <> · {tx('with', 'con')} {e.attendeeUserIds.map(userName).join(', ')}</>}
           </div>
-          {(e.location || e.property) && <div className="small">{e.location || [e.property?.address, e.property?.municipality].filter(Boolean).join(', ')}</div>}
+          {(e.location || e.property) && <div className="small">{e.location || [e.property?.address, labels.item('municipalities', e.property?.municipality)].filter(Boolean).join(', ')}</div>}
           <div className="row">
             {e.property && <Chip label={`${e.property.reference ?? ''} ${e.property.name}`.trim()} to={`/properties/${e.property.id}`} />}
             {e.owner && <Chip label={e.owner.name} to={`/owners/${e.owner.id}`} />}

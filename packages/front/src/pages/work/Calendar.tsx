@@ -61,6 +61,7 @@ export function CalendarPage() {
   };
   const title =
     view === 'day' ? longDay(anchor) : view === 'week' ? `${day(range.from)} – ${day(addDays(range.to, -1))}` : month(anchor);
+  const heading = title.charAt(0).toUpperCase() + title.slice(1);
 
   if (!can('event', 'view')) {
     return (
@@ -103,7 +104,7 @@ export function CalendarPage() {
           <button className="btn small" onClick={() => setAnchor(new Date())}>{tx('Today', 'Hoy')}</button>
           <button className="btn ghost small" onClick={() => step(-1)} aria-label={tx('Previous', 'Anterior')}>‹</button>
           <button className="btn ghost small" onClick={() => step(1)} aria-label={tx('Next', 'Siguiente')}>›</button>
-          <strong className="cal-title">{title}</strong>
+          <strong className="cal-title">{heading}</strong>
         </div>
         <div className="seg">
           {(['day', 'week', 'month'] as View[]).map((v) => (

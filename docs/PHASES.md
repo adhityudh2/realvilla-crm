@@ -7,7 +7,7 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 0 | Foundation: sign-in with two-step, users, roles and permissions, pipelines, lists, tags, custom fields, agency settings, activity log, backups | Luis can sign in, create users and roles, and set up pipelines and lists himself. | Built, waiting for review |
 | 1 | Properties and the website: property records, import from Sanity (EN + ES), CRM writes to Sanity, Sanity changes come back, reference codes | All current listings are in the CRM, and a change made in the CRM shows on the website. | Built; writing to the live website waits for a Sanity token |
 | 2 | Buyers, owners and leads: contacts import, website forms create leads, duplicates, consent | Luis’s existing contacts are imported and every website form arrives in the CRM as a lead. | Built; the website side is ready in realvilla-web and needs the shared secret and a deploy. Importing Luis's contacts waits for his file |
-| 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | |
+| 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | Built, waiting for review. Google and Outlook calendar sync comes with the integrations in phase 7 |
 | **Release 1** | First version used by the team | | |
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | |
 | 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | |
@@ -50,3 +50,21 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   are sent once per threshold; merging two records keeps the timeline and consents.
 - Spreadsheet import: a CSV with a new person, a person already in the CRM, the same person twice and a row with
   an error is previewed and imported as 1 created, 2 skipped and 1 failed; a second run is refused.
+
+## Phase 3 checks
+
+- API tests (`pnpm test`): a buyer is matched to the available properties that fit their search; the matches message
+  is written in the buyer's language and the send is logged; a viewing needs a property and a buyer and is logged on
+  both; a clash for the same agent or the same property is warned about unless forced; each agent's calendar stays
+  private while a manager sees the team; the viewing confirmation is written in the buyer's language; the viewing
+  report is taken and a buyer who did not like a home is not offered it again; an agent plans their own day; a
+  manager delegates a task and hears back when it is done; the follow-up rules make each task once, and only for the
+  rules that are on.
+- Real Sanity sync (GitHub Actions, dataset `crm-dev`, on every pull request): catalog read, a listing not marked
+  [TEST] refused, a [TEST] listing published in both languages with its photo and translation link, an agent's change
+  kept as a draft until a manager publishes it, an edit made in Sanity coming back through the signed webhook, and
+  unpublishing moving the listing back to a draft. The production dataset is only read.
+- Screens (GitHub Actions, made-up demo data): calendar by day, week and month and the team view, the appointment
+  card with the buyer confirmation, tasks (own and team), the home page's day, buyer matches with the send preview,
+  the tasks and appointments tab on records, matching buyers on a property, and the automation rules. The pictures
+  are in [docs/screenshots](screenshots).
