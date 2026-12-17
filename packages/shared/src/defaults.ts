@@ -133,6 +133,28 @@ const l = (key: string, en: string, es: string, items: [string, string, string][
   items: items.map(([k, ien, ies]) => ({ key: k, label: { en: ien, es: ies } })),
 });
 
+/** The website's fixed municipality list (realvilla-web lib/municipalities.ts). Values are sent to Sanity as written. */
+export const MUNICIPALITIES = [
+  'Adeje', 'Arafo', 'Arico', 'Arona', 'Buenavista del Norte',
+  'Candelaria', 'El Rosario', 'El Sauzal', 'El Tanque', 'Fasnia',
+  'Garachico', 'Granadilla de Abona', 'Guía de Isora', 'Güímar',
+  'Icod de los Vinos', 'La Guancha', 'La Matanza de Acentejo',
+  'La Orotava', 'La Victoria de Acentejo', 'Los Realejos',
+  'Los Silos', 'Puerto de la Cruz', 'San Cristóbal de La Laguna',
+  'San Juan de la Rambla', 'San Miguel de Abona',
+  'San Sebastián de La Gomera',
+  'Santa Cruz de Tenerife', 'Santa Úrsula', 'Santiago del Teide',
+  'Tacoronte', 'Tegueste', 'Vilaflor',
+];
+
+export const municipalityKey = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+
 export const DEFAULT_LISTS: ListDefinition[] = [
   l('property_types', 'Property types', 'Tipos de inmueble', [
     ['apartment', 'Apartment', 'Piso'],
@@ -146,6 +168,7 @@ export const DEFAULT_LISTS: ListDefinition[] = [
     ['commercial', 'Commercial premises', 'Local comercial'],
     ['garage', 'Garage', 'Garaje'],
   ]),
+  l('municipalities', 'Municipalities', 'Municipios', MUNICIPALITIES.map((m) => [municipalityKey(m), m, m] as [string, string, string])),
   l('operations', 'Operations', 'Operaciones', [
     ['sale', 'Sale', 'Venta'],
     ['rental', 'Rental', 'Alquiler'],

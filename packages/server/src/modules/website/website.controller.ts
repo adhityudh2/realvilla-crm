@@ -1,0 +1,77 @@
+import { Body, Controller, Get, Headers, HttpCode, Post, Put, Req, UnauthorizedException } from '@nestjs/common';
+import { MAPPED_CHARACTERISTICS } from '@realvilla/shared';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { Auth, AuthState, Public, RequireFlags } from '../../common/request-context';
+import { ZodPipe } from '../../common/zod.pipe';
+import { WebsiteSyncService } from './website-sync.service';
+
+const settingsSchema = z.object({
+  attributeMap: z.object(Object.fromEntries(MAPPED_CHARACTERISTICS.map((k) => [k, z.string().max(120).nullable().optional()]))),
+  acceptStudioChanges: z.boolean(),
+});
+
+@Controller('website')
+export class WebsiteController {
+  constructor(private readonly sync: WebsiteSyncService) {}
+
+  @Get('status')
+  status() {
+    return this.sync.status();
+  }
+
+  /** Attribute definitions from the website, for the property form. */
+  @Get('attributes')
+  attributes() {
+    return this.sync.listAttributes();
+  }
+
+  @RequireFlags('settings.manage')
+  @Get('settings')
+  settings() {
+    return this.sync.getSettings();
+  }
+
+  @RequireFlags('settings.manage')
+  @Put('settings')
+  setSettings(@Auth() auth: AuthState, @Body(new ZodPipe(settingsSchema)) body: z.infer<typeof settingsSchema>) {
+    return this.sync.setSettings(body, auth.user.id);
+  }
+
+  @RequireFlags('settings.manage')
+  @Post('catalog/refresh')
+  @HttpCode(200)
+  refreshCatalog(@Auth() auth: AuthState) {
+    return this.sync.refreshCatalog(auth.user.id);
+  }
+
+  /** Reads every listing from Sanity and brings it into the CRM. Never writes to Sanity. */
+  @RequireFlags('settings.manage')
+  @Post('import')
+  @HttpCode(200)
+  import(@Auth() auth: AuthState) {
+    return this.sync.importAll(auth.user.id);
+  }
+}
+
+/** Sanity calls this when a property changes in Studio. Checked by signature, not by session. */
+@Controller('webhooks')
+export class WebhooksController {
+  constructor(private readonly sync: WebsiteSyncService) {}
+
+  @Public()
+  @Post('sanity')
+  @HttpCode(200)
+  async sanity(@Req() req: Request & { rawBody?: Buffer }, @Headers('sanity-webhook-signature') signature: string | undefined) {
+    if (!this.sync.verifyWebhook(req.rawBody, signature)) {
+      throw new UnauthorizedException({ code: 'BAD_SIGNATURE', message: 'Signature check failed.' });
+    }
+    const body = req.body as { _id?: string; ids?: { created?: string[]; updated?: string[]; deleted?: string[] } };
+    const ids = new Set<string>();
+    if (body?._id) ids.add(body._id);
+    for (const list of [body?.ids?.created, body?.ids?.updated, body?.ids?.deleted]) for (const id of list ?? []) ids.add(id);
+    const results = [];
+    for (const id of [...ids].slice(0, 50)) results.push({ id, ...(await this.sync.handleChange(String(id))) });
+    return { ok: true, results };
+  }
+}

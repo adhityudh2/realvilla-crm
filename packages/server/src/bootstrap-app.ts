@@ -11,6 +11,11 @@ export async function createApp(): Promise<INestApplication> {
     logger: ['error', 'warn', 'log', ...(env.LOG_LEVEL === 'debug' ? (['debug'] as const) : [])],
     rawBody: true,
   });
+  return configureApp(app);
+}
+
+/** Middleware and settings shared by the server and the tests. */
+export function configureApp(app: NestExpressApplication): INestApplication {
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cookieParser());

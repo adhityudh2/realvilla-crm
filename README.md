@@ -73,9 +73,32 @@ of being sent.
 
 `packages/front` is a React app (Vite). In development it calls the API through Vite's proxy, so the session
 cookie stays on one origin. It is in English and Spanish; each user picks a language in their profile.
-Built so far: sign-in with two-step, invitations, password reset, profile and sessions, and the admin
-settings (users, roles and permissions, pipelines, lists, tags, fields, agency, activity log).
+Built so far: sign-in with two-step, invitations, password reset, profile and sessions, the admin
+settings (users, roles and permissions, pipelines, lists, tags, fields, website, agency, activity log),
+and properties (list, detail, photos, website attributes, sharing, price history, publishing).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.
+
+## The website link (Sanity)
+
+Each CRM property is one listing on the website, which Sanity stores as two documents (English and Spanish)
+joined by a `translation.metadata` document. The sync lives in `packages/server/src/modules/website`.
+
+- **Import** (Settings, Website): reads every listing into the CRM, joining the two languages, and loads the
+  website's property categories (as property types) and attributes. It only reads. Running it again updates
+  what changed. Reference codes already used on the website are reserved, so the CRM never issues them again.
+- **CRM to website**: publishing writes both language documents. Roles that publish directly put changes live;
+  roles that publish "for approval" save a Sanity draft, and the live page stays as it was until a manager
+  publishes. Taking a listing off the website moves its content to a draft, so nothing is lost. New photos stay
+  in the CRM until the listing is sent, then upload to Sanity's asset store.
+- **Website to CRM**: Studio changes arrive by webhook (`POST /api/webhooks/sanity`, signed with
+  `SANITY_WEBHOOK_SECRET`; set the webhook in sanity.io/manage with the projection `{_id}`) or by the live
+  listener (`SANITY_LISTEN=true`). Draft edits in Studio only flag the listing as having changes to review.
+- **Safety switch**: `SANITY_WRITES` is `test-only` by default. In that mode the CRM writes only listings it
+  created whose English title starts with `[TEST]`, so real listings cannot be changed by mistake. Set it to
+  `on` only when the team starts using the CRM for real.
+- Without `SANITY_API_TOKEN` the CRM can still read the public dataset (import works, Studio drafts are not
+  visible), but it cannot write.
+- Behind an HTTP proxy, start the server with `NODE_USE_ENV_PROXY=1` so Node's `fetch` uses it.
 
 ## Tests
 

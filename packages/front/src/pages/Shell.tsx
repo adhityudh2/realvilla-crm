@@ -11,7 +11,7 @@ const AREAS = [
   { to: '/', icon: 'home', en: 'Home', es: 'Inicio', ready: true },
   { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: false, phase: 2 },
   { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: false, phase: 2 },
-  { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: false, phase: 1 },
+  { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true },
   { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: false, phase: 4 },
   { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: false, phase: 3 },
   { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: false, phase: 3 },
@@ -46,7 +46,7 @@ export function Shell() {
         </Link>
         {AREAS.map((a) =>
           a.ready ? (
-            <NavLink key={a.to} to={a.to} end className="nav-link">
+            <NavLink key={a.to} to={a.to} end={a.to === '/'} className="nav-link">
               <Icon name={a.icon} />
               {tx(a.en, a.es)}
             </NavLink>
@@ -103,6 +103,7 @@ export function HomePage() {
     flag('users.manage') && { to: '/settings/users', en: 'Invite your team', es: 'Invita a tu equipo', den: 'Send each person an invitation and pick their role.', des: 'Envía una invitación a cada persona y elige su rol.' },
     flag('roles.manage') && { to: '/settings/roles', en: 'Check what each role can see and do', es: 'Revisa qué puede ver y hacer cada rol', den: 'Agents, marketing and the financial advisor start with safe defaults.', des: 'Agentes, marketing y el asesor financiero empiezan con valores seguros.' },
     flag('settings.manage') && { to: '/settings/pipelines', en: 'Adjust your pipelines and lists', es: 'Ajusta tus embudos y listas', den: 'Stages for buyers, owners, properties and deals, plus your option lists.', des: 'Etapas de compradores, propietarios, inmuebles y operaciones, y tus listas.' },
+    flag('settings.manage') && { to: '/settings/website', en: 'Bring in the website listings', es: 'Trae los anuncios de la web', den: 'Import every property from the website into the CRM. It only reads.', des: 'Importa todos los inmuebles de la web al CRM. Solo lee.' },
     flag('settings.manage') && { to: '/settings/agency', en: 'Review agency settings', es: 'Revisa los ajustes de la agencia', den: 'Colleague visibility, lead assignment, session length and more.', des: 'Visibilidad entre compañeros, asignación de leads, duración de la sesión y más.' },
     { to: '/settings/profile', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
   ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
@@ -111,7 +112,7 @@ export function HomePage() {
       <div className="page-head">
         <div>
           <h1>{greet}, {me.user.firstName}</h1>
-          <p>{tx('The CRM is being built in phases. Properties and the website sync come next.', 'El CRM se construye por fases. Después llegan los inmuebles y la sincronización con la web.')}</p>
+          <p>{tx('The CRM is being built in phases. Properties and the website sync are ready; buyers and owners come next.', 'El CRM se construye por fases. Los inmuebles y la sincronización con la web ya están; después llegan compradores y propietarios.')}</p>
         </div>
       </div>
       <div className="card">

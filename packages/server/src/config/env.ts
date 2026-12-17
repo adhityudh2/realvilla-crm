@@ -20,6 +20,31 @@ const schema = z.object({
   /** Developer address that receives server error alerts. */
   ALERT_EMAIL: z.string().email().optional(),
   LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug']).default('log'),
+  /** Folder for uploaded files (photos). Keep it outside any public web folder. */
+  STORAGE_DIR: z.string().default('./storage'),
+
+  // ---- Website (Sanity) ----
+  SANITY_PROJECT_ID: z.string().default('c8xelbhk'),
+  SANITY_DATASET: z.string().default('production'),
+  SANITY_API_VERSION: z.string().default('2025-02-19'),
+  /** A Sanity robot token with Editor rights, kept on the server only. Without it the website link is off. */
+  SANITY_API_TOKEN: z.string().optional(),
+  /** Secret set on the Sanity webhook, used to check that notices really come from Sanity. */
+  SANITY_WEBHOOK_SECRET: z.string().optional(),
+  /** Keep a live connection to Sanity for Studio changes (alternative to the webhook). */
+  SANITY_LISTEN: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  /**
+   * Which writes to Sanity are allowed:
+   *  off       - none
+   *  test-only - only properties whose English title starts with "[TEST]" and whose Sanity documents the CRM created
+   *  on        - all (production)
+   */
+  SANITY_WRITES: z.enum(['off', 'test-only', 'on']).default('test-only'),
+  /** Website address, used for links to a listing. */
+  WEBSITE_URL: z.string().url().default('https://realvilla.es'),
 });
 
 export type Env = z.infer<typeof schema>;

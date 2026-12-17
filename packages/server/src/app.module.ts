@@ -22,6 +22,12 @@ import { SettingsController } from './modules/settings/settings.controller';
 import { SettingsService } from './modules/settings/settings.service';
 import { UsersController } from './modules/users/users.controller';
 import { UsersService } from './modules/users/users.service';
+import { MediaController, MediaService } from './modules/media/media.controller';
+import { PropertiesController } from './modules/properties/properties.controller';
+import { PropertiesService } from './modules/properties/properties.service';
+import { HttpSanityApi, SANITY_API } from './modules/website/sanity.client';
+import { WebhooksController, WebsiteController } from './modules/website/website.controller';
+import { WebsiteSyncService } from './modules/website/website-sync.service';
 
 @Module({
   imports: [
@@ -38,6 +44,10 @@ import { UsersService } from './modules/users/users.service';
     MetadataController,
     SettingsController,
     AuditController,
+    PropertiesController,
+    WebsiteController,
+    WebhooksController,
+    MediaController,
   ],
   providers: [
     AuditService,
@@ -47,6 +57,10 @@ import { UsersService } from './modules/users/users.service';
     UsersService,
     RolesService,
     MetadataService,
+    PropertiesService,
+    WebsiteSyncService,
+    MediaService,
+    { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },

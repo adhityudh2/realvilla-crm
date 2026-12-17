@@ -8,3 +8,4 @@ coverage/
 storage/
 backups/
 .DS_Store
+*.tsbuildinfo

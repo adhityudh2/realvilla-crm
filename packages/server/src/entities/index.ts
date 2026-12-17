@@ -11,6 +11,10 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import type {
+  PropertyAttributeValue,
+  PropertyMedia,
+  SyncStatus,
+  WebsiteState,
   FieldAccess,
   ObjectKey,
   ObjectPermissions,
@@ -186,6 +190,8 @@ export class OptionListItem {
   @Column() labelEs: string;
   @Column({ default: 0 }) position: number;
   @Column({ default: true }) isActive: boolean;
+  /** Id of the matching value in another system, e.g. the Sanity category of a property type. */
+  @Column({ type: 'varchar', nullable: true }) externalRef: string | null;
 }
 
 @Entity('tag')
@@ -237,6 +243,114 @@ export class AuditLog {
   @Column({ default: '' }) userAgent: string;
 }
 
+/** numeric columns come back from Postgres as strings; keep them as numbers in the app. */
+const numeric = {
+  to: (v: number | null | undefined) => v,
+  from: (v: string | null) => (v === null || v === undefined ? null : Number(v)),
+};
+
+@Entity('property')
+export class Property {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index({ unique: true }) @Column() reference: string;
+  @Index() @Column({ default: 'draft' }) status: string;
+  @Column({ type: 'timestamptz', nullable: true }) statusChangedAt: Date | null;
+  @Index() @Column({ type: 'uuid', nullable: true }) responsibleUserId: string | null;
+  @Column({ type: 'varchar', nullable: true }) operation: string | null;
+  @Column({ type: 'varchar', nullable: true }) propertyType: string | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) price: number | null;
+  @Column({ default: '' }) titleEn: string;
+  @Column({ default: '' }) titleEs: string;
+  @Column({ type: 'text', default: '' }) descriptionEn: string;
+  @Column({ type: 'text', default: '' }) descriptionEs: string;
+  @Column({ type: 'numeric', precision: 6, scale: 1, nullable: true, transformer: numeric }) bedrooms: number | null;
+  @Column({ type: 'numeric', precision: 6, scale: 1, nullable: true, transformer: numeric }) bathrooms: number | null;
+  @Column({ type: 'numeric', precision: 10, scale: 2, nullable: true, transformer: numeric }) builtArea: number | null;
+  @Column({ type: 'numeric', precision: 10, scale: 2, nullable: true, transformer: numeric }) usableArea: number | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) plotArea: number | null;
+  @Column({ type: 'varchar', nullable: true }) complexName: string | null;
+  @Column({ type: 'varchar', nullable: true }) streetAddress: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) municipality: string | null;
+  @Column({ type: 'varchar', nullable: true }) postalCode: string | null;
+  @Column({ type: 'double precision', nullable: true }) latitude: number | null;
+  @Column({ type: 'double precision', nullable: true }) longitude: number | null;
+  @Column({ type: 'varchar', nullable: true }) cadastralReference: string | null;
+  @Column({ type: 'varchar', nullable: true }) energyRating: string | null;
+  @Column({ type: 'date', nullable: true }) energyCertificateExpiresAt: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) communityFeesMonthly: number | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) ibiYearly: number | null;
+  @Column({ type: 'jsonb', default: [] }) attributes: PropertyAttributeValue[];
+  @Column({ type: 'jsonb', default: { cover: null, groups: [] } }) media: PropertyMedia;
+  /** Values of custom fields, by field name. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb', default: {} }) custom: Record<string, any>;
+
+  // Website (Sanity) link
+  @Column({ type: 'varchar', default: 'none' }) websiteState: WebsiteState;
+  /** A change waits in Sanity as a draft for a manager to publish. */
+  @Column({ default: false }) websitePendingReview: boolean;
+  @Index() @Column({ type: 'varchar', nullable: true }) sanityIdEn: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) sanityIdEs: string | null;
+  @Column({ type: 'varchar', nullable: true }) sanityTranslationId: string | null;
+  @Column({ type: 'varchar', nullable: true }) sanityRevEn: string | null;
+  @Column({ type: 'varchar', nullable: true }) sanityRevEs: string | null;
+  @Column({ type: 'varchar', default: 'never' }) syncStatus: SyncStatus;
+  @Column({ type: 'text', nullable: true }) syncError: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) lastSyncedAt: Date | null;
+
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('property_price_change')
+export class PropertyPriceChange {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') propertyId: string;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) oldPrice: number | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) newPrice: number | null;
+  @Column({ type: 'uuid', nullable: true }) changedById: string | null;
+  /** crm, website (Studio) or import */
+  @Column({ type: 'varchar', default: 'crm' }) source: string;
+  @CreateDateColumn({ type: 'timestamptz' }) changedAt: Date;
+}
+
+/** A website attribute definition (Sanity "propertyMeta"), copied from Sanity. */
+@Entity('website_attribute')
+export class WebsiteAttribute {
+  @PrimaryColumn() sanityId: string;
+  @Column({ default: '' }) labelEn: string;
+  @Column({ default: '' }) labelEs: string;
+  @Column({ default: '' }) shortLabelEn: string;
+  @Column({ default: '' }) shortLabelEs: string;
+  /** number, boolean, select or string */
+  @Column({ default: 'string' }) valueType: string;
+  @Column({ type: 'jsonb', default: [] }) options: { en: string; es: string }[];
+  @Column({ default: false }) isMultiSelect: boolean;
+  @Column({ default: '' }) unit: string;
+  @Column({ default: '' }) categoryEn: string;
+  @Column({ default: '' }) categoryEs: string;
+  @Column({ default: 0 }) displayOrder: number;
+  @Column({ default: true }) isActive: boolean;
+  @UpdateDateColumn({ type: 'timestamptz' }) syncedAt: Date;
+}
+
+/** A file uploaded to the CRM (property photos for now). Stored on disk, never at a public address. */
+@Entity('media_file')
+export class MediaFile {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column() sha256: string;
+  @Column() fileName: string;
+  @Column() mimeType: string;
+  @Column() size: number;
+  /** Path under the storage folder. */
+  @Column() path: string;
+  @Column({ type: 'varchar', nullable: true }) sanityAssetId: string | null;
+  @Column({ type: 'uuid', nullable: true }) uploadedById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+
 export const ENTITIES = [
   Role,
   User,
@@ -253,4 +367,8 @@ export const ENTITIES = [
   AppSetting,
   RecordShare,
   AuditLog,
+  Property,
+  PropertyPriceChange,
+  WebsiteAttribute,
+  MediaFile,
 ];
