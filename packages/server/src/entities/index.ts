@@ -11,6 +11,14 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import type {
+  ActivityType,
+  BuyerSearchCriteria,
+  ConsentChannel,
+  ConsentKind,
+  ContactObject,
+  OwnerPropertyRole,
+  PortalLinkStatus,
+  WebsiteForm,
   PropertyAttributeValue,
   PropertyMedia,
   SyncStatus,
@@ -351,6 +359,238 @@ export class MediaFile {
 }
 
 
+/** Columns shared by buyers and owners. */
+abstract class ContactBase {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column() stage: string;
+  @Column({ type: 'timestamptz', nullable: true }) stageChangedAt: Date | null;
+  /** Loss or withdrawal reason (a "loss_reasons" list key) when the stage asks for one. */
+  @Column({ type: 'varchar', nullable: true }) stageReason: string | null;
+  @Column({ type: 'text', nullable: true }) stageNote: string | null;
+  /** Null = waiting for a manager to assign it. */
+  @Index() @Column({ type: 'uuid', nullable: true }) responsibleUserId: string | null;
+  @Column({ type: 'jsonb', default: [] }) tags: string[];
+  @Column() firstName: string;
+  @Column({ default: '' }) lastName: string;
+  @Column({ type: 'varchar', nullable: true }) phone: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) phoneNormalized: string | null;
+  @Column({ type: 'varchar', nullable: true }) whatsapp: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) whatsappNormalized: string | null;
+  @Column({ type: 'varchar', nullable: true }) email: string | null;
+  @Index() @Column({ type: 'varchar', nullable: true }) emailNormalized: string | null;
+  @Column({ type: 'varchar', nullable: true }) preferredLanguage: string | null;
+  @Column({ type: 'varchar', nullable: true }) address: string | null;
+  @Column({ type: 'varchar', nullable: true }) preferredChannel: string | null;
+  @Column({ type: 'varchar', nullable: true }) leadSource: string | null;
+  @Column({ type: 'text', default: '' }) notes: string;
+  @Column({ type: 'timestamptz', nullable: true }) privacyAcceptedAt: Date | null;
+  @Column({ type: 'varchar', nullable: true }) privacyChannel: ConsentChannel | null;
+  @Column({ type: 'boolean', nullable: true }) marketingConsent: boolean | null;
+  /** When someone first called, wrote to or met the lead. Drives the uncontacted-lead alert. */
+  @Column({ type: 'timestamptz', nullable: true }) contactedAt: Date | null;
+  @Column({ type: 'timestamptz', nullable: true }) escalatedAt: Date | null;
+  /** Same person registered by two agents and the rule says the admin decides. */
+  @Column({ default: false }) ownershipReview: boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb', default: {} }) custom: Record<string, any>;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @Index() @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+@Entity('buyer')
+export class Buyer extends ContactBase {
+  @Column({ type: 'varchar', nullable: true }) nationality: string | null;
+  @Column({ type: 'date', nullable: true }) firstContactAt: string | null;
+  @Column({ type: 'varchar', nullable: true }) buyerType: string | null;
+  @Column({ type: 'date', nullable: true }) targetMoveDate: string | null;
+  @Column({ type: 'date', nullable: true }) onHoldUntil: string | null;
+  @Column({ type: 'varchar', nullable: true }) urgency: string | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) savings: number | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) downPayment: number | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) maxBudget: number | null;
+  @Column({ type: 'boolean', nullable: true }) needsFinancing: boolean | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) mortgageAmount: number | null;
+  @Column({ type: 'jsonb', default: [] }) potentialBanks: string[];
+  @Column({ type: 'varchar', nullable: true }) financingType: string | null;
+  @Column({ type: 'varchar', nullable: true }) mortgageStatus: string | null;
+  @Column({ type: 'date', nullable: true }) preApprovalExpiresAt: string | null;
+  @Column({ type: 'text', default: '' }) financialNotes: string;
+  @Column({ type: 'jsonb', nullable: true }) searchCriteria: BuyerSearchCriteria | null;
+  @Column({ type: 'boolean', nullable: true }) advisorConsent: boolean | null;
+  /** Flagged by the mortgage form or by an agent for the financial advisor. */
+  @Column({ default: false }) needsFinancialAssessment: boolean;
+  /** The financial advisor working on this buyer. */
+  @Index() @Column({ type: 'uuid', nullable: true }) advisorUserId: string | null;
+}
+
+@Entity('owner')
+export class Owner extends ContactBase {
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) estimatedValue: number | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) minimumPrice: number | null;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) outstandingMortgage: number | null;
+  @Column({ type: 'varchar', nullable: true }) otherCharges: string | null;
+  @Column({ type: 'varchar', nullable: true }) sellingReason: string | null;
+  @Column({ type: 'varchar', nullable: true }) urgency: string | null;
+  @Column({ type: 'varchar', nullable: true }) agreementType: string | null;
+  @Column({ type: 'varchar', nullable: true }) feeType: string | null;
+  @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) feeValue: number | null;
+  @Column({ type: 'boolean', nullable: true }) feeIncludesVat: boolean | null;
+  @Column({ type: 'date', nullable: true }) agreementStart: string | null;
+  @Index() @Column({ type: 'date', nullable: true }) exclusivityExpiresAt: string | null;
+  @Column({ type: 'int', nullable: true }) noticePeriodDays: number | null;
+  @Column({ type: 'varchar', nullable: true }) renewalStatus: string | null;
+  @Column({ type: 'boolean', nullable: true }) publishConsent: boolean | null;
+  @Column({ type: 'varchar', nullable: true }) valuationAddress: string | null;
+  @Column({ type: 'varchar', nullable: true }) valuationMunicipality: string | null;
+  @Column({ type: 'varchar', nullable: true }) valuationPropertyType: string | null;
+  @Column({ type: 'double precision', nullable: true }) valuationLatitude: number | null;
+  @Column({ type: 'double precision', nullable: true }) valuationLongitude: number | null;
+}
+
+/** An owner of a property. A property can have several owners, and an owner several properties. */
+@Entity('owner_property')
+@Index(['ownerId', 'propertyId'], { unique: true })
+export class OwnerProperty {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') ownerId: string;
+  @Index() @Column('uuid') propertyId: string;
+  @Column({ type: 'varchar', default: 'owner' }) role: OwnerPropertyRole;
+  @Column({ type: 'numeric', precision: 5, scale: 2, nullable: true, transformer: numeric }) sharePercent: number | null;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+/** One entry of a record's timeline: a call, a note, a form, a stage change... */
+@Entity('activity')
+@Index(['objectKey', 'recordId', 'occurredAt'])
+export class Activity {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: ObjectKey;
+  @Column('uuid') recordId: string;
+  @Column({ type: 'varchar' }) type: ActivityType;
+  @Column({ type: 'timestamptz' }) occurredAt: Date;
+  @Column({ type: 'uuid', nullable: true }) userId: string | null;
+  @Column({ type: 'text', default: '' }) body: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb', default: {} }) meta: Record<string, any>;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+/** Every consent given or withdrawn, with when and how (GDPR record). */
+@Entity('consent_record')
+@Index(['objectKey', 'recordId'])
+export class ConsentRecord {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: ContactObject;
+  @Column('uuid') recordId: string;
+  @Column({ type: 'varchar' }) kind: ConsentKind;
+  @Column() granted: boolean;
+  @Column({ type: 'varchar' }) channel: ConsentChannel;
+  /** The wording the person agreed to, when known. */
+  @Column({ type: 'text', default: '' }) wording: string;
+  @Column({ type: 'uuid', nullable: true }) submissionId: string | null;
+  @Column({ type: 'uuid', nullable: true }) recordedById: string | null;
+  @Column({ type: 'timestamptz' }) at: Date;
+}
+
+@Entity('portal_collection')
+export class PortalCollection {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') buyerId: string;
+  @Column() name: string;
+  @Column({ type: 'timestamptz', nullable: true }) sentAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+/** A listing on another portal saved for a buyer. Data is typed by the agent; nothing is scraped. */
+@Entity('portal_link')
+export class PortalLink {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') buyerId: string;
+  @Index() @Column({ type: 'uuid', nullable: true }) collectionId: string | null;
+  @Column() url: string;
+  @Column() portal: string;
+  @Column({ default: '' }) title: string;
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: numeric }) price: number | null;
+  @Column({ default: '' }) location: string;
+  @Column({ type: 'numeric', precision: 6, scale: 1, nullable: true, transformer: numeric }) bedrooms: number | null;
+  @Column({ type: 'numeric', precision: 10, scale: 2, nullable: true, transformer: numeric }) area: number | null;
+  @Column({ type: 'text', default: '' }) notes: string;
+  @Column({ type: 'varchar', default: 'to_send' }) status: PortalLinkStatus;
+  @Column({ type: 'timestamptz', nullable: true }) sentAt: Date | null;
+  /** The agent marked the listing as gone from the portal. */
+  @Column({ default: false }) unavailable: boolean;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** A website form as received, kept even if creating the lead failed, so no enquiry is lost. */
+@Entity('website_submission')
+export class WebsiteSubmission {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  /** The website's own id for the submission; a resend is recognised and not stored twice. */
+  @Index({ unique: true }) @Column() externalId: string;
+  @Column({ type: 'varchar' }) form: WebsiteForm;
+  @Index() @Column({ type: 'timestamptz' }) receivedAt: Date;
+  /** created = new lead, matched = added to an existing person, spam, error */
+  @Index() @Column({ type: 'varchar', default: 'created' }) status: 'created' | 'matched' | 'spam' | 'error';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb' }) payload: Record<string, any>;
+  @Column({ type: 'varchar', nullable: true }) objectKey: ContactObject | null;
+  @Index() @Column({ type: 'uuid', nullable: true }) recordId: string | null;
+  @Column({ type: 'uuid', nullable: true }) propertyId: string | null;
+  @Column({ type: 'uuid', nullable: true }) assignedUserId: string | null;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @Column({ type: 'jsonb', default: [] }) files: { fileId: string; kind: string; fileName: string }[];
+}
+
+/** Anonymous website events, such as a click on a WhatsApp button. */
+@Entity('website_event')
+export class WebsiteEvent {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column() type: string;
+  @Index() @Column({ type: 'uuid', nullable: true }) propertyId: string | null;
+  @Column({ type: 'varchar', nullable: true }) propertyCode: string | null;
+  @Column({ default: '' }) path: string;
+  @Column({ type: 'varchar', nullable: true }) locale: string | null;
+  @Index() @CreateDateColumn({ type: 'timestamptz' }) at: Date;
+}
+
+@Entity('notification')
+export class Notification {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') userId: string;
+  @Column() type: string;
+  @Column() title: string;
+  @Column({ type: 'text', default: '' }) body: string;
+  @Column({ type: 'varchar', nullable: true }) objectKey: string | null;
+  @Column({ type: 'uuid', nullable: true }) recordId: string | null;
+  /** Stops the same reminder being sent twice. */
+  @Index({ unique: true }) @Column({ type: 'varchar', nullable: true }) dedupeKey: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) readAt: Date | null;
+  @Index() @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
+/** A spreadsheet being imported: uploaded, mapped, checked, then run. */
+@Entity('import_job')
+export class ImportJob {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: ContactObject;
+  @Column() fileName: string;
+  @Column({ type: 'jsonb' }) columns: string[];
+  @Column({ type: 'jsonb' }) rows: string[][];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb', default: {} }) options: Record<string, any>;
+  @Column({ type: 'varchar', default: 'uploaded' }) status: 'uploaded' | 'done';
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  @Column({ type: 'jsonb', nullable: true }) result: Record<string, any> | null;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 export const ENTITIES = [
   Role,
   User,
@@ -371,4 +611,15 @@ export const ENTITIES = [
   PropertyPriceChange,
   WebsiteAttribute,
   MediaFile,
+  Buyer,
+  Owner,
+  OwnerProperty,
+  Activity,
+  ConsentRecord,
+  PortalCollection,
+  PortalLink,
+  WebsiteSubmission,
+  WebsiteEvent,
+  Notification,
+  ImportJob,
 ];

@@ -11,7 +11,19 @@ const agencySchema = z.object({
   colleagueVisibility: z.enum(VISIBILITY_MODES),
   duplicateOwnership: z.enum(['first_registered', 'admin_decides', 'shared']),
   leadAssignment: z.enum(['manual', 'round_robin', 'by_municipality', 'by_property_agent']),
+  leadMunicipalityAgents: z.record(z.string().max(80), z.string().uuid()).optional(),
+  leadRotationRoleKeys: z.array(z.string().max(60)).max(20).optional(),
+  leadFallbackUserId: z.string().uuid().nullable().optional(),
   uncontactedLeadHours: z.number().int().min(1).max(168),
+  leadEscalateTo: z.enum(['managers', 'super_admins', 'both']).optional(),
+  workingHours: z
+    .object({
+      days: z.array(z.number().int().min(0).max(6)).max(7),
+      start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    })
+    .refine((w) => w.end > w.start, 'The day must end after it starts')
+    .optional(),
   dataRetentionMonths: z.number().int().min(6).max(120),
   stretchPricePercent: z.number().min(0).max(50),
   exclusivityReminderDays: z.array(z.number().int().min(1).max(365)).max(6),
@@ -38,7 +50,7 @@ export class SettingsController {
   @Put('agency')
   async put(@Auth() a: AuthState, @Body(new ZodPipe(agencySchema)) body: z.infer<typeof agencySchema>, @Meta() m: RequestMeta) {
     const before = await this.settings.getAgency();
-    const after = await this.settings.setAgency(body, a.user.id);
+    const after = await this.settings.setAgency({ ...before, ...body }, a.user.id);
     await this.audit.log({ userId: a.user.id, action: 'settings.updated', objectKey: 'settings', before, after, meta: m });
     return after;
   }

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -9,8 +9,9 @@ import { Avatar, Icon, Logo } from '../ui';
 /** Areas of the CRM. Areas that later phases build are shown but not yet clickable. */
 const AREAS = [
   { to: '/', icon: 'home', en: 'Home', es: 'Inicio', ready: true },
-  { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: false, phase: 2 },
-  { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: false, phase: 2 },
+  { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: true },
+  { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: true },
+  { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true },
   { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true },
   { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: false, phase: 4 },
   { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: false, phase: 3 },
@@ -87,8 +88,69 @@ export function Shell() {
             <Link to="/settings/profile">{tx('Turn it on now', 'Actívala ahora')}</Link>
           </div>
         )}
+        <NotificationBell />
         <Outlet />
       </div>
+    </div>
+  );
+}
+
+interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  objectKey: string | null;
+  recordId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+const RECORD_PATHS: Record<string, string> = { buyer: '/buyers', owner: '/owners', property: '/properties' };
+
+function NotificationBell() {
+  const { tx, formatDate } = useI18n();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const q = useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => api.get<{ items: NotificationItem[]; unread: number }>('/notifications'),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
+  const read = useMutation({
+    mutationFn: (id?: string) => api.post(id ? `/notifications/${id}/read` : '/notifications/read'),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
+  });
+  const unread = q.data?.unread ?? 0;
+  const go = (n: NotificationItem) => {
+    if (!n.readAt) read.mutate(n.id);
+    setOpen(false);
+    if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(`${RECORD_PATHS[n.objectKey]}/${n.recordId}`);
+    else if (n.type === 'lead_error') navigate('/leads');
+  };
+  return (
+    <div className="bell">
+      <button className="bell-btn" onClick={() => setOpen(!open)} aria-label={tx(`Notifications, ${unread} unread`, `Notificaciones, ${unread} sin leer`)}>
+        <span style={{ width: 18, height: 18, display: 'inline-flex' }}><Icon name="bell" /></span>
+        {unread > 0 && <span className="bell-count">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+      {open && (
+        <div className="bell-panel">
+          <div className="row between" style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
+            <strong>{tx('Notifications', 'Notificaciones')}</strong>
+            {unread > 0 && <button className="btn ghost small" onClick={() => read.mutate(undefined)}>{tx('Mark all read', 'Marcar todo leído')}</button>}
+          </div>
+          {q.data?.items.length ? q.data.items.map((n) => (
+            <a key={n.id} href="#" className={`bell-item${n.readAt ? '' : ' unread'}`} onClick={(e) => (e.preventDefault(), go(n))}>
+              <div style={{ fontWeight: 600 }}>{n.title}</div>
+              {n.body && <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.body}</div>}
+              <div className="small muted">{formatDate(n.createdAt, true)}</div>
+            </a>
+          )) : <div className="empty">{tx('Nothing new.', 'Nada nuevo.')}</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -104,6 +166,7 @@ export function HomePage() {
     flag('roles.manage') && { to: '/settings/roles', en: 'Check what each role can see and do', es: 'Revisa qué puede ver y hacer cada rol', den: 'Agents, marketing and the financial advisor start with safe defaults.', des: 'Agentes, marketing y el asesor financiero empiezan con valores seguros.' },
     flag('settings.manage') && { to: '/settings/pipelines', en: 'Adjust your pipelines and lists', es: 'Ajusta tus embudos y listas', den: 'Stages for buyers, owners, properties and deals, plus your option lists.', des: 'Etapas de compradores, propietarios, inmuebles y operaciones, y tus listas.' },
     flag('settings.manage') && { to: '/settings/website', en: 'Bring in the website listings', es: 'Trae los anuncios de la web', den: 'Import every property from the website into the CRM. It only reads.', des: 'Importa todos los inmuebles de la web al CRM. Solo lee.' },
+    flag('settings.manage') && { to: '/settings/import', en: 'Import your existing contacts', es: 'Importa tus contactos', den: 'Upload an Excel or CSV file of buyers or owners. Duplicates are checked first.', des: 'Sube un Excel o CSV de compradores o propietarios. Antes se revisan los duplicados.' },
     flag('settings.manage') && { to: '/settings/agency', en: 'Review agency settings', es: 'Revisa los ajustes de la agencia', den: 'Colleague visibility, lead assignment, session length and more.', des: 'Visibilidad entre compañeros, asignación de leads, duración de la sesión y más.' },
     { to: '/settings/profile', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
   ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
@@ -112,7 +175,7 @@ export function HomePage() {
       <div className="page-head">
         <div>
           <h1>{greet}, {me.user.firstName}</h1>
-          <p>{tx('The CRM is being built in phases. Properties and the website sync are ready; buyers and owners come next.', 'El CRM se construye por fases. Los inmuebles y la sincronización con la web ya están; después llegan compradores y propietarios.')}</p>
+          <p>{tx('Properties, buyers, owners and website leads are ready. The calendar and tasks come next.', 'Inmuebles, compradores, propietarios y leads de la web ya están. Después llegan la agenda y las tareas.')}</p>
         </div>
       </div>
       <div className="card">

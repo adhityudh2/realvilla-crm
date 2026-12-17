@@ -221,7 +221,7 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     },
     fieldGroups: {
       // Owner "name only": every owner group except general is hidden.
-      owner: { contact: 'none', confidential: 'none', agreement: 'none', consent: 'none', notes: 'none' },
+      owner: { contact: 'none', confidential: 'none', agreement: 'none', consent: 'none', notes: 'none', valuation: 'none' },
       // Property: may edit description and photos only.
       property: {
         listing: 'read',

@@ -28,6 +28,14 @@ import { PropertiesService } from './modules/properties/properties.service';
 import { HttpSanityApi, SANITY_API } from './modules/website/sanity.client';
 import { WebhooksController, WebsiteController } from './modules/website/website.controller';
 import { WebsiteSyncService } from './modules/website/website-sync.service';
+import { ContactsController, PropertyOwnersController } from './modules/contacts/contacts.controller';
+import { ContactsService } from './modules/contacts/contacts.service';
+import { LinksService } from './modules/contacts/links.service';
+import { ImportsController } from './modules/imports/imports.controller';
+import { ImportsService } from './modules/imports/imports.service';
+import { LeadsController, LeadsWebhookController } from './modules/leads/leads.controller';
+import { LeadsService } from './modules/leads/leads.service';
+import { NotificationsController, NotificationsService } from './modules/notifications/notifications.service';
 
 @Module({
   imports: [
@@ -48,6 +56,12 @@ import { WebsiteSyncService } from './modules/website/website-sync.service';
     WebsiteController,
     WebhooksController,
     MediaController,
+    ContactsController,
+    PropertyOwnersController,
+    LeadsWebhookController,
+    LeadsController,
+    ImportsController,
+    NotificationsController,
   ],
   providers: [
     AuditService,
@@ -60,6 +74,11 @@ import { WebsiteSyncService } from './modules/website/website-sync.service';
     PropertiesService,
     WebsiteSyncService,
     MediaService,
+    NotificationsService,
+    ContactsService,
+    LinksService,
+    LeadsService,
+    ImportsService,
     { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },

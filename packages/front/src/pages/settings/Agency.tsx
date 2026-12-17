@@ -1,15 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { VISIBILITY_MODES, type AgencySettings } from '@realvilla/shared';
+import { DEFAULT_WORKING_HOURS, VISIBILITY_MODES, type AgencySettings } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { VISIBILITY_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, useToast } from '../../ui';
+import { useDirectory, useLabels } from '../properties/shared';
+
+const WEEKDAYS: [number, string, string][] = [
+  [1, 'Mon', 'Lun'],
+  [2, 'Tue', 'Mar'],
+  [3, 'Wed', 'Mié'],
+  [4, 'Thu', 'Jue'],
+  [5, 'Fri', 'Vie'],
+  [6, 'Sat', 'Sáb'],
+  [0, 'Sun', 'Dom'],
+];
 
 export function AgencyPage() {
-  const { tx } = useI18n();
+  const { tx, pick } = useI18n();
   const { refresh } = useSession();
+  const directory = useDirectory();
+  const labels = useLabels();
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ['agency'], queryFn: () => api.get<AgencySettings>('/settings/agency') });
@@ -35,6 +48,13 @@ export function AgencyPage() {
   });
   if (q.isLoading || !form) return <Loading />;
   const set = <K extends keyof AgencySettings>(k: K, v: AgencySettings[K]) => setForm({ ...form, [k]: v });
+  const users = (directory.data ?? []).filter((u) => u.roleKey !== 'marketing_assistant' && u.roleKey !== 'financial_advisor');
+  const roles: [string, string, string][] = [
+    ['agent', 'Agents', 'Agentes'],
+    ['manager', 'Managers', 'Responsables'],
+    ['super_admin', 'Super admins', 'Superadministradores'],
+  ];
+  const wh = form.workingHours ?? DEFAULT_WORKING_HOURS;
   const num = (k: keyof AgencySettings) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value) as never);
   return (
     <form className="stack" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
@@ -82,7 +102,67 @@ export function AgencyPage() {
           <Field label={tx('Alert if a new lead is not contacted within (hours)', 'Avisar si un lead nuevo no se contacta en (horas)')}><input className="input" type="number" min={1} max={168} value={form.uncontactedLeadHours} onChange={num('uncontactedLeadHours')} /></Field>
           <Field label={tx('Price margin when matching buyers (%)', 'Margen de precio al cruzar compradores (%)')} hint={tx('Shows homes slightly above a buyer’s budget.', 'Muestra inmuebles algo por encima del presupuesto.')}><input className="input" type="number" min={0} max={50} step={0.5} value={form.stretchPricePercent} onChange={num('stretchPricePercent')} /></Field>
           <Field label={tx('Remind before an exclusive agreement ends (days)', 'Avisar antes de que acabe una exclusiva (días)')} hint={tx('Separate with commas, e.g. 30, 7', 'Separados por comas, p. ej. 30, 7')}><input className="input" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
+          <Field label={tx('If nobody fits, leads go to', 'Si no encaja nadie, los leads van a')} hint={tx('Also used when assignment is manual.', 'También se usa cuando la asignación es manual.')}>
+            <select className="input" value={form.leadFallbackUserId ?? ''} onChange={(e) => set('leadFallbackUserId', e.target.value || null)}>
+              <option value="">{tx('Nobody: managers are told', 'Nadie: se avisa a los responsables')}</option>
+              {users.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
+            </select>
+          </Field>
+          <Field label={tx('Who hears about leads not contacted in time', 'Quién se entera de los leads no contactados a tiempo')}>
+            <select className="input" value={form.leadEscalateTo} onChange={(e) => set('leadEscalateTo', e.target.value as AgencySettings['leadEscalateTo'])}>
+              <option value="both">{tx('Managers and super admins', 'Responsables y superadministradores')}</option>
+              <option value="managers">{tx('Managers', 'Responsables')}</option>
+              <option value="super_admins">{tx('Super admins', 'Superadministradores')}</option>
+            </select>
+          </Field>
         </div>
+        {form.leadAssignment === 'round_robin' && (
+          <Field label={tx('Roles that take turns', 'Roles que entran en el turno')}>
+            <div className="row">
+              {roles.map((r) => (
+                <label key={r[0]} className="check">
+                  <input type="checkbox" checked={form.leadRotationRoleKeys.includes(r[0])} onChange={(e) => set('leadRotationRoleKeys', e.target.checked ? [...form.leadRotationRoleKeys, r[0]] : form.leadRotationRoleKeys.filter((k) => k !== r[0]))} />
+                  {tx(r[1], r[2])}
+                </label>
+              ))}
+            </div>
+          </Field>
+        )}
+        {form.leadAssignment === 'by_municipality' && (
+          <div className="stack tight">
+            <strong>{tx('Agent for each area', 'Agente de cada zona')}</strong>
+            <p className="small muted">{tx('Areas without an agent go to the property’s agent, then to the fallback above.', 'Las zonas sin agente van al agente del inmueble y después al indicado arriba.')}</p>
+            <div className="grid2">
+              {labels.list('municipalities').filter((m) => m.isActive).map((m) => (
+                <div className="row" key={m.key} style={{ flexWrap: 'nowrap' }}>
+                  <span style={{ flex: 1 }}>{pick(m.labelEn, m.labelEs)}</span>
+                  <select className="input compact" style={{ width: 180 }} value={form.leadMunicipalityAgents[m.key!] ?? ''} onChange={(e) => {
+                    const next = { ...form.leadMunicipalityAgents };
+                    if (e.target.value) next[m.key!] = e.target.value;
+                    else delete next[m.key!];
+                    set('leadMunicipalityAgents', next);
+                  }}>
+                    <option value="">—</option>
+                    {users.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <Field label={tx('Working hours', 'Horario laboral')} hint={tx('The not-contacted alert only counts these hours.', 'El aviso de lead sin contactar solo cuenta estas horas.')}>
+          <div className="row">
+            {WEEKDAYS.map(([d, en, es]) => (
+              <label key={d} className="check small">
+                <input type="checkbox" checked={wh.days.includes(d)} onChange={(e) => set('workingHours', { ...wh, days: e.target.checked ? [...wh.days, d].sort() : wh.days.filter((x) => x !== d) })} />
+                {tx(en, es)}
+              </label>
+            ))}
+            <input className="input compact" style={{ width: 110 }} type="time" value={wh.start} onChange={(e) => set('workingHours', { ...wh, start: e.target.value })} aria-label={tx('From', 'Desde')} />
+            <span>–</span>
+            <input className="input compact" style={{ width: 110 }} type="time" value={wh.end} onChange={(e) => set('workingHours', { ...wh, end: e.target.value })} aria-label={tx('To', 'Hasta')} />
+          </div>
+        </Field>
       </div>
       <div className="card card-pad stack">
         <h3>{tx('Security and data', 'Seguridad y datos')}</h3>

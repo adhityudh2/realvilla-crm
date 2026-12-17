@@ -7,12 +7,16 @@ import { ApiError } from './api';
 import { SessionProvider, useSession } from './auth';
 import { I18nProvider } from './i18n';
 import { ForgotPasswordPage, InvitePage, LoginPage, ResetPasswordPage } from './pages/Auth';
+import { ContactDetailPage } from './pages/contacts/Detail';
+import { ContactsPage } from './pages/contacts/List';
+import { LeadsInboxPage } from './pages/leads/Inbox';
 import { PropertyDetailPage } from './pages/properties/Detail';
 import { PropertiesPage } from './pages/properties/List';
 import { AgencyPage } from './pages/settings/Agency';
 import { AuditPage } from './pages/settings/Audit';
 import { ListsPage, PipelinesPage, TagsPage } from './pages/settings/Customize';
 import { FieldsPage } from './pages/settings/Fields';
+import { ImportPage } from './pages/settings/Import';
 import { SettingsLayout } from './pages/settings/Layout';
 import { ProfilePage } from './pages/settings/Profile';
 import { RolesPage } from './pages/settings/Roles';
@@ -67,6 +71,11 @@ function App() {
         <Route index element={<HomePage />} />
         <Route path="properties" element={<PropertiesPage />} />
         <Route path="properties/:id" element={<PropertyDetailPage />} />
+        <Route path="buyers" element={<ContactsPage key="buyer" object="buyer" />} />
+        <Route path="buyers/:id" element={<ContactDetailPage key="buyer" object="buyer" />} />
+        <Route path="owners" element={<ContactsPage key="owner" object="owner" />} />
+        <Route path="owners/:id" element={<ContactDetailPage key="owner" object="owner" />} />
+        <Route path="leads" element={<LeadsInboxPage />} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="profile" replace />} />
           <Route path="profile" element={<ProfilePage />} />
@@ -77,6 +86,7 @@ function App() {
           <Route path="tags" element={<RequireFlag flag="settings.manage"><TagsPage /></RequireFlag>} />
           <Route path="fields" element={<RequireFlag flag="settings.manage"><FieldsPage /></RequireFlag>} />
           <Route path="website" element={<RequireFlag flag="settings.manage"><WebsitePage /></RequireFlag>} />
+          <Route path="import" element={<RequireFlag flag="settings.manage"><ImportPage /></RequireFlag>} />
           <Route path="agency" element={<RequireFlag flag="settings.manage"><AgencyPage /></RequireFlag>} />
           <Route path="audit" element={<RequireFlag flag="audit.read"><AuditPage /></RequireFlag>} />
         </Route>

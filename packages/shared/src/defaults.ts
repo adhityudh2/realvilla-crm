@@ -1,4 +1,5 @@
 import { ObjectKey, VisibilityMode } from './permissions';
+import { DEFAULT_WORKING_HOURS, WorkingHours } from './contacts';
 
 export type Localized = { en: string; es: string };
 
@@ -45,6 +46,7 @@ export const FIELD_GROUPS: FieldGroupDefinition[] = [
   g('owner', 'contact', 'Personal and contact', 'Datos personales y contacto'),
   g('owner', 'confidential', 'Confidential data', 'Datos confidenciales', true),
   g('owner', 'agreement', 'Agreement', 'Acuerdo'),
+  g('owner', 'valuation', 'Home to value', 'Inmueble a valorar'),
   g('owner', 'notes', 'Comments', 'Comentarios'),
   g('owner', 'consent', 'Consent', 'Consentimiento'),
   g('property', 'general', 'General', 'General'),
@@ -185,6 +187,7 @@ export const DEFAULT_LISTS: ListDefinition[] = [
     ['phone', 'Phone call', 'Llamada'],
     ['social_media', 'Social media', 'Redes sociales'],
     ['whatsapp', 'WhatsApp', 'WhatsApp'],
+    ['import', 'Spreadsheet import', 'Importación de hoja de cálculo'],
     ['other', 'Other', 'Otro'],
   ]),
   l('buyer_types', 'Buyer types', 'Tipos de comprador', [
@@ -265,7 +268,16 @@ export interface AgencySettings {
   colleagueVisibility: VisibilityMode;
   duplicateOwnership: 'first_registered' | 'admin_decides' | 'shared';
   leadAssignment: 'manual' | 'round_robin' | 'by_municipality' | 'by_property_agent';
+  /** Municipality key -> user id, used by "by municipality". */
+  leadMunicipalityAgents: Record<string, string>;
+  /** Roles whose active users take turns in the rotation. */
+  leadRotationRoleKeys: string[];
+  /** Who gets a lead no rule could place. Empty = left unassigned for a manager. */
+  leadFallbackUserId: string | null;
   uncontactedLeadHours: number;
+  /** Who is alerted when a lead is not contacted in time (the responsible agent always is). */
+  leadEscalateTo: 'managers' | 'super_admins' | 'both';
+  workingHours: WorkingHours;
   dataRetentionMonths: number;
   stretchPricePercent: number;
   exclusivityReminderDays: number[];
@@ -280,7 +292,12 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   colleagueVisibility: 'limited',
   duplicateOwnership: 'first_registered',
   leadAssignment: 'by_property_agent',
+  leadMunicipalityAgents: {},
+  leadRotationRoleKeys: ['agent'],
+  leadFallbackUserId: null,
   uncontactedLeadHours: 2,
+  leadEscalateTo: 'both',
+  workingHours: DEFAULT_WORKING_HOURS,
   dataRetentionMonths: 24,
   stretchPricePercent: 5,
   exclusivityReminderDays: [30, 14, 3],
