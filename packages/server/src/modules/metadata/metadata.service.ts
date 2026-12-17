@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { CUSTOM_FIELD_TYPES, FieldMetadataType, ObjectKey } from '@realvilla/shared';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import type { RequestMeta } from '../../common/request-context';
 import {
   FieldGroup,
@@ -11,6 +11,7 @@ import {
   OptionListItem,
   Pipeline,
   PipelineStage,
+  Role,
   Tag,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
@@ -78,6 +79,7 @@ export class MetadataService {
     @InjectRepository(OptionList) private readonly lists: Repository<OptionList>,
     @InjectRepository(OptionListItem) private readonly items: Repository<OptionListItem>,
     @InjectRepository(Tag) private readonly tags: Repository<Tag>,
+    @InjectRepository(Role) private readonly roles: Repository<Role>,
     private readonly audit: AuditService,
   ) {}
 
@@ -316,6 +318,14 @@ export class MetadataService {
     for (let i = 2; await this.groups.findOne({ where: { objectKey, key } }); i++) key = `${toKey(labelEn)}_${i}`;
     const position = await this.groups.count();
     const group = await this.groups.save(this.groups.create({ objectKey, key, labelEn, labelEs, isSensitive, isSystem: false, position: 1000 + position }));
+    if (isSensitive) {
+      // New sensitive groups start hidden from everyone except admins and managers; grant others in the role editor.
+      const managers = await this.roles.find({ where: { key: In(['super_admin', 'manager']) } });
+      for (const r of managers) {
+        r.fieldGroups = { ...r.fieldGroups, [objectKey]: { ...(r.fieldGroups[objectKey] ?? {}), [key]: 'edit' } };
+        await this.roles.save(r);
+      }
+    }
     await this.audit.log({ userId: actorId, action: 'field_group.created', objectKey, recordId: group.id, summary: labelEn, after: group, meta });
     return group;
   }

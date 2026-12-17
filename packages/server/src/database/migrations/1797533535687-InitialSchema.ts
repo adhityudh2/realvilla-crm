@@ -4,6 +4,7 @@ export class InitialSchema1797533535687 implements MigrationInterface {
     name = 'InitialSchema1797533535687'
 
     public async up(queryRunner: QueryRunner): Promise<void> {
+        await queryRunner.query(`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`);
         await queryRunner.query(`
             CREATE TABLE "role" (
                 "id" uuid NOT NULL DEFAULT uuid_generate_v4(),

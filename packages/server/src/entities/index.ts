@@ -92,7 +92,7 @@ export class AuthToken {
 
 @Entity('object_metadata')
 export class ObjectMetadata {
-  @PrimaryColumn() key: ObjectKey;
+  @PrimaryColumn({ type: 'varchar' }) key: ObjectKey;
   @Column() labelSingularEn: string;
   @Column() labelSingularEs: string;
   @Column() labelPluralEn: string;
@@ -106,7 +106,7 @@ export class ObjectMetadata {
 @Index(['objectKey', 'key'], { unique: true })
 export class FieldGroup {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column() objectKey: ObjectKey;
+  @Column({ type: 'varchar' }) objectKey: ObjectKey;
   @Column() key: string;
   @Column() labelEn: string;
   @Column() labelEs: string;
@@ -119,7 +119,7 @@ export class FieldGroup {
 @Index(['objectKey', 'name'], { unique: true })
 export class FieldMetadata {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column() objectKey: ObjectKey;
+  @Column({ type: 'varchar' }) objectKey: ObjectKey;
   /** camelCase API name. Custom fields are stored in the record's `custom` JSON column. */
   @Column() name: string;
   @Column() type: string;
@@ -141,7 +141,7 @@ export class FieldMetadata {
 @Entity('pipeline')
 export class Pipeline {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Index({ unique: true }) @Column() objectKey: ObjectKey;
+  @Index({ unique: true }) @Column({ type: 'varchar' }) objectKey: ObjectKey;
   @Column() nameEn: string;
   @Column() nameEs: string;
   @OneToMany(() => PipelineStage, (s) => s.pipeline) stages: PipelineStage[];
@@ -212,7 +212,7 @@ export class AppSetting {
 @Index(['objectKey', 'recordId', 'userId'], { unique: true })
 export class RecordShare {
   @PrimaryGeneratedColumn('uuid') id: string;
-  @Column() objectKey: ObjectKey;
+  @Column({ type: 'varchar' }) objectKey: ObjectKey;
   @Index() @Column('uuid') recordId: string;
   @Index() @Column('uuid') userId: string;
   @Column({ type: 'varchar', default: 'view' }) access: 'view' | 'edit';

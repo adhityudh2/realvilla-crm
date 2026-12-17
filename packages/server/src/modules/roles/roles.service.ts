@@ -82,7 +82,8 @@ export class RolesService {
     }
     const before = { ...role };
     Object.assign(role, input);
-    if (input.objects) role.objects = normalizeObjects(input.objects);
+    if (input.objects) role.objects = normalizeObjects({ ...(before.objects ?? {}), ...input.objects });
+    if (input.fieldGroups) role.fieldGroups = { ...(before.fieldGroups ?? {}), ...input.fieldGroups };
     const saved = await this.roles.save(role);
     if (input.requireTwoFactor && !before.requireTwoFactor) {
       // Users of this role without two-factor sign in again and set it up.

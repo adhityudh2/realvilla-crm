@@ -5,6 +5,7 @@ import {
   ObjectPermissions,
   PermissionFlag,
   PublishMode,
+  SUPER_ADMIN_ROLE_KEY,
   Scope,
   VISIBILITY_OBJECTS,
   VisibilityMode,
@@ -122,7 +123,8 @@ export const fieldGroupAccess = (
   if (visibility === 'read') return group.isSensitive ? 'none' : 'read';
 
   const configured = ctx.role.fieldGroups[object]?.[group.key];
-  const cap: FieldAccess = configured ?? (group.isSensitive ? 'none' : 'edit');
+  // The Super Admin always sees every group, including sensitive custom groups added later.
+  const cap: FieldAccess = ctx.role.key === SUPER_ADMIN_ROLE_KEY ? 'edit' : (configured ?? (group.isSensitive ? 'none' : 'edit'));
   const recordLevel: FieldAccess = canDo(ctx, object, 'edit', rec) ? 'edit' : 'read';
   return minAccess(cap, recordLevel);
 };
@@ -134,6 +136,7 @@ export const fieldGroupAccessOnCreate = (
   group: { key: string; isSensitive: boolean },
 ): FieldAccess => {
   if (!canDoAny(ctx, object, 'create')) return 'none';
+  if (ctx.role.key === SUPER_ADMIN_ROLE_KEY) return 'edit';
   const configured = ctx.role.fieldGroups[object]?.[group.key];
   return configured ?? (group.isSensitive ? 'none' : 'edit');
 };
