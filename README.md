@@ -93,6 +93,11 @@ chosen dates against the period before, with print to PDF and, for admins, an Ex
 month the admins get last month's summary by email (Settings, Agency, Reports; it needs RESEND_API_KEY). The
 financial advisor signs in to a page of the buyers given to them; a buyer can only be given to the advisor after
 agreeing to it, every record the advisor opens is logged, and the agent is told when the mortgage status changes.
+Integrations (Settings, Integrations) are switched on one by one, and their keys are kept encrypted with APP_SECRET.
+Portal feeds give each portal (Idealista, Fotocasa, Habitaclia, Pisos.com, Kyero, thinkSPAIN) its own address with
+a Kyero v3 XML feed of the properties chosen for it on the property page. Document templates (Settings, Document
+templates) are filled from a property, deal, buyer or owner, checked, then printed or kept as a PDF; the starter
+templates carry sample wording that the agency's lawyer replaces.
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

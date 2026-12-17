@@ -9,6 +9,7 @@ import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { useLabels } from '../properties/shared';
 import { RECORD_PATH } from '../work/shared';
 import { useOptionLabel } from '../deals/shared';
+import { FromTemplateModal } from './FromTemplate';
 
 export interface DocumentRow {
   id: string;
@@ -275,12 +276,13 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
 /** Documents on one buyer, owner, property or deal. */
 export function RecordDocuments({ objectKey, recordId, canAdd, missing }: { objectKey: DocumentObject; recordId: string; canAdd: boolean; missing?: string[] }) {
   const { tx } = useI18n();
-  const { can } = useSession();
+  const { can, me } = useSession();
   const qc = useQueryClient();
   const labels = useLabels();
   const key = ['documents', objectKey, recordId];
   const list = useQuery({ queryKey: key, queryFn: () => api.get<DocumentRow[]>(`/documents?objectKey=${objectKey}&recordId=${recordId}`), enabled: can('document', 'view') });
   const [adding, setAdding] = useState<string | null>(null);
+  const [fromTemplate, setFromTemplate] = useState(false);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['documents'] });
     qc.invalidateQueries({ queryKey: ['deal'] });
@@ -292,6 +294,7 @@ export function RecordDocuments({ objectKey, recordId, canAdd, missing }: { obje
       <div className="row">
         <h3 style={{ margin: 0 }}>{tx('Documents', 'Documentos')}</h3>
         <span className="spacer" />
+        {!me?.role.isExternal && <button className="btn small" onClick={() => setFromTemplate(true)}>{tx('Create from a template', 'Crear desde plantilla')}</button>}
         {allowed && <button className="btn small" onClick={() => setAdding('other')}>{tx('Add a document', 'Añadir un documento')}</button>}
       </div>
       {missing && missing.length > 0 && (
@@ -308,6 +311,7 @@ export function RecordDocuments({ objectKey, recordId, canAdd, missing }: { obje
       {list.isLoading ? <Loading /> : list.data?.length ? <DocumentTable items={list.data} onChanged={refresh} /> : <p className="small muted" style={{ margin: 0 }}>{tx('No documents yet.', 'Aún no hay documentos.')}</p>}
       <ErrorAlert error={list.error} />
       {adding && <UploadModal objectKey={objectKey} recordId={recordId} category={adding} onClose={() => setAdding(null)} onSaved={refresh} />}
+      {fromTemplate && <FromTemplateModal objectKey={objectKey} recordId={recordId} canSave={allowed} onClose={() => setFromTemplate(false)} onSaved={refresh} />}
     </div>
   );
 }

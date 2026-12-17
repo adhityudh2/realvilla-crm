@@ -162,6 +162,12 @@ export const municipalityKey = (name: string): string =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
 
+/** The written name of a municipality key, or the key itself when it is not on the website's list. */
+export const municipalityName = (key: string | null | undefined): string => {
+  if (!key) return '';
+  return MUNICIPALITIES.find((m) => municipalityKey(m) === key) ?? key;
+};
+
 export const DEFAULT_LISTS: ListDefinition[] = [
   l('property_types', 'Property types', 'Tipos de inmueble', [
     ['apartment', 'Apartment', 'Piso'],

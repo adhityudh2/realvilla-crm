@@ -30,6 +30,7 @@ const { Role, User } = require(path.join(dist, 'entities'));
 const { seedDefaults } = require(path.join(dist, 'database/seed'));
 const { AuthService } = require(path.join(dist, 'modules/auth/auth.service'));
 const { MarketingService } = require(path.join(dist, 'modules/marketing/marketing.service'));
+const { DocumentTemplatesService } = require(path.join(dist, 'modules/integrations/document-templates.service'));
 
 const PEOPLE = [
   { key: 'admin', role: 'super_admin', firstName: 'Luis', lastName: 'Demo', color: '#a8935f' },
@@ -48,6 +49,7 @@ const PEOPLE = [
   await db.runMigrations();
   await seedDefaults(db);
   await app.get(MarketingService).seedTemplates();
+  await app.get(DocumentTemplatesService).seedStarters();
   const auth = app.get(AuthService);
   const password = process.env.DEMO_PASSWORD;
   if (password && password.length < 12) throw new Error('DEMO_PASSWORD needs 12 characters or more');

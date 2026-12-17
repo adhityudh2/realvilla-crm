@@ -172,6 +172,12 @@ export class PropertiesController {
     return this.properties.get(auth, id);
   }
 
+  @Put(':id/portals')
+  async portals(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(z.object({ portals: z.array(z.string().max(30)).max(20) }))) body: { portals: string[] }, @Meta() meta: RequestMeta) {
+    await this.properties.setPortals(auth, id, body.portals, meta);
+    return this.properties.get(auth, id);
+  }
+
   @Put(':id/shares')
   async shares(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(sharesSchema)) body: z.infer<typeof sharesSchema>, @Meta() meta: RequestMeta) {
     await this.properties.setShares(auth, id, body.shares, meta);

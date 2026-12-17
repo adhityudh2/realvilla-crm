@@ -308,6 +308,8 @@ export class Property {
   @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true, transformer: numeric }) ibiYearly: number | null;
   @Column({ type: 'jsonb', default: [] }) attributes: PropertyAttributeValue[];
   @Column({ type: 'jsonb', default: { cover: null, groups: [] } }) media: PropertyMedia;
+  /** Portals this listing is sent to through the listing feeds. */
+  @Column({ type: 'jsonb', default: [] }) portals: string[];
   /** Values of custom fields, by field name. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   @Column({ type: 'jsonb', default: {} }) custom: Record<string, any>;
@@ -852,6 +854,38 @@ export class MarketingAsset {
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
+
+
+/** One integration's switch and settings. Keys and passwords are kept encrypted in secretsEnc. */
+@Entity('integration')
+export class Integration {
+  @PrimaryColumn() key: string;
+  @Column({ default: false }) enabled: boolean;
+  @Column({ type: 'jsonb', default: {} }) config: Record<string, string | string[]>;
+  @Column({ type: 'text', nullable: true }) secretsEnc: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) lastRunAt: Date | null;
+  @Column({ type: 'text', nullable: true }) lastError: string | null;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+  @Column({ type: 'uuid', nullable: true }) updatedById: string | null;
+}
+
+/** A document filled from a record with merge fields, such as a listing agreement. */
+@Entity('document_template')
+export class DocumentTemplate {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column() name: string;
+  @Column({ type: 'varchar' }) kind: string;
+  @Column({ type: 'varchar' }) context: string;
+  @Column({ type: 'varchar', default: 'es' }) locale: string;
+  @Column({ type: 'text', default: '' }) body: string;
+  @Column({ default: true }) isActive: boolean;
+  /** Starter wording that the agency's lawyer still has to replace. */
+  @Column({ default: false }) isSample: boolean;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
 export const ENTITIES = [
   Role,
   User,
@@ -892,4 +926,6 @@ export const ENTITIES = [
   DocumentVersion,
   MarketingTemplate,
   MarketingAsset,
+  Integration,
+  DocumentTemplate,
 ];

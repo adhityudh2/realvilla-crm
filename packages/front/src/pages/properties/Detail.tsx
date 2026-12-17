@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { emptyMedia, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
+import { emptyMedia, PORTALS, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -336,6 +336,48 @@ function WebsitePanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean
   );
 }
 
+/** The portals this listing goes to through the feeds. Shown once an admin has switched portal feeds on. */
+function PortalsPanel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetail) => void }) {
+  const { tx } = useI18n();
+  const toast = useToast();
+  const enabled = useQuery({ queryKey: ['portals'], queryFn: () => api.get<string[]>('/integrations/portals') });
+  const save = useMutation({
+    mutationFn: (portals: string[]) => api.put<PropertyDetail>(`/properties/${p.id}/portals`, { portals }),
+    onSuccess: (np) => {
+      onSaved(np);
+      toast(tx('Portals saved', 'Portales guardados'));
+    },
+  });
+  const list = PORTALS.filter((x) => enabled.data?.includes(x.key));
+  if (!list.length) return null;
+  const chosen = p.portals ?? [];
+  const forSale = p.status === 'available' || p.status === 'reserved';
+  return (
+    <div className="card card-pad stack tight">
+      <strong>{tx('Property portals', 'Portales inmobiliarios')}</strong>
+      <div className="row wrap" style={{ gap: 12 }}>
+        {list.map((x) => (
+          <label key={x.key} className="row small" style={{ gap: 6 }}>
+            <input
+              type="checkbox"
+              checked={chosen.includes(x.key)}
+              disabled={!p.permissions.edit || save.isPending}
+              onChange={(e) => save.mutate(e.target.checked ? [...chosen, x.key] : chosen.filter((c) => c !== x.key))}
+            />
+            {x.name}
+          </label>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>
+        {forSale
+          ? tx('Each portal picks up the listing the next time it reads its feed, usually within a day.', 'Cada portal recoge el anuncio la próxima vez que lee su feed, normalmente en un día.')
+          : tx('Portals only receive available or reserved properties with a price.', 'Los portales solo reciben inmuebles disponibles o reservados con precio.')}
+      </p>
+      <ErrorAlert error={save.error} />
+    </div>
+  );
+}
+
 export function PropertyDetailPage() {
   const { id = '' } = useParams();
   const { tx, pick, locale, formatDate } = useI18n();
@@ -488,6 +530,7 @@ export function PropertyDetailPage() {
           <ErrorAlert error={changeStatus.error} />
         </div>
         <WebsitePanel p={p} dirty={dirty} onSaved={setSaved} />
+        <PortalsPanel p={p} onSaved={setSaved} />
       </div>
 
       <div className="tabs">

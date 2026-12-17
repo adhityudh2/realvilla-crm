@@ -515,7 +515,7 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
           <h3>{tx('Financial advisor', 'Asesor financiero')}</h3>
           <p className="muted small">{tx('The advisor sees this buyer’s finances. The buyer’s consent to share with the advisor is recorded on the Consent tab.', 'El asesor ve las finanzas de este comprador. El consentimiento del comprador para compartir con el asesor se registra en la pestaña Consentimiento.')}</p>
           {(c as { advisorConsent?: boolean | null }).advisorConsent !== true && (
-            <div className="alert info small">{tx('The buyer has not agreed to share their data with the advisor yet. Record that consent first.', 'El comprador aún no ha aceptado compartir sus datos con el asesor. Registra antes ese consentimiento.')}</div>
+            <div className="alert warn small">{tx('The buyer has not agreed to share their data with the advisor yet. Record that consent first.', 'El comprador aún no ha aceptado compartir sus datos con el asesor. Registra antes ese consentimiento.')}</div>
           )}
           <div className="row">
             <select className="input" style={{ width: 'auto' }} value={advisor} disabled={!c.permissions.edit || ((c as { advisorConsent?: boolean | null }).advisorConsent !== true && !advisor)} onChange={(e) => setAdvisor(e.target.value)}>

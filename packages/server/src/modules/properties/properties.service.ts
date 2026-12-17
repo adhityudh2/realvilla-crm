@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import {
+  PORTAL_KEYS,
   AccessContext,
   FieldAccess,
   PropertyAttributeValue,
@@ -105,6 +106,7 @@ const SYSTEM_FIELDS = [
   'lastSyncedAt',
   'sanityIdEn',
   'sanityIdEs',
+  'portals',
   'createdAt',
   'updatedAt',
 ] as const;
@@ -509,6 +511,18 @@ export class PropertiesService {
     await this.repo.save(p);
     await this.audit.log({ userId: ctx.userId, action: 'property.reassigned', objectKey: 'property', recordId: id, summary: p.reference, before: { responsibleUserId: before }, after: { responsibleUserId: userId }, meta });
     return p;
+  }
+
+  /** The portals a listing goes to through the feeds. Anyone who can edit the property may choose them. */
+  async setPortals(auth: AuthState, id: string, portals: string[], meta: RequestMeta) {
+    const ctx = auth.access;
+    const p = await this.findOrFail(id);
+    const own = await this.ownership(p);
+    if (!canDo(ctx, 'property', 'edit', own)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot change this property.' });
+    const before = p.portals;
+    p.portals = [...new Set(portals.filter((x) => (PORTAL_KEYS as string[]).includes(x)))];
+    await this.repo.save(p);
+    await this.audit.log({ userId: ctx.userId, action: 'property.portals_changed', objectKey: 'property', recordId: id, summary: p.reference, before: { portals: before }, after: { portals: p.portals }, meta });
   }
 
   async setShares(auth: AuthState, id: string, input: { userId: string; access: 'view' | 'edit' }[], meta: RequestMeta) {

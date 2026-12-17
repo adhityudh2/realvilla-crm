@@ -153,6 +153,11 @@ async function fillDemo() {
   if (elena) await tryCall('manager', 'PATCH', `/deals/${elena.id}`, { stage: 'fallen_through', stageReason: 'buyer_withdrew', stageNote: 'Bought elsewhere.' });
   console.log(`  ${Object.keys(dealIds).length} deals`);
 
+  // Phase 7: portal feeds switched on, with two listings chosen for portals. Nothing is sent anywhere:
+  // a portal only reads the feed address once the agency gives it to them.
+  await tryCall('admin', 'PUT', '/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa', 'kyero'], province: 'Santa Cruz de Tenerife' } });
+  for (const p of available.slice(0, 2)) await tryCall('agent', 'PUT', `/properties/${p.id}/portals`, { portals: ['idealista', 'kyero'] });
+
   return { props, available, buyerIds, ownerIds, dealIds };
 }
 
@@ -263,6 +268,23 @@ async function shoot(data) {
   if (users.advisor) {
     await run('advisor', 'advisor-home', '/');
     if (data.buyerIds.Ana) await run('advisor', 'advisor-buyer', `/buyers/${data.buyerIds.Ana}`, { full: true });
+  }
+  // Phase 7: integrations and document templates.
+  await run('admin', 'settings-integrations', '/settings/integrations', { full: true });
+  await run('admin', 'settings-document-templates', '/settings/document-templates', { full: true });
+  await run('admin', 'document-template-editor', '/settings/document-templates', {
+    action: async (page) => page.locator('table .link-button').first().click(),
+  });
+  if (firstProperty) {
+    await run('agent', 'from-template', `/properties/${firstProperty.id}`, {
+      action: async (page) => {
+        await tab('Documentos')(page);
+        await page.getByRole('button', { name: 'Crear desde plantilla' }).click();
+        await page.locator('.modal select').first().selectOption({ index: 1 });
+        await page.locator('.modal textarea').first().waitFor({ timeout: 15_000 });
+        await page.waitForTimeout(800);
+      },
+    });
   }
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
