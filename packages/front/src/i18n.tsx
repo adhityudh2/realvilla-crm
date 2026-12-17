@@ -53,7 +53,14 @@ const ERRORS_ES: Record<string, string> = {
   PROPERTY_ON_WEBSITE: 'Este inmueble ya ha estado en la web. Retíralo en lugar de eliminarlo.',
   WEBSITE_NOT_CONFIGURED: 'La conexión con la web aún no está configurada.',
   WEBSITE_READ_ONLY: 'El CRM puede leer la web pero aún no puede escribir en ella.',
-  BAD_FILE: 'Usa una foto JPG, PNG o WebP de hasta 25 MB.',
+  BAD_FILE: 'Este archivo no se puede usar. Revisa el tipo y el tamaño (fotos JPG, PNG o WebP; hojas Excel .xlsx o CSV).',
+  DUPLICATE: 'Ya hay alguien con este teléfono o email en el CRM.',
+  DUPLICATE_OWNED: 'Esta persona ya está registrada por otro agente.',
+  DUPLICATE_SHARED: 'Esta persona ya está registrada. Puedes unirte como colaborador.',
+  REASON_REQUIRED: 'Indica el motivo antes de pasar a esta etapa.',
+  ALREADY_SAVED: 'Este anuncio ya está guardado para el comprador.',
+  ALREADY_LINKED: 'Este propietario ya está vinculado al inmueble.',
+  ALREADY_IMPORTED: 'Este archivo ya se importó. Súbelo de nuevo para volver a importarlo.',
 };
 
 const Ctx = createContext<I18n | null>(null);

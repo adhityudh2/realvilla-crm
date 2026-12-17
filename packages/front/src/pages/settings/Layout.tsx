@@ -13,6 +13,7 @@ export function SettingsLayout() {
     flag('settings.manage') && { to: 'tags', en: 'Tags', es: 'Etiquetas' },
     flag('settings.manage') && { to: 'fields', en: 'Fields', es: 'Campos' },
     flag('settings.manage') && { to: 'website', en: 'Website', es: 'Web' },
+    flag('settings.manage') && { to: 'import', en: 'Import contacts', es: 'Importar contactos' },
     flag('settings.manage') && { to: 'agency', en: 'Agency', es: 'Agencia' },
     flag('audit.read') && { to: 'audit', en: 'Activity log', es: 'Registro de actividad' },
   ].filter(Boolean) as { to: string; en: string; es: string }[];

@@ -75,7 +75,9 @@ of being sent.
 cookie stays on one origin. It is in English and Spanish; each user picks a language in their profile.
 Built so far: sign-in with two-step, invitations, password reset, profile and sessions, the admin
 settings (users, roles and permissions, pipelines, lists, tags, fields, website, agency, activity log),
-and properties (list, detail, photos, website attributes, sharing, price history, publishing).
+properties (list, detail, photos, website attributes, sharing, price history, publishing), buyers and owners
+(list and board by stage, record page with timeline, consent, search criteria, portal links, linked properties,
+team, merge), the website leads inbox, in-app notifications and the spreadsheet import (Settings, Import contacts).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.
 
 ## The website link (Sanity)
@@ -99,6 +101,32 @@ joined by a `translation.metadata` document. The sync lives in `packages/server/
 - Without `SANITY_API_TOKEN` the CRM can still read the public dataset (import works, Studio drafts are not
   visible), but it cannot write.
 - Behind an HTTP proxy, start the server with `NODE_USE_ENV_PROXY=1` so Node's `fetch` uses it.
+
+## Website leads
+
+The website's forms (contact, property enquiry, valuation, mortgage study, offer) send each submission to the CRM
+as well as by email. The CRM matches it to an existing buyer or owner by phone or email, or creates one, assigns
+an agent by the agency rule (property agent, area, turns or manual), logs it on the timeline, stores the consent
+the person gave with the wording they saw, and notifies the agent.
+
+- `POST /api/webhooks/website/leads`: `multipart/form-data` with a `data` field (the JSON submission) and up to two
+  files, `receipt` and `offerPdf`. The header `x-realvilla-signature: t=<unix ms>,v1=<base64url HMAC-SHA256 of
+  "<t>.<data>">` uses `LEADS_WEBHOOK_SECRET`; requests older than 5 minutes are refused. `data` carries `id` (the
+  website's own id, so a resend is not stored twice), `form`, `name`, `email` or `phone`, and optionally `message`,
+  `submittedAt`, `propertyCode`, `municipality`, `propertyType`, `propertyCategoryId`, `address`, `latitude`, `longitude`, `locale`, `pageUrl`, `consent` (`privacy`, `contact`,
+  `marketing`, and `wording` with the text shown), `offer`, and `files` (`field`, `sha256`, `fileName` of each file).
+- `POST /api/webhooks/website/events`: JSON `{type: "whatsapp_click" | "phone_click" | "email_click",
+  propertyCode, path, locale}`, signed the same way over the raw body. Clicks are anonymous and counted on the
+  property.
+- The same secret goes in the website's environment as `CRM_LEADS_SECRET`, with `CRM_URL`.
+- Every submission is kept in the leads inbox (`/leads`), including the ones that failed, which managers can retry.
+
+## Importing contacts
+
+Settings, Import contacts takes an Excel (.xlsx) or CSV file of buyers or owners. Column titles in Spanish or
+English are matched to fields automatically and can be changed. The check step shows which rows are new, which
+people are already in the CRM (or appear twice in the file) and which rows have errors, before anything is saved.
+People already in the CRM can be skipped, have only their empty fields filled, or be added again.
 
 ## Tests
 

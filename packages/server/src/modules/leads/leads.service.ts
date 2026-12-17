@@ -162,7 +162,7 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
       // Nobody may miss it: managers see it in the leads inbox and get a notice.
       await this.notifications.notify(await this.notifications.managers(), {
         type: 'lead_error',
-        title: `A website ${payload.form.replace('_', ' ')} form could not become a lead`,
+        title: { en: `A website form (${FORM_LABEL[payload.form].en}) could not become a lead`, es: `Un formulario web (${FORM_LABEL[payload.form].es}) no se pudo convertir en lead` },
         body: `${payload.name}: ${sub.error}`,
       });
     }
@@ -296,21 +296,26 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
     const who = record.responsibleUserId ? [record.responsibleUserId] : await this.notifications.managers();
     const extra = property && property.responsibleUserId && property.responsibleUserId !== record.responsibleUserId ? [property.responsibleUserId] : [];
     const label = FORM_LABEL[p.form];
+    const ref = property ? ` ${property.reference}` : '';
     await this.notifications.notify([...who, ...extra], {
       type: created ? 'new_lead' : 'lead_returned',
-      title: `${created ? 'New lead' : 'Known contact wrote again'}: ${displayName(record)} (${label}${property ? ` ${property.reference}` : ''})`,
-      body: p.offer ? `Offer of ${p.offer.amount} EUR` : (p.message ?? '').slice(0, 200),
+      title: {
+        en: `${created ? 'New lead' : 'Known contact wrote again'}: ${displayName(record)} (${label.en}${ref})`,
+        es: `${created ? 'Nuevo lead' : 'Un contacto conocido ha vuelto a escribir'}: ${displayName(record)} (${label.es}${ref})`,
+      },
+      body: p.offer ? { en: `Offer of ${p.offer.amount} EUR`, es: `Oferta de ${p.offer.amount} EUR` } : (p.message ?? '').slice(0, 200),
       objectKey: object,
       recordId: record.id,
     });
-    await this.audit.log({ userId: null, action: 'lead.received', objectKey: object, recordId: record.id, summary: `${label}${property ? ` ${property.reference}` : ''}`, after: { submissionId: sub.id, created } });
+    await this.audit.log({ userId: null, action: 'lead.received', objectKey: object, recordId: record.id, summary: `${label.en}${ref}`, after: { submissionId: sub.id, created } });
   }
 
   private describe(p: LeadPayload, property: Property | null) {
-    const parts = [FORM_LABEL[p.form]];
+    // The agency works in Spanish, so the timeline entry is written in Spanish.
+    const parts = [FORM_LABEL[p.form].es];
     if (property) parts.push(property.reference);
     else if (p.propertyCode) parts.push(p.propertyCode);
-    if (p.offer) parts.push(`offer ${p.offer.amount} EUR${p.offer.depositAmount ? `, deposit ${p.offer.depositAmount} EUR` : ''}`);
+    if (p.offer) parts.push(`oferta ${p.offer.amount} EUR${p.offer.depositAmount ? `, señal ${p.offer.depositAmount} EUR` : ''}`);
     if (p.address) parts.push(p.address);
     const head = parts.join(' · ');
     const body = [p.message, p.offer?.conditions].filter((x) => x?.trim()).join('\n\n');
@@ -437,8 +442,11 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
         const to = [...(await this.notifications.usersWithRoles(roles)), r.responsibleUserId];
         await this.notifications.notify(to, {
           type: 'lead_uncontacted',
-          title: `Not contacted yet: ${displayName(r)}`,
-          body: `This lead has waited more than ${agency.uncontactedLeadHours} working hours.`,
+          title: { en: `Not contacted yet: ${displayName(r)}`, es: `Sin contactar todavía: ${displayName(r)}` },
+          body: {
+            en: `This lead has waited more than ${agency.uncontactedLeadHours} working hours.`,
+            es: `Este lead lleva más de ${agency.uncontactedLeadHours} horas laborables esperando.`,
+          },
           objectKey: object,
           recordId: r.id,
           dedupeKey: `uncontacted:${r.id}`,
@@ -474,8 +482,11 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
       const to = o.responsibleUserId ? [o.responsibleUserId] : await this.notifications.managers();
       const sent = await this.notifications.notify(to, {
         type: 'exclusivity_expiring',
-        title: left === 0 ? `Exclusivity ends today: ${displayName(o)}` : `Exclusivity ends in ${left} days: ${displayName(o)}`,
-        body: `Agreement end date ${o.exclusivityExpiresAt}.`,
+        title:
+          left === 0
+            ? { en: `Exclusivity ends today: ${displayName(o)}`, es: `La exclusiva termina hoy: ${displayName(o)}` }
+            : { en: `Exclusivity ends in ${left} days: ${displayName(o)}`, es: `La exclusiva termina en ${left} días: ${displayName(o)}` },
+        body: { en: `Agreement end date ${o.exclusivityExpiresAt}.`, es: `Fin del encargo: ${o.exclusivityExpiresAt}.` },
         objectKey: 'owner',
         recordId: o.id,
         dedupeKey: `exclusivity:${o.id}:${o.exclusivityExpiresAt}:${threshold}`,
@@ -604,12 +615,12 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
   }
 }
 
-export const FORM_LABEL: Record<WebsiteForm, string> = {
-  contact: 'Website contact form',
-  property_enquiry: 'Property enquiry',
-  valuation: 'Valuation request',
-  mortgage: 'Mortgage study',
-  offer: 'Offer',
+export const FORM_LABEL: Record<WebsiteForm, { en: string; es: string }> = {
+  contact: { en: 'Website contact form', es: 'Formulario de contacto' },
+  property_enquiry: { en: 'Property enquiry', es: 'Consulta de inmueble' },
+  valuation: { en: 'Valuation request', es: 'Solicitud de valoración' },
+  mortgage: { en: 'Mortgage study', es: 'Estudio hipotecario' },
+  offer: { en: 'Offer', es: 'Oferta' },
 };
 
 /** YYYY-MM-DD in the agency's time zone. */

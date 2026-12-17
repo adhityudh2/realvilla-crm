@@ -5,10 +5,13 @@ import { In, IsNull, Repository } from 'typeorm';
 import { Auth, AuthState } from '../../common/request-context';
 import { Notification, Role, User } from '../../entities';
 
+/** Text in both languages; each person gets theirs. */
+export type Localized = string | { en: string; es: string };
+
 export interface NotifyInput {
   type: string;
-  title: string;
-  body?: string;
+  title: Localized;
+  body?: Localized;
   objectKey?: string | null;
   recordId?: string | null;
   /** One notification per user and key, ever. */
@@ -27,6 +30,10 @@ export class NotificationsService {
   async notify(userIds: (string | null | undefined)[], input: NotifyInput): Promise<string[]> {
     const ids = [...new Set(userIds.filter((x): x is string => !!x))];
     const sent: string[] = [];
+    const locales = new Map(
+      ids.length ? (await this.users.find({ where: { id: In(ids) }, select: { id: true, locale: true } })).map((u) => [u.id, u.locale] as const) : [],
+    );
+    const text = (t: Localized | undefined, userId: string) => (t === undefined ? '' : typeof t === 'string' ? t : t[locales.get(userId) === 'en' ? 'en' : 'es']);
     for (const userId of ids) {
       const dedupeKey = input.dedupeKey ? `${input.dedupeKey}:${userId}` : null;
       if (dedupeKey && (await this.repo.exist({ where: { dedupeKey } }))) continue;
@@ -36,8 +43,8 @@ export class NotificationsService {
         .values({
           userId,
           type: input.type,
-          title: input.title.slice(0, 250),
-          body: input.body ?? '',
+          title: text(input.title, userId).slice(0, 250),
+          body: text(input.body, userId),
           objectKey: input.objectKey ?? null,
           recordId: input.recordId ?? null,
           dedupeKey,

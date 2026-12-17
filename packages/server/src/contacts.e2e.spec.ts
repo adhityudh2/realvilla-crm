@@ -194,6 +194,8 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(consent).toMatchObject({ kind: 'privacy', granted: true, channel: 'website_form', wording: 'I accept the Privacy Policy.' });
     const notes = await db.getRepository(Notification).find({ where: { userId: userId.agent2, type: 'new_lead' } });
     expect(notes[0].title).toContain('RV0500');
+    // Each person reads notifications in their own language (users start in Spanish).
+    expect(notes[0].title).toMatch(/^Nuevo lead: John Smith \(Consulta de inmueble RV0500\)$/);
     const onProperty = await db.getRepository(Activity).count({ where: { objectKey: 'property', recordId: villa.id, type: 'website_form' } });
     expect(onProperty).toBe(1);
   });

@@ -564,8 +564,8 @@ export class ContactsService {
     if (review) {
       await this.notifications.notify(await this.notifications.usersWithRoles([SUPER_ADMIN_ROLE_KEY]), {
         type: 'ownership_review',
-        title: `Same client registered twice: ${displayName(saved)}`,
-        body: 'Decide which agent keeps this client.',
+        title: { en: `Same client registered twice: ${displayName(saved)}`, es: `Mismo cliente registrado dos veces: ${displayName(saved)}` },
+        body: { en: 'Decide which agent keeps this client.', es: 'Decide qué agente se queda este cliente.' },
         objectKey: object,
         recordId: saved.id,
       });
@@ -639,7 +639,7 @@ export class ContactsService {
     });
     await this.audit.log({ userId: ctx.userId, action: `${object}.reassigned`, objectKey: object, recordId: id, summary: displayName(r), before: { responsibleUserId: before }, after: { responsibleUserId: userId }, meta });
     if (userId !== ctx.userId) {
-      await this.notifications.notify([userId], { type: 'assigned', title: `${displayName(r)} is now yours`, objectKey: object, recordId: id });
+      await this.notifications.notify([userId], { type: 'assigned', title: { en: `${displayName(r)} is now yours`, es: `${displayName(r)} ahora es tuyo` }, objectKey: object, recordId: id });
     }
     return r;
   }
@@ -680,7 +680,7 @@ export class ContactsService {
     if (r.responsibleUserId) {
       await this.notifications.notify([r.responsibleUserId], {
         type: 'collaborator_joined',
-        title: `${auth.user.firstName} also works with ${displayName(r)}`,
+        title: { en: `${auth.user.firstName} also works with ${displayName(r)}`, es: `${auth.user.firstName} también trabaja con ${displayName(r)}` },
         objectKey: object,
         recordId: id,
       });
@@ -701,7 +701,7 @@ export class ContactsService {
     await this.repo('buyer').save(r);
     await this.audit.log({ userId: ctx.userId, action: 'buyer.advisor_changed', objectKey: 'buyer', recordId: id, summary: displayName(r), before: { advisorUserId: before }, after: { advisorUserId: userId }, meta });
     if (userId && userId !== before) {
-      await this.notifications.notify([userId], { type: 'advisor_assigned', title: `New buyer for a financial assessment: ${displayName(r)}`, objectKey: 'buyer', recordId: id });
+      await this.notifications.notify([userId], { type: 'advisor_assigned', title: { en: `New buyer for a financial assessment: ${displayName(r)}`, es: `Nuevo comprador para estudio financiero: ${displayName(r)}` }, objectKey: 'buyer', recordId: id });
     }
     return r;
   }
