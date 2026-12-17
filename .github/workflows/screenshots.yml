@@ -1,0 +1,75 @@
+name: UI screenshots
+
+# Runs the CRM with made-up demo data and photographs the main screens, so the UI can be checked
+# without running it locally. Properties come from the public website, read only; no Sanity writes.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    name: Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: realvilla
+          POSTGRES_PASSWORD: realvilla
+          POSTGRES_DB: realvilla_demo
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U realvilla" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://realvilla:realvilla@localhost:5432/realvilla_demo
+      NODE_ENV: development
+      BACKGROUND_JOBS: 'false'
+      SANITY_DATASET: production
+      SANITY_WRITES: 'off'
+      COOKIE_SECURE: 'false'
+      FRONT_URL: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @realvilla/shared build
+      - name: Build the server
+        working-directory: packages/server
+        run: npx nest build
+      - name: Demo database and team
+        working-directory: packages/server
+        run: |
+          echo "APP_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          APP_SECRET=$(openssl rand -hex 32) DEMO_DATABASE=1 node scripts/demo-seed.js "$RUNNER_TEMP/sessions.json"
+      - name: Start the server and the front end
+        run: |
+          (cd packages/server && nohup node dist/main.js > "$RUNNER_TEMP/server.log" 2>&1 &)
+          (cd packages/front && nohup npx vite --port 5173 > "$RUNNER_TEMP/front.log" 2>&1 &)
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3001/api/health > /dev/null && curl -sf http://localhost:5173/ > /dev/null && break
+            sleep 2
+          done
+          curl -sf http://localhost:3001/api/health
+      - name: Install Playwright
+        run: |
+          mkdir -p "$RUNNER_TEMP/shooter"
+          cp packages/front/scripts/ui-screenshots.mjs "$RUNNER_TEMP/shooter/"
+          cd "$RUNNER_TEMP/shooter"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Demo data and screenshots
+        run: node "$RUNNER_TEMP/shooter/ui-screenshots.mjs" "$RUNNER_TEMP/sessions.json" "$RUNNER_TEMP/shots"
+      - name: Server log on failure
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/server.log"; tail -50 "$RUNNER_TEMP/front.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/shots
+          retention-days: 30

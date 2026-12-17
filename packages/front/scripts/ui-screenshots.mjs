@@ -1,0 +1,158 @@
+/**
+ * Fills a demo CRM with made-up people and takes screenshots of the main screens.
+ * Properties come from the public website, read only. Every buyer, owner, task and appointment is invented.
+ *
+ *   node scripts/ui-screenshots.mjs <sessions.json> <output folder> [--data-only]
+ *
+ * API_URL (default http://localhost:3001/api) is where the data goes; APP_URL (default http://localhost:5173)
+ * is the front end that is photographed. Needs the "playwright" package unless --data-only is given.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+const [sessionsFile, outDir] = process.argv.slice(2);
+const dataOnly = process.argv.includes('--data-only');
+if (!sessionsFile || !outDir) throw new Error('Usage: ui-screenshots.mjs <sessions.json> <output folder> [--data-only]');
+const API = process.env.API_URL ?? 'http://localhost:3001/api';
+const APP = process.env.APP_URL ?? 'http://localhost:5173';
+const { users } = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
+
+async function call(who, method, url, body) {
+  const res = await fetch(API + url, {
+    method,
+    headers: { Cookie: users[who].cookie, 'X-Requested-With': 'realvilla-crm', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${method} ${url} ${res.status}: ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : null;
+}
+const tryCall = async (...args) => {
+  try {
+    return await call(...args);
+  } catch (e) {
+    console.warn(`  skipped: ${e.message}`);
+    return null;
+  }
+};
+
+const day = (offset, hour = 10, minute = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  d.setHours(hour, minute, 0, 0);
+  return d;
+};
+const ymd = (d) => d.toISOString().slice(0, 10);
+
+async function fillDemo() {
+  console.log('Importing the website listings (read only)…');
+  const imported = await tryCall('admin', 'POST', '/website/import');
+  if (imported) console.log(`  ${JSON.stringify(imported).slice(0, 200)}`);
+  const props = (await call('admin', 'GET', '/properties?pageSize=100')).items;
+  console.log(`  ${props.length} properties`);
+  const available = props.filter((p) => p.status === 'available');
+  // Give the agent a few listings, so their view has something of their own.
+  for (const p of available.slice(0, 3)) await tryCall('admin', 'POST', `/properties/${p.id}/reassign`, { userId: users.agent.id });
+
+  console.log('Adding made-up buyers and owners…');
+  const buyers = [
+    ['agent', { firstName: 'Ana', lastName: 'Martín', phone: '+34 600 111 201', email: 'ana.martin@example.com', stage: 'actively_searching', leadSource: 'website_enquiry', maxBudget: 420000, preferredLanguage: 'es' }],
+    ['agent', { firstName: 'James', lastName: 'Whitfield', phone: '+44 7700 900111', email: 'james.w@example.com', stage: 'qualified', leadSource: 'portal', maxBudget: 650000, preferredLanguage: 'en' }],
+    ['agent', { firstName: 'Sofía', lastName: 'Hernández', phone: '+34 600 111 203', email: 'sofia.h@example.com', stage: 'pending_qualification', leadSource: 'website_contact', maxBudget: 250000, preferredLanguage: 'es' }],
+    ['agent2', { firstName: 'Bruno', lastName: 'Keller', phone: '+49 151 0000 1111', email: 'b.keller@example.com', stage: 'negotiating', leadSource: 'referral', maxBudget: 900000, preferredLanguage: 'en' }],
+    ['agent2', { firstName: 'Elena', lastName: 'Castro', phone: '+34 600 111 205', email: 'elena.c@example.com', stage: 'new_lead', leadSource: 'whatsapp', maxBudget: 180000, preferredLanguage: 'es' }],
+    ['manager', { firstName: 'Diego', lastName: 'Morales', phone: '+34 600 111 206', email: 'diego.m@example.com', stage: 'financially_assessed', leadSource: 'walk_in', maxBudget: 350000, preferredLanguage: 'es' }],
+  ];
+  const buyerIds = {};
+  for (const [who, values] of buyers) {
+    const b = await tryCall(who, 'POST', '/contacts/buyers', { values, allowDuplicate: true });
+    if (b) buyerIds[values.firstName] = b.id;
+  }
+  const owners = [
+    ['agent', { firstName: 'Carmen', lastName: 'Delgado', phone: '+34 600 222 301', email: 'carmen.d@example.com', stage: 'valuation_scheduled', leadSource: 'website_valuation' }],
+    ['agent', { firstName: 'Peter', lastName: 'Lindqvist', phone: '+46 70 000 0000', email: 'peter.l@example.com', stage: 'on_market', leadSource: 'referral' }],
+    ['manager', { firstName: 'Rosa', lastName: 'Expósito', phone: '+34 600 222 303', email: 'rosa.e@example.com', stage: 'proposal_sent', leadSource: 'phone' }],
+  ];
+  const ownerIds = {};
+  for (const [who, values] of owners) {
+    const o = await tryCall(who, 'POST', '/contacts/owners', { values, allowDuplicate: true });
+    if (o) ownerIds[values.firstName] = o.id;
+  }
+  if (ownerIds.Peter && available[0]) await tryCall('agent', 'POST', `/contacts/owners/${ownerIds.Peter}/properties`, { propertyId: available[0].id, role: 'owner', sharePercent: 100 });
+  if (buyerIds.Ana) await tryCall('agent', 'POST', `/contacts/buyers/${buyerIds.Ana}/timeline`, { type: 'call', body: 'Wants 3 bedrooms near the coast, can visit on weekday mornings.' });
+
+  console.log('Adding tasks and appointments…');
+  const tasks = [
+    ['agent', { title: 'Call Ana about the viewing', dueAt: ymd(day(0)), dueAllDay: true, priority: 'high', objectKey: 'buyer', recordId: buyerIds.Ana }],
+    ['agent', { title: 'Send James the floor plans', dueAt: ymd(day(-2)), dueAllDay: true, objectKey: 'buyer', recordId: buyerIds.James }],
+    ['agent', { title: 'Ask Carmen for the energy certificate', dueAt: ymd(day(2)), dueAllDay: true, objectKey: 'owner', recordId: ownerIds.Carmen }],
+    ['agent', { title: 'Weekly portal check', dueAt: ymd(day(1)), dueAllDay: true, recurrence: 'weekly' }],
+    ['manager', { title: 'Review this week\'s new listings', dueAt: ymd(day(0)), dueAllDay: true, assigneeId: users.manager.id }],
+    ['manager', { title: 'Prepare the offer paperwork for Bruno', dueAt: day(0, 17).toISOString(), dueAllDay: false, assigneeId: users.agent2.id, objectKey: 'buyer', recordId: buyerIds.Bruno }],
+  ];
+  for (const [who, t] of tasks) if (!('recordId' in t) || t.recordId) await tryCall(who, 'POST', '/tasks', t);
+
+  const events = [
+    ['agent', { type: 'viewing', startAt: day(1, 10), endAt: day(1, 11), propertyId: available[0]?.id, buyerIds: [buyerIds.Ana].filter(Boolean) }],
+    ['agent', { type: 'viewing', startAt: day(2, 12), endAt: day(2, 13), propertyId: available[1]?.id, buyerIds: [buyerIds.James].filter(Boolean) }],
+    ['agent', { type: 'viewing', startAt: day(-1, 16), endAt: day(-1, 17), propertyId: available[2]?.id, buyerIds: [buyerIds.Sofía].filter(Boolean) }],
+    ['agent', { type: 'valuation', startAt: day(0, 12), endAt: day(0, 13), ownerId: ownerIds.Carmen, location: 'Adeje' }],
+    ['agent2', { type: 'buyer_meeting', title: 'Offer meeting with Bruno', startAt: day(0, 18), endAt: day(0, 19), buyerIds: [buyerIds.Bruno].filter(Boolean) }],
+    ['manager', { type: 'other', title: 'Team meeting', startAt: day(3, 9), endAt: day(3, 10), attendeeUserIds: [users.agent.id, users.agent2.id] }],
+  ];
+  for (const [who, e] of events) {
+    await tryCall(who, 'POST', '/calendar/events', { ...e, startAt: e.startAt.toISOString(), endAt: e.endAt.toISOString(), force: true });
+  }
+  return { props, available, buyerIds, ownerIds };
+}
+
+async function shoot(data) {
+  const { chromium } = await import('playwright');
+  fs.mkdirSync(outDir, { recursive: true });
+  const browser = await chromium.launch();
+  const host = new URL(APP).hostname;
+  const shots = [];
+  const run = async (who, name, url, { full = false, action } = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+    if (who) {
+      const [cname, value] = users[who].cookie.split('=');
+      await context.addCookies([{ name: cname, value, domain: host, path: '/' }]);
+    }
+    await context.addInitScript(() => localStorage.setItem('rv_locale', 'es'));
+    const page = await context.newPage();
+    try {
+      await page.goto(APP + url, { waitUntil: 'networkidle', timeout: 30_000 });
+      if (action) await action(page);
+      await page.waitForTimeout(700);
+      const file = path.join(outDir, `${String(shots.length + 1).padStart(2, '0')}-${name}.png`);
+      await page.screenshot({ path: file, fullPage: full });
+      shots.push({ file: path.basename(file), who, url });
+      console.log(`  ${path.basename(file)}`);
+    } catch (e) {
+      console.warn(`  could not photograph ${url}: ${e.message}`);
+    }
+    await context.close();
+  };
+  const firstProperty = data.available[0] ?? data.props[0];
+  await run(null, 'login', '/login');
+  await run('agent', 'home-agent', '/');
+  await run('admin', 'properties', '/properties');
+  if (firstProperty) await run('admin', 'property-detail', `/properties/${firstProperty.id}`, { full: true });
+  await run('admin', 'buyers-list', '/buyers');
+  await run('admin', 'buyers-board', '/buyers?view=board');
+  if (data.buyerIds.Ana) await run('agent', 'buyer-detail', `/buyers/${data.buyerIds.Ana}`, { full: true });
+  await run('admin', 'owners', '/owners');
+  await run('admin', 'website-leads', '/leads');
+  await run('admin', 'settings-users', '/settings/users');
+  await run('admin', 'settings-roles', '/settings/roles', { full: true });
+  await run('admin', 'settings-pipelines', '/settings/pipelines', { full: true });
+  await run('admin', 'settings-website', '/settings/website', { full: true });
+  await run('admin', 'settings-agency', '/settings/agency', { full: true });
+  await run('agent', 'buyers-as-agent', '/buyers');
+  await browser.close();
+  fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
+}
+
+const data = await fillDemo();
+if (!dataOnly) await shoot(data);
+console.log('Done.');
