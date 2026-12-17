@@ -13,6 +13,7 @@ import { DealDetailPage } from './pages/deals/Detail';
 import { DealsPage } from './pages/deals/List';
 import { DocumentsPage } from './pages/documents/List';
 import { LeadsInboxPage } from './pages/leads/Inbox';
+import { MarketingPage } from './pages/marketing/MarketingPage';
 import { PropertyDetailPage } from './pages/properties/Detail';
 import { PropertiesPage } from './pages/properties/List';
 import { AgencyPage } from './pages/settings/Agency';
@@ -86,6 +87,7 @@ function App() {
         <Route path="deals" element={<DealsPage />} />
         <Route path="deals/:id" element={<DealDetailPage />} />
         <Route path="documents" element={<DocumentsPage />} />
+        <Route path="marketing" element={<MarketingPage />} />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="settings" element={<SettingsLayout />}>

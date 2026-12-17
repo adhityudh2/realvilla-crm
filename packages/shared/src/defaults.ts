@@ -2,6 +2,7 @@ import { ObjectKey, VisibilityMode } from './permissions';
 import { DEFAULT_WORKING_HOURS, WorkingHours } from './contacts';
 import { AutomationSettings, DEFAULT_AUTOMATIONS } from './work';
 import { CommissionSettings, DEFAULT_COMMISSION_SETTINGS } from './deals';
+import { DEFAULT_MARKETING_SETTINGS, MarketingSettings } from './marketing';
 
 export type Localized = { en: string; es: string };
 
@@ -298,6 +299,8 @@ export interface AgencySettings {
   automations: AutomationSettings;
   /** Tax on fees and the default commission splits (Settings > Commissions). */
   commissions: CommissionSettings;
+  /** Brand kit and the approval setting (Marketing, Brand kit). */
+  marketing: MarketingSettings;
 }
 
 export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
@@ -320,4 +323,5 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   sessionTimeoutMinutes: 480,
   automations: DEFAULT_AUTOMATIONS,
   commissions: DEFAULT_COMMISSION_SETTINGS,
+  marketing: DEFAULT_MARKETING_SETTINGS,
 };

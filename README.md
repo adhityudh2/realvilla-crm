@@ -82,7 +82,12 @@ and the daily work: the calendar (day, week, month, team view, clash warnings, v
 tasks (own and delegated, repeating), the home page's day, matching buyers and properties with a send preview, and
 the automation rules (Settings, Automations), and deals: offers and counter-offers, the stages from reservation to
 deed with their required fields and documents, deposits, commission splits (Settings, Commissions), the documents
-library with versions and expiry dates, and the owner report (print to PDF or email).
+library with versions and expiry dates, and the owner report (print to PDF or email). And marketing: a studio on each property that
+draws social posts (Instagram square, portrait, carousel and story, Facebook), a brochure, a presentation and a
+valuation pack with comparables, from agency or personal templates and the brand kit, in Spanish or English. Pictures
+and PDFs are drawn in the browser; the library keeps them with their caption and an optional approval step. Posts are
+downloaded with the caption ready to paste; posting straight to Instagram and Facebook needs a Meta Business app and
+Meta's review, which comes with the integrations in phase 7.
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

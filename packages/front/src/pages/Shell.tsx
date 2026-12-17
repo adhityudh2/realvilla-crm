@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ObjectKey } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -8,17 +9,27 @@ import { Avatar, Icon, Logo } from '../ui';
 import { MyDayPanel } from './work/MyDay';
 
 /** Areas of the CRM. Areas that later phases build are shown but not yet clickable. */
-const AREAS = [
+interface Area {
+  to: string;
+  icon: string;
+  en: string;
+  es: string;
+  ready: boolean;
+  object?: ObjectKey;
+  phase?: number;
+}
+
+const AREAS: Area[] = [
   { to: '/', icon: 'home', en: 'Home', es: 'Inicio', ready: true },
   { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: true },
   { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: true },
   { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true },
   { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true },
-  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: true, object: 'deal' as const },
+  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: true, object: 'deal' },
   { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: true },
   { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: true },
-  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: true, object: 'document' as const },
-  { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: false, phase: 5 },
+  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: true, object: 'document' },
+  { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: true, object: 'template' },
 ];
 
 export function Shell() {
@@ -46,7 +57,7 @@ export function Shell() {
           <Logo height={17} light />
           <small>CRM</small>
         </Link>
-        {AREAS.filter((a) => !('object' in a) || !a.object || can(a.object, 'view')).map((a) =>
+        {AREAS.filter((a) => !a.object || can(a.object, 'view')).map((a) =>
           a.ready ? (
             <NavLink key={a.to} to={a.to} end={a.to === '/'} className="nav-link">
               <Icon name={a.icon} />

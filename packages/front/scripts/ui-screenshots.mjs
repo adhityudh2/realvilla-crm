@@ -215,6 +215,39 @@ async function shoot(data) {
   await run('manager', 'commissions', '/deals?view=commissions');
   await run('admin', 'documents', '/documents');
   await run('admin', 'settings-commissions', '/settings/commissions', { full: true });
+  // Phase 5: marketing studio. The pictures are drawn in the browser, so the library is filled here by saving
+  // from the studio itself: one post by the manager (ready at once) and one by an agent while approval is on.
+  if (firstProperty) {
+    const studio = (button, save) => async (page) => {
+      await page.getByRole('button', { name: button, exact: true }).first().click();
+      await page.locator('.studio-page').first().waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(1500);
+      if (save) {
+        await page.getByRole('button', { name: 'Guardar en la biblioteca' }).click();
+        await page.locator('.toast').waitFor({ timeout: 30_000 });
+      }
+    };
+    const marketingTab = (button, save) => async (page) => {
+      await tab('Marketing')(page);
+      await studio(button, save)(page);
+    };
+    await run('manager', 'studio-post', `/properties/${firstProperty.id}`, { action: marketingTab('Crear', true) });
+    await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: studio('Crear folleto', false) });
+    await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
+      action: async (page) => {
+        await studio('Crear folleto', false)(page);
+        await page.locator('.studio-side .seg button', { hasText: 'Dossier de valoración' }).click();
+        await page.waitForTimeout(2000);
+      },
+    });
+    await tryCall('admin', 'PATCH', '/marketing/settings', { approvalRequired: true });
+    const agentProperty = data.available[1] ?? firstProperty;
+    await run('agent', 'studio-agent', `/properties/${agentProperty.id}`, { action: marketingTab('Crear', true) });
+  }
+  await run('manager', 'marketing-library', '/marketing', { full: true });
+  await run('manager', 'marketing-templates', '/marketing?tab=templates', { full: true });
+  await run('admin', 'marketing-brand', '/marketing?tab=brand', { full: true });
+  await run('agent', 'marketing-library-agent', '/marketing', { full: true });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }
