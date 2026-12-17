@@ -44,6 +44,8 @@ export const plainText = (text: string) =>
         .replace(/^\s*#{1,6}\s+/, '')
         .replace(/^\s*[-*+]\s+/, '• ')
         .replace(/(\*\*|__)(.+?)\1/g, '$2')
+        // Bold that runs over a line break leaves its marks behind on each line.
+        .replace(/\*\*/g, '')
         .replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
         .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'),
     )

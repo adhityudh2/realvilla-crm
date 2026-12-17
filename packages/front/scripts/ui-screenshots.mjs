@@ -236,7 +236,7 @@ async function shoot(data) {
     await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
       action: async (page) => {
         await studio('Crear folleto', false)(page);
-        await page.locator('.studio-side').getByRole('button', { name: 'Dossier de valoración', exact: true }).click();
+        await page.locator('.studio-side .seg button', { hasText: 'Dossier de valoración' }).click();
         await page.waitForTimeout(2000);
       },
     });

@@ -313,6 +313,9 @@ table.table { width: 100%; border-collapse: collapse; }
 /* Marketing studio: a full-screen workspace with the controls on the left and the drawn pages on the right. */
 .studio { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: 360px 1fr; background: #ecebe6; }
 .studio-side { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
+.studio-side > * { flex-shrink: 0; }
+.studio-side .seg { display: flex; flex-wrap: wrap; }
+.studio-side .seg button { flex: 1 1 auto; }
 .studio-main { overflow: auto; padding: 28px; }
 .studio-pages { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; justify-content: center; }
 .studio-page { flex: none; overflow: hidden; background: #fff; box-shadow: 0 2px 12px rgb(0 0 0 / 14%); }
