@@ -2,6 +2,7 @@ name: UI screenshots
 
 # Runs the CRM with made-up demo data and photographs the main screens, so the UI can be checked
 # without running it locally. Properties come from the public website, read only; no Sanity writes.
+# The pictures are kept in docs/screenshots on the pull request's branch.
 on:
   pull_request:
   workflow_dispatch:
@@ -11,6 +12,8 @@ jobs:
     name: Screenshots
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     services:
       postgres:
         image: postgres:16
@@ -31,6 +34,8 @@ jobs:
       FRONT_URL: http://localhost:5173
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -68,6 +73,17 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: tail -100 "$RUNNER_TEMP/server.log"; tail -50 "$RUNNER_TEMP/front.log"
+      - name: Keep the pictures in docs/screenshots
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          rm -rf docs/screenshots
+          mkdir -p docs/screenshots
+          cp "$RUNNER_TEMP"/shots/*.png "$RUNNER_TEMP"/shots/shots.json docs/screenshots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          git commit -m "Update UI screenshots" || exit 0
+          git push
       - uses: actions/upload-artifact@v4
         with:
           name: ui-screenshots
