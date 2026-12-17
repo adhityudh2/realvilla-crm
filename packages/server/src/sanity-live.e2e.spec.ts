@@ -114,7 +114,22 @@ describeLive('Website sync against the real Sanity project (test dataset)', () =
     // test listings can point at the same records the live site uses. Existing copies are left as they are.
     const catalog = await sanityQuery<any[]>(`*[_type in $types && !(_id in path("drafts.**"))]`, { types: CATALOG_TYPES }, 'production', false);
     if (!catalog.length) throw new Error('Could not read the website catalog from production.');
-    await sanityMutate(catalog.map(({ _rev, _createdAt, _updatedAt, ...d }) => ({ createIfNotExists: d })));
+    // Icons and any other links to records outside the catalog are left out: the test dataset has no copy
+    // of them, and Sanity refuses a document that points at something missing.
+    const ids = new Set(catalog.map((d) => d._id as string));
+    const keep = (v: any): any => {
+      if (Array.isArray(v)) return v.map(keep).filter((x) => x !== undefined);
+      if (!v || typeof v !== 'object') return v;
+      if (typeof v._ref === 'string' && !ids.has(v._ref)) return undefined;
+      if (v.asset && typeof v.asset._ref === 'string' && !ids.has(v.asset._ref)) return undefined;
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) {
+        const y = keep(x);
+        if (y !== undefined) out[k] = y;
+      }
+      return out;
+    };
+    await sanityMutate(catalog.map(({ _rev, _createdAt, _updatedAt, ...d }) => ({ createIfNotExists: keep(d) })));
     const stale = await cleanUp();
     if (stale) console.log(`Removed ${stale} test document(s) left by an earlier run.`);
 
