@@ -9,6 +9,7 @@ import type { ListenEvent, MutateResult, Mutation, SanityApi, SanityDoc } from '
  */
 export class FakeSanity implements SanityApi {
   configured = true;
+  canWrite = true;
   docs = new Map<string, SanityDoc>();
   mutations: Mutation[][] = [];
   uploads: string[] = [];

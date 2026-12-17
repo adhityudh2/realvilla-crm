@@ -46,6 +46,14 @@ const ERRORS_ES: Record<string, string> = {
   TWO_FACTOR_REQUIRED: 'Tu rol exige la verificación en dos pasos.',
   THROTTLED: 'Demasiados intentos. Espera un minuto.',
   INTERNAL: 'Algo ha fallado. El desarrollador ha sido avisado.',
+  NOT_FOUND: 'No se ha encontrado.',
+  REQUIRED_FIELDS: 'Faltan campos obligatorios para esta etapa.',
+  FIELD_FORBIDDEN: 'Tu rol no puede cambiar algunos de estos campos.',
+  PUBLISH_FORBIDDEN: 'Tu rol envía los anuncios a revisión en lugar de publicarlos.',
+  PROPERTY_ON_WEBSITE: 'Este inmueble ya ha estado en la web. Retíralo en lugar de eliminarlo.',
+  WEBSITE_NOT_CONFIGURED: 'La conexión con la web aún no está configurada.',
+  WEBSITE_READ_ONLY: 'El CRM puede leer la web pero aún no puede escribir en ella.',
+  BAD_FILE: 'Usa una foto JPG, PNG o WebP de hasta 25 MB.',
 };
 
 const Ctx = createContext<I18n | null>(null);

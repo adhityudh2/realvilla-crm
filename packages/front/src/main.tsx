@@ -7,6 +7,8 @@ import { ApiError } from './api';
 import { SessionProvider, useSession } from './auth';
 import { I18nProvider } from './i18n';
 import { ForgotPasswordPage, InvitePage, LoginPage, ResetPasswordPage } from './pages/Auth';
+import { PropertyDetailPage } from './pages/properties/Detail';
+import { PropertiesPage } from './pages/properties/List';
 import { AgencyPage } from './pages/settings/Agency';
 import { AuditPage } from './pages/settings/Audit';
 import { ListsPage, PipelinesPage, TagsPage } from './pages/settings/Customize';
@@ -15,6 +17,7 @@ import { SettingsLayout } from './pages/settings/Layout';
 import { ProfilePage } from './pages/settings/Profile';
 import { RolesPage } from './pages/settings/Roles';
 import { UsersPage } from './pages/settings/Users';
+import { WebsitePage } from './pages/settings/Website';
 import { HomePage, Shell } from './pages/Shell';
 import './styles.css';
 import { Loading, Logo, ToastProvider } from './ui';
@@ -62,6 +65,8 @@ function App() {
       <Route path="/invite" element={<InvitePage />} />
       <Route element={<RequireAuth><Shell /></RequireAuth>}>
         <Route index element={<HomePage />} />
+        <Route path="properties" element={<PropertiesPage />} />
+        <Route path="properties/:id" element={<PropertyDetailPage />} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="profile" replace />} />
           <Route path="profile" element={<ProfilePage />} />
@@ -71,6 +76,7 @@ function App() {
           <Route path="lists" element={<RequireFlag flag="settings.manage"><ListsPage /></RequireFlag>} />
           <Route path="tags" element={<RequireFlag flag="settings.manage"><TagsPage /></RequireFlag>} />
           <Route path="fields" element={<RequireFlag flag="settings.manage"><FieldsPage /></RequireFlag>} />
+          <Route path="website" element={<RequireFlag flag="settings.manage"><WebsitePage /></RequireFlag>} />
           <Route path="agency" element={<RequireFlag flag="settings.manage"><AgencyPage /></RequireFlag>} />
           <Route path="audit" element={<RequireFlag flag="audit.read"><AuditPage /></RequireFlag>} />
         </Route>

@@ -154,6 +154,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     ]);
     return {
       configured: this.sanity.configured,
+      canWrite: this.sanity.canWrite,
       projectId: env.SANITY_PROJECT_ID,
       dataset: env.SANITY_DATASET,
       writes: env.SANITY_WRITES,
@@ -265,8 +266,14 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     return { categories: (data.categories ?? []).length, typesAdded, attributes: seen.size, attributeMap: map };
   }
 
-  listAttributes() {
-    return this.attributes.find({ where: { isActive: true }, order: { categoryEn: 'ASC', displayOrder: 'ASC', labelEn: 'ASC' } });
+  /** Website attributes for the property form. mappedTo names the standard field that already holds the value. */
+  async listAttributes() {
+    const [rows, settings] = await Promise.all([
+      this.attributes.find({ where: { isActive: true }, order: { categoryEn: 'ASC', displayOrder: 'ASC', labelEn: 'ASC' } }),
+      this.getSettings(),
+    ]);
+    const mapped = new Map(Object.entries(settings.attributeMap).filter(([, v]) => v).map(([k, v]) => [v as string, k]));
+    return rows.map((r) => ({ ...r, mappedTo: mapped.get(r.sanityId) ?? null }));
   }
 
   // ---------- import (website -> CRM) ----------
@@ -539,6 +546,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
 
   private writeAllowed(p: Property): string | null {
     if (env.SANITY_WRITES === 'off') return 'Writing to the website is switched off on this server.';
+    if (!this.sanity.canWrite) return 'The CRM can read the website but has no write access yet.';
     if (env.SANITY_WRITES === 'test-only') {
       const crmDocs = [p.sanityIdEn, p.sanityIdEs].every((id) => !id || id.startsWith('crm-'));
       if (!p.titleEn.startsWith(TEST_PREFIX) || !crmDocs) {

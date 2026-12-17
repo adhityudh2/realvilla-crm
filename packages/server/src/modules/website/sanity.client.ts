@@ -26,7 +26,10 @@ export interface ListenEvent {
 
 /** What the CRM needs from Sanity. The real client talks HTTPS; tests use a fake. */
 export interface SanityApi {
+  /** The CRM can read the website (public datasets need no token). */
   readonly configured: boolean;
+  /** The CRM holds a token that may write. */
+  readonly canWrite: boolean;
   query<T = unknown>(groq: string, params?: Record<string, unknown>): Promise<T>;
   mutate(mutations: Mutation[]): Promise<MutateResult>;
   uploadImage(data: Buffer, fileName: string, mimeType: string): Promise<{ _id: string }>;
@@ -39,7 +42,12 @@ export const SANITY_API = Symbol('SANITY_API');
 const notConfigured = () =>
   new ServiceUnavailableException({
     code: 'WEBSITE_NOT_CONFIGURED',
-    message: 'The website connection is not set up yet (no Sanity token on the server).',
+    message: 'The website connection is not set up yet.',
+  });
+const readOnly = () =>
+  new ServiceUnavailableException({
+    code: 'WEBSITE_READ_ONLY',
+    message: 'The CRM can read the website but has no write access yet (no Sanity token on the server).',
   });
 
 export class HttpSanityApi implements SanityApi {
@@ -47,12 +55,18 @@ export class HttpSanityApi implements SanityApi {
   private readonly base = `https://${env.SANITY_PROJECT_ID}.api.sanity.io/v${env.SANITY_API_VERSION}`;
 
   get configured() {
-    return Boolean(env.SANITY_API_TOKEN);
+    return Boolean(env.SANITY_PROJECT_ID && env.SANITY_DATASET);
   }
 
-  private headers(extra: Record<string, string> = {}) {
-    if (!env.SANITY_API_TOKEN) throw notConfigured();
-    return { Authorization: `Bearer ${env.SANITY_API_TOKEN}`, ...extra };
+  get canWrite() {
+    return this.configured && Boolean(env.SANITY_API_TOKEN);
+  }
+
+  /** Reads go without a token when none is set: a public dataset still returns its published documents. */
+  private headers(extra: Record<string, string> = {}, write = false) {
+    if (!this.configured) throw notConfigured();
+    if (write && !env.SANITY_API_TOKEN) throw readOnly();
+    return { ...(env.SANITY_API_TOKEN ? { Authorization: `Bearer ${env.SANITY_API_TOKEN}` } : {}), ...extra };
   }
 
   private async request(url: string, init: RequestInit): Promise<any> {
@@ -78,7 +92,7 @@ export class HttpSanityApi implements SanityApi {
   async mutate(mutations: Mutation[]): Promise<MutateResult> {
     const out = await this.request(
       `${this.base}/data/mutate/${env.SANITY_DATASET}?returnDocuments=true&visibility=sync`,
-      { method: 'POST', headers: this.headers({ 'Content-Type': 'application/json' }), body: JSON.stringify({ mutations }) },
+      { method: 'POST', headers: this.headers({ 'Content-Type': 'application/json' }, true), body: JSON.stringify({ mutations }) },
     );
     return { transactionId: out.transactionId, documents: (out.results ?? []).map((r: any) => r.document).filter(Boolean) };
   }
@@ -86,7 +100,7 @@ export class HttpSanityApi implements SanityApi {
   async uploadImage(data: Buffer, fileName: string, mimeType: string) {
     const out = await this.request(
       `${this.base}/assets/images/${env.SANITY_DATASET}?filename=${encodeURIComponent(fileName)}`,
-      { method: 'POST', headers: this.headers({ 'Content-Type': mimeType }), body: new Uint8Array(data) },
+      { method: 'POST', headers: this.headers({ 'Content-Type': mimeType }, true), body: new Uint8Array(data) },
     );
     return { _id: out.document._id as string };
   }
