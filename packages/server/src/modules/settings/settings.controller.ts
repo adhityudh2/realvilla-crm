@@ -6,6 +6,20 @@ import { ZodPipe } from '../../common/zod.pipe';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from './settings.service';
 
+const on = z.object({ enabled: z.boolean() });
+const onDays = (max: number) => z.object({ enabled: z.boolean(), days: z.number().int().min(1).max(max) });
+const automationsSchema = z.object({
+  leadUncontacted: on,
+  exclusivityExpiry: on,
+  buyerNoContact: onDays(365).extend({ stageDays: z.record(z.string().max(60), z.number().int().min(1).max(365)) }),
+  viewingReport: on,
+  viewingFeedback: onDays(30),
+  documentExpiry: onDays(365),
+  onHoldReturn: on,
+  propertyNoViewing: onDays(365),
+  newListingAlert: on,
+});
+
 const agencySchema = z.object({
   agencyName: z.string().trim().min(1).max(80),
   colleagueVisibility: z.enum(VISIBILITY_MODES),
@@ -31,6 +45,7 @@ const agencySchema = z.object({
   timeZone: z.string().max(60),
   currency: z.string().length(3),
   sessionTimeoutMinutes: z.number().int().min(15).max(60 * 24 * 7),
+  automations: automationsSchema.optional(),
 });
 
 @Controller('settings')

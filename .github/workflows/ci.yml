@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: realvilla
+          POSTGRES_PASSWORD: realvilla
+          POSTGRES_DB: realvilla_crm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U realvilla" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://realvilla:realvilla@localhost:5432/realvilla_crm_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @realvilla/shared build
+      - run: pnpm -r typecheck
+      - run: pnpm --filter @realvilla/server test
+      - run: pnpm --filter @realvilla/front build
+
+  sanity-sync:
+    name: Sanity sync (crm-dev)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Writes [TEST] listings to the crm-dev dataset with the CRM's own token, reads them back, then deletes them.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: realvilla
+          POSTGRES_PASSWORD: realvilla
+          POSTGRES_DB: realvilla_crm_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U realvilla" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://realvilla:realvilla@localhost:5432/realvilla_crm_test
+      SANITY_LIVE_TEST: '1'
+      SANITY_TEST_DATASET: crm-dev
+      SANITY_PROJECT_ID: c8xelbhk
+      SANITY_API_TOKEN: ${{ secrets.SANITY_API_TOKEN }}
+    steps:
+      - name: Check the Sanity token is set
+        run: |
+          if [ -z "$SANITY_API_TOKEN" ]; then
+            echo "::error::The repository secret SANITY_API_TOKEN is missing (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - name: Check the token can read the test dataset
+        run: |
+          code=$(curl -s -G -o /tmp/q.json -w '%{http_code}' -H "Authorization: Bearer $SANITY_API_TOKEN" \
+            --data-urlencode 'query=count(*)' "https://$SANITY_PROJECT_ID.api.sanity.io/v2025-02-19/data/query/$SANITY_TEST_DATASET")
+          echo "Sanity answered $code for dataset $SANITY_TEST_DATASET"
+          if [ "$code" != "200" ]; then
+            head -c 300 /tmp/q.json | sed -E 's/[A-Za-z0-9]{40,}/[hidden]/g'; echo
+            echo "::error::The token was refused or the dataset $SANITY_TEST_DATASET does not exist ($code)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @realvilla/shared build
+      - run: pnpm --filter @realvilla/server exec jest --runInBand src/sanity-live.e2e.spec.ts

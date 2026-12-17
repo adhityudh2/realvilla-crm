@@ -5,6 +5,7 @@ import { api } from '../api';
 import { ME_KEY, useSession } from '../auth';
 import { useI18n } from '../i18n';
 import { Avatar, Icon, Logo } from '../ui';
+import { MyDayPanel } from './work/MyDay';
 
 /** Areas of the CRM. Areas that later phases build are shown but not yet clickable. */
 const AREAS = [
@@ -14,8 +15,8 @@ const AREAS = [
   { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true },
   { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true },
   { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: false, phase: 4 },
-  { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: false, phase: 3 },
-  { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: false, phase: 3 },
+  { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: true },
+  { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: true },
   { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: false, phase: 4 },
   { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: false, phase: 5 },
 ];
@@ -175,10 +176,11 @@ export function HomePage() {
       <div className="page-head">
         <div>
           <h1>{greet}, {me.user.firstName}</h1>
-          <p>{tx('Properties, buyers, owners and website leads are ready. The calendar and tasks come next.', 'Inmuebles, compradores, propietarios y leads de la web ya están. Después llegan la agenda y las tareas.')}</p>
+          <p>{tx('Your appointments and tasks for today.', 'Tus citas y tareas de hoy.')}</p>
         </div>
       </div>
-      <div className="card">
+      <MyDayPanel />
+      <div className="card" style={{ marginTop: 16 }}>
         <div className="card-pad" style={{ paddingBottom: 8 }}><h3>{tx('Getting started', 'Primeros pasos')}</h3></div>
         <div className="table-wrap">
           <table className="table">

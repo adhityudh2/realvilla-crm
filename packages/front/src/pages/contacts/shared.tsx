@@ -109,6 +109,11 @@ export const ACTIVITY_LABELS: Record<string, [string, string]> = {
   portal_links_sent: ['Portal links sent', 'Enlaces de portales enviados'],
   property_linked: ['Property linked', 'Inmueble vinculado'],
   escalated: ['Not contacted in time', 'No contactado a tiempo'],
+  appointment: ['Appointment', 'Cita'],
+  viewing: ['Viewing booked', 'Visita programada'],
+  viewing_report: ['Viewing report', 'Informe de visita'],
+  task_done: ['Task done', 'Tarea hecha'],
+  matches_sent: ['Properties sent', 'Inmuebles enviados'],
 };
 
 export const CONSENT_LABELS: Record<string, [string, string]> = {

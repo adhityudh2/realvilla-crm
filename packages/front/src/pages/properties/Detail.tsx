@@ -3,7 +3,10 @@ import { emptyMedia, type PropertyAttributeValue, type PropertyMedia } from '@re
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
+import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
+import { PropertyMatches } from '../work/Matches';
+import { RecordEvents, RecordTasks } from '../work/shared';
 import type { FieldMeta } from '../../types';
 import { Avatar, ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { FieldInput } from '../../FieldInput';
@@ -33,6 +36,8 @@ const TABS = [
   { key: 'media', groups: ['media'], en: 'Photos', es: 'Fotos' },
   { key: 'legal', groups: ['legal'], en: 'Legal and costs', es: 'Legal y gastos' },
   { key: 'other', groups: [] as string[], en: 'Other fields', es: 'Otros campos' },
+  { key: 'matches', groups: [] as string[], en: 'Buyers', es: 'Compradores' },
+  { key: 'work', groups: [] as string[], en: 'Tasks and appointments', es: 'Tareas y citas' },
   { key: 'team', groups: [] as string[], en: 'Team', es: 'Equipo' },
   { key: 'history', groups: [] as string[], en: 'History', es: 'Historial' },
 ] as const;
@@ -333,6 +338,7 @@ export function PropertyDetailPage() {
   const imageSrc = useImageSrc();
   const q = useQuery({ queryKey: ['property', id], queryFn: () => api.get<PropertyDetail>(`/properties/${id}`) });
   const [draft, setDraft] = useState<Draft>({});
+  const { can } = useSession();
   const [tab, setTab] = useState<string>('listing');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const p = q.data;
@@ -408,6 +414,8 @@ export function PropertyDetailPage() {
   const visibleTabs = TABS.filter((t) => {
     if (t.key === 'other') return (fieldsByGroup.get('__other')?.length ?? 0) > 0;
     if (t.key === 'team' || t.key === 'history') return true;
+    if (t.key === 'matches') return can('buyer', 'view');
+    if (t.key === 'work') return can('task', 'view') || can('event', 'view');
     return t.groups.some(canReadGroup);
   });
   const currentTab = visibleTabs.find((t) => t.key === tab) ?? visibleTabs[0]!;
@@ -499,6 +507,13 @@ export function PropertyDetailPage() {
                 <FieldInput field={f} value={valueOf(f)} onChange={(v) => setValue(f, v)} disabled={!canEditGroup(f.fieldGroupKey)} />
               </Field>
             ))}
+          </div>
+        )}
+        {currentTab.key === 'matches' && <PropertyMatches propertyId={p.id} />}
+        {currentTab.key === 'work' && (
+          <div className="stack">
+            <RecordEvents objectKey="property" recordId={p.id} defaults={{ property: { id: p.id, name: p.reference } }} />
+            <RecordTasks objectKey="property" recordId={p.id} recordName={p.reference} />
           </div>
         )}
         {currentTab.key === 'team' && <TeamTab p={p} onSaved={setSaved} />}

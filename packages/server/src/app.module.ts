@@ -36,6 +36,12 @@ import { ImportsService } from './modules/imports/imports.service';
 import { LeadsController, LeadsWebhookController } from './modules/leads/leads.controller';
 import { LeadsService } from './modules/leads/leads.service';
 import { NotificationsController, NotificationsService } from './modules/notifications/notifications.service';
+import { MatchingService } from './modules/matching/matching.service';
+import { AutomationsService } from './modules/work/automations.service';
+import { CalendarService } from './modules/work/calendar.service';
+import { TasksService } from './modules/work/tasks.service';
+import { WorkController } from './modules/work/work.controller';
+import { WorkLinksService } from './modules/work/work-links.service';
 
 @Module({
   imports: [
@@ -62,6 +68,7 @@ import { NotificationsController, NotificationsService } from './modules/notific
     LeadsController,
     ImportsController,
     NotificationsController,
+    WorkController,
   ],
   providers: [
     AuditService,
@@ -78,6 +85,11 @@ import { NotificationsController, NotificationsService } from './modules/notific
     ContactsService,
     LinksService,
     LeadsService,
+    WorkLinksService,
+    MatchingService,
+    CalendarService,
+    TasksService,
+    AutomationsService,
     ImportsService,
     { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

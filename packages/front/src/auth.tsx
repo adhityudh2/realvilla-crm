@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { canDoAny, hasFlag, type AccessContext, type Action, type ObjectKey, type PermissionFlag } from '@realvilla/shared';
+import { canDoAny, hasFlag, scopeOf, type AccessContext, type Action, type ObjectKey, type PermissionFlag, type Scope } from '@realvilla/shared';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { useI18n } from './i18n';
@@ -11,6 +11,8 @@ interface Session {
   refresh: () => Promise<void>;
   can: (object: ObjectKey, action: Action) => boolean;
   flag: (flag: PermissionFlag) => boolean;
+  /** How far an action reaches for this role: all, assigned, own or none. */
+  scope: (object: ObjectKey, action: Action) => Scope;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -56,6 +58,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     flag: (f) => {
       const c = ctx();
       return !!c && hasFlag(c, f);
+    },
+    scope: (object, action) => {
+      const c = ctx();
+      return c ? scopeOf(c, object, action) : 'none';
     },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

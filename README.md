@@ -77,7 +77,11 @@ Built so far: sign-in with two-step, invitations, password reset, profile and se
 settings (users, roles and permissions, pipelines, lists, tags, fields, website, agency, activity log),
 properties (list, detail, photos, website attributes, sharing, price history, publishing), buyers and owners
 (list and board by stage, record page with timeline, consent, search criteria, portal links, linked properties,
-team, merge), the website leads inbox, in-app notifications and the spreadsheet import (Settings, Import contacts).
+team, merge), the website leads inbox, in-app notifications and the spreadsheet import (Settings, Import contacts),
+and the daily work: the calendar (day, week, month, team view, clash warnings, viewing confirmations and reports),
+tasks (own and delegated, repeating), the home page's day, matching buyers and properties with a send preview, and
+the automation rules (Settings, Automations).
+Pictures of every screen, taken with made-up demo data, are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.
 
 ## The website link (Sanity)
@@ -133,6 +137,16 @@ People already in the CRM can be skipped, have only their empty fields filled, o
 ```bash
 pnpm test   # unit tests (access engine) and API tests against the realvilla_crm_test database
 ```
+
+On every pull request GitHub Actions also runs:
+
+- **Sanity sync (crm-dev)**: the real round trip with Sanity on the `crm-dev` dataset, using the repository secret
+  `SANITY_API_TOKEN`. It only writes documents marked [TEST] and never touches the production dataset.
+- **UI screenshots**: builds the app on an empty database, fills it with made-up demo data
+  (`packages/server/scripts/demo-seed.js` and `packages/front/scripts/ui-screenshots.mjs`), photographs the main
+  screens and commits them to `docs/screenshots`. The demo seed refuses to run against the real database.
+
+A clickable staging copy with the same demo data can be deployed to Vercel: see [docs/STAGING.md](docs/STAGING.md).
 
 ## Backups
 

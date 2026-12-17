@@ -417,8 +417,8 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
   /** Uncontacted-lead escalation and agreement expiry reminders. Safe to run as often as wanted. */
   async runChecks(now = new Date()) {
     const agency = await this.settings.getAgency();
-    const escalated = await this.escalate(agency, now);
-    const reminders = await this.exclusivityReminders(agency, now);
+    const escalated = agency.automations.leadUncontacted.enabled ? await this.escalate(agency, now) : 0;
+    const reminders = agency.automations.exclusivityExpiry.enabled ? await this.exclusivityReminders(agency, now) : 0;
     return { escalated, reminders };
   }
 

@@ -23,6 +23,9 @@ import { RolesPage } from './pages/settings/Roles';
 import { UsersPage } from './pages/settings/Users';
 import { WebsitePage } from './pages/settings/Website';
 import { HomePage, Shell } from './pages/Shell';
+import { AutomationsPage } from './pages/settings/Automations';
+import { CalendarPage } from './pages/work/Calendar';
+import { TasksPage } from './pages/work/Tasks';
 import './styles.css';
 import { Loading, Logo, ToastProvider } from './ui';
 
@@ -76,6 +79,8 @@ function App() {
         <Route path="owners" element={<ContactsPage key="owner" object="owner" />} />
         <Route path="owners/:id" element={<ContactDetailPage key="owner" object="owner" />} />
         <Route path="leads" element={<LeadsInboxPage />} />
+        <Route path="calendar" element={<CalendarPage />} />
+        <Route path="tasks" element={<TasksPage />} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="profile" replace />} />
           <Route path="profile" element={<ProfilePage />} />
@@ -87,6 +92,7 @@ function App() {
           <Route path="fields" element={<RequireFlag flag="settings.manage"><FieldsPage /></RequireFlag>} />
           <Route path="website" element={<RequireFlag flag="settings.manage"><WebsitePage /></RequireFlag>} />
           <Route path="import" element={<RequireFlag flag="settings.manage"><ImportPage /></RequireFlag>} />
+          <Route path="automations" element={<RequireFlag flag="settings.manage"><AutomationsPage /></RequireFlag>} />
           <Route path="agency" element={<RequireFlag flag="settings.manage"><AgencyPage /></RequireFlag>} />
           <Route path="audit" element={<RequireFlag flag="audit.read"><AuditPage /></RequireFlag>} />
         </Route>
