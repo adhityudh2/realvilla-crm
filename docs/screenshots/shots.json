@@ -17,7 +17,7 @@
   {
     "file": "04-property-detail.png",
     "who": "admin",
-    "url": "/properties/ec45ae6f-a876-4ccc-9722-3650ef88e7c6"
+    "url": "/properties/55eaacc9-7b88-406e-877a-82416cad86bc"
   },
   {
     "file": "05-buyers-list.png",
@@ -32,7 +32,7 @@
   {
     "file": "07-buyer-detail.png",
     "who": "agent",
-    "url": "/buyers/07fd4706-7ee9-4367-bab4-d52b1e186bce"
+    "url": "/buyers/6d70827f-a20d-4058-8179-8eff2558e8b0"
   },
   {
     "file": "08-owners.png",
@@ -73,5 +73,55 @@
     "file": "15-buyers-as-agent.png",
     "who": "agent",
     "url": "/buyers"
+  },
+  {
+    "file": "16-calendar-week.png",
+    "who": "agent",
+    "url": "/calendar"
+  },
+  {
+    "file": "17-calendar-month.png",
+    "who": "agent",
+    "url": "/calendar"
+  },
+  {
+    "file": "18-calendar-team.png",
+    "who": "manager",
+    "url": "/calendar"
+  },
+  {
+    "file": "19-appointment-detail.png",
+    "who": "agent",
+    "url": "/calendar"
+  },
+  {
+    "file": "20-tasks.png",
+    "who": "agent",
+    "url": "/tasks?view=open"
+  },
+  {
+    "file": "21-tasks-team.png",
+    "who": "manager",
+    "url": "/tasks?view=open&assignee=all"
+  },
+  {
+    "file": "22-buyer-matches.png",
+    "who": "agent",
+    "url": "/buyers/6d70827f-a20d-4058-8179-8eff2558e8b0"
+  },
+  {
+    "file": "23-buyer-tasks-appointments.png",
+    "who": "agent",
+    "url": "/buyers/6d70827f-a20d-4058-8179-8eff2558e8b0"
+  },
+  {
+    "file": "24-property-buyers.png",
+    "who": "admin",
+    "url": "/properties/55eaacc9-7b88-406e-877a-82416cad86bc"
+  },
+  {
+    "file": "25-settings-automations.png",
+    "who": "admin",
+    "url": "/settings/automations"
   }
 ]
