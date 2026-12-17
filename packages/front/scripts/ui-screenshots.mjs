@@ -233,6 +233,13 @@ async function shoot(data) {
     };
     await run('manager', 'studio-post', `/properties/${firstProperty.id}`, { action: marketingTab('Crear', true) });
     await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: studio('Crear folleto', false) });
+    await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
+      action: async (page) => {
+        await studio('Crear folleto', false)(page);
+        await page.locator('.studio-side').getByRole('button', { name: 'Dossier de valoración', exact: true }).click();
+        await page.waitForTimeout(2000);
+      },
+    });
     await tryCall('admin', 'PATCH', '/marketing/settings', { approvalRequired: true });
     const agentProperty = data.available[1] ?? firstProperty;
     await run('agent', 'studio-agent', `/properties/${agentProperty.id}`, { action: marketingTab('Crear', true) });

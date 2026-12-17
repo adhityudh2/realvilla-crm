@@ -33,6 +33,23 @@ const MAX_SLIDE_PHOTOS = 8;
 
 const t = (i: DesignInput, en: string, es: string) => (i.locale === 'es' ? es : en);
 const pick = (i: DesignInput, v: { en: string; es: string }) => (i.locale === 'es' ? v.es || v.en : v.en || v.es);
+
+/** The website descriptions are written with Markdown marks; the printed page shows the words only. */
+export const plainText = (text: string) =>
+  text
+    .split('\n')
+    .filter((line) => !/^\s*[-*_=]{2,}\s*$/.test(line))
+    .map((line) =>
+      line
+        .replace(/^\s*#{1,6}\s+/, '')
+        .replace(/^\s*[-*+]\s+/, '• ')
+        .replace(/(\*\*|__)(.+?)\1/g, '$2')
+        .replace(/(^|[\s(])[*_](\S(?:.*?\S)?)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'),
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 const num = (i: DesignInput, n: number) => new Intl.NumberFormat(i.locale === 'es' ? 'es-ES' : 'en-GB', { maximumFractionDigits: 0 }).format(n);
 export const priceText = (i: DesignInput) => (i.ctx.property.price !== null ? `${num(i, i.ctx.property.price)} €` : t(i, 'Price on request', 'Precio a consultar'));
 export const headlineOf = (i: DesignInput) => (i.locale === 'es' ? i.options.headlineEs : i.options.headlineEn) || pick(i, THEME_HEADLINES[i.theme]);
@@ -387,7 +404,7 @@ function BrochureDetails({ i }: { i: DesignInput }) {
       <div style={{ position: 'absolute', left: 44, right: 44, top: 40, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={kicker(i, 11)}>{t(i, 'About the property', 'Sobre la propiedad')}</div>
         <div style={{ ...heading(i), fontSize: 28 }}>{titleOf(i)}</div>
-        <div style={{ fontSize: 12.5, lineHeight: 1.65, whiteSpace: 'pre-line', ...clamp(14) }}>{pick(i, i.ctx.property.description)}</div>
+        <div style={{ fontSize: 12.5, lineHeight: 1.65, whiteSpace: 'pre-line', ...clamp(14) }}>{plainText(pick(i, i.ctx.property.description))}</div>
         {i.options.showFeatures && features.length > 0 && (
           <>
             <div style={{ ...kicker(i, 11), marginTop: 8 }}>{t(i, 'Features', 'Características')}</div>
@@ -420,13 +437,17 @@ function BrochureDetails({ i }: { i: DesignInput }) {
 }
 
 function Gallery({ i, photos, w, h }: { i: DesignInput; photos: string[]; w: number; h: number }) {
+  // Fill the page whatever the number of photos: one large, two stacked (or side by side when landscape), then a grid.
+  const n = photos.length;
+  const cols = w > h ? (n <= 1 ? 1 : n <= 4 ? 2 : 3) : n <= 2 ? 1 : 2;
+  const rows = Math.max(1, Math.ceil(n / cols));
   return (
     <Page w={w} h={h} bg={i.brand.backgroundColor} i={i}>
       <div style={{ position: 'absolute', left: 44, right: 44, top: 40, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={kicker(i, 11)}>{t(i, 'Gallery', 'Galería')}</div>
         <BrandMark height={16} accent={i.brand.accentColor} dark={i.brand.primaryColor} logoUrl={i.logoUrl} />
       </div>
-      <div style={{ position: 'absolute', left: 44, right: 44, top: 76, bottom: 56, display: 'grid', gridTemplateColumns: w > h ? 'repeat(3, 1fr)' : '1fr 1fr', gridAutoRows: '1fr', gap: 10 }}>
+      <div style={{ position: 'absolute', left: 44, right: 44, top: 76, bottom: 56, display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gridTemplateRows: `repeat(${rows}, 1fr)`, gap: 10 }}>
         {photos.map((src) => (
           <div key={src} style={{ position: 'relative', overflow: 'hidden' }}>
             <Photo src={src} style={{ inset: 0, width: '100%', height: '100%' }} />
@@ -489,7 +510,7 @@ function SlideDetails({ i }: { i: DesignInput }) {
       <div style={{ position: 'absolute', left: 520, right: 64, top: 56, bottom: 70, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={kicker(i, 12)}>{t(i, 'About the property', 'Sobre la propiedad')}</div>
         <div style={{ ...heading(i), fontSize: 30, lineHeight: 1.1 }}>{titleOf(i)}</div>
-        <div style={{ fontSize: 14, lineHeight: 1.65, whiteSpace: 'pre-line', ...clamp(13) }}>{pick(i, i.ctx.property.description)}</div>
+        <div style={{ fontSize: 14, lineHeight: 1.65, whiteSpace: 'pre-line', ...clamp(13) }}>{plainText(pick(i, i.ctx.property.description))}</div>
         {i.options.showFeatures && features.length > 0 && <div style={{ fontSize: 13, lineHeight: 1.6, opacity: 0.8, ...clamp(4) }}>{features.join('  ·  ')}</div>}
       </div>
       <Footer i={i} w={w} />
@@ -685,6 +706,13 @@ export function captionValues(i: DesignInput) {
     bedrooms: p.bedrooms ? String(p.bedrooms) : '',
     bathrooms: p.bathrooms ? String(p.bathrooms) : '',
     area: p.builtArea ? `${num(i, p.builtArea)} m²` : '',
+    rooms: [
+      p.bedrooms ? `${p.bedrooms} ${t(i, p.bedrooms === 1 ? 'bedroom' : 'bedrooms', p.bedrooms === 1 ? 'dormitorio' : 'dormitorios')}` : '',
+      p.bathrooms ? `${p.bathrooms} ${t(i, p.bathrooms === 1 ? 'bathroom' : 'bathrooms', p.bathrooms === 1 ? 'baño' : 'baños')}` : '',
+      p.builtArea ? `${num(i, p.builtArea)} m²` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
     energy: energyOf(i),
     reference: p.reference,
     url: i.url ?? '',

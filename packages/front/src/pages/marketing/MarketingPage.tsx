@@ -269,9 +269,9 @@ function TemplatesTab({ settings }: { settings: StudioSettings }) {
 function ColorField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled: boolean }) {
   return (
     <Field label={label}>
-      <div className="row" style={{ gap: 8 }}>
-        <input type="color" value={HEX_COLOR.test(value) ? value : '#000000'} disabled={disabled} onChange={(e) => onChange(e.target.value.toUpperCase())} style={{ width: 44, height: 38, padding: 2, border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} />
-        <input className="input" value={value} disabled={disabled} maxLength={7} onChange={(e) => onChange(e.target.value)} />
+      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+        <input type="color" value={HEX_COLOR.test(value) ? value : '#000000'} disabled={disabled} onChange={(e) => onChange(e.target.value.toUpperCase())} style={{ flex: 'none', width: 44, height: 38, padding: 2, border: '1px solid var(--line)', borderRadius: 8, background: '#fff' }} />
+        <input className="input" style={{ flex: 1, minWidth: 0 }} value={value} disabled={disabled} maxLength={7} onChange={(e) => onChange(e.target.value)} />
       </div>
     </Field>
   );

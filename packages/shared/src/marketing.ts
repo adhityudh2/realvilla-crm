@@ -92,6 +92,7 @@ export const CAPTION_FIELDS = [
   'bedrooms',
   'bathrooms',
   'area',
+  'rooms',
   'energy',
   'reference',
   'url',
@@ -113,7 +114,7 @@ export const fillCaption = (pattern: string, values: Partial<Record<CaptionField
 
 export interface TemplateDefinition {
   key: string;
-  name: string;
+  name: Pair;
   kind: TemplateKind;
   theme: TemplateTheme;
   layout: TemplateLayout;
@@ -125,21 +126,21 @@ export interface TemplateDefinition {
 
 const SOCIAL_FORMATS: MarketingFormat[] = ['ig_square', 'ig_portrait', 'ig_carousel', 'story', 'fb_post'];
 const caption = (en: string, es: string) => ({
-  captionEn: `${en}\n\n{title} in {town}\n{bedrooms} bedrooms · {bathrooms} bathrooms · {area}\n{price}\nEnergy rating: {energy}\nRef. {reference}\n\nMore at {url}\n\n#realestate #tenerife #{agency} #propertyforsale`,
-  captionEs: `${es}\n\n{title} en {town}\n{bedrooms} dormitorios · {bathrooms} baños · {area}\n{price}\nCertificado energético: {energy}\nRef. {reference}\n\nMás en {url}\n\n#inmobiliaria #tenerife #{agency} #casaenventa`,
+  captionEn: `${en}\n\n{title} in {town}\n{rooms}\n{price}\nEnergy rating: {energy}\nRef. {reference}\n\nMore at {url}\n\n#realestate #tenerife #{agency} #propertyforsale`,
+  captionEs: `${es}\n\n{title} en {town}\n{rooms}\n{price}\nCertificado energético: {energy}\nRef. {reference}\n\nMás en {url}\n\n#inmobiliaria #tenerife #{agency} #casaenventa`,
 });
 
 /** Agency templates made on first start; the admin can change or remove them. */
 export const DEFAULT_TEMPLATES: TemplateDefinition[] = [
-  { key: 'just_listed', name: 'Just listed', kind: 'social', theme: 'just_listed', layout: 'classic', formats: SOCIAL_FORMATS, ...caption('✨ Just listed', '✨ Nueva en venta') },
-  { key: 'price_reduced', name: 'Price reduced', kind: 'social', theme: 'price_reduced', layout: 'framed', formats: SOCIAL_FORMATS, ...caption('Price reduced', 'Precio rebajado') },
-  { key: 'open_house', name: 'Open house', kind: 'social', theme: 'open_house', layout: 'split', formats: SOCIAL_FORMATS, ...caption('Open house', 'Jornada de puertas abiertas') },
-  { key: 'reserved', name: 'Reserved', kind: 'social', theme: 'reserved', layout: 'framed', formats: SOCIAL_FORMATS, options: { showPrice: false, showQr: false }, ...caption('Reserved', 'Reservada') },
-  { key: 'sold', name: 'Sold', kind: 'social', theme: 'sold', layout: 'framed', formats: SOCIAL_FORMATS, options: { showPrice: false, showQr: false }, ...caption('Sold', 'Vendida') },
-  { key: 'featured', name: 'Featured', kind: 'social', theme: 'featured', layout: 'classic', formats: SOCIAL_FORMATS, ...caption('Featured property', 'Propiedad destacada') },
-  { key: 'brochure', name: 'Property brochure', kind: 'brochure', theme: 'featured', layout: 'classic', formats: ['brochure'], captionEn: '', captionEs: '' },
-  { key: 'presentation', name: 'Meeting presentation', kind: 'presentation', theme: 'featured', layout: 'classic', formats: ['presentation'], captionEn: '', captionEs: '' },
-  { key: 'valuation', name: 'Owner valuation pack', kind: 'valuation', theme: 'featured', layout: 'classic', formats: ['valuation'], options: { showQr: false }, captionEn: '', captionEs: '' },
+  { key: 'just_listed', name: { en: 'Just listed', es: 'Nueva en venta' }, kind: 'social', theme: 'just_listed', layout: 'classic', formats: SOCIAL_FORMATS, ...caption('✨ Just listed', '✨ Nueva en venta') },
+  { key: 'price_reduced', name: { en: 'Price reduced', es: 'Precio rebajado' }, kind: 'social', theme: 'price_reduced', layout: 'framed', formats: SOCIAL_FORMATS, ...caption('Price reduced', 'Precio rebajado') },
+  { key: 'open_house', name: { en: 'Open house', es: 'Puertas abiertas' }, kind: 'social', theme: 'open_house', layout: 'split', formats: SOCIAL_FORMATS, ...caption('Open house', 'Jornada de puertas abiertas') },
+  { key: 'reserved', name: { en: 'Reserved', es: 'Reservada' }, kind: 'social', theme: 'reserved', layout: 'framed', formats: SOCIAL_FORMATS, options: { showPrice: false, showQr: false }, ...caption('Reserved', 'Reservada') },
+  { key: 'sold', name: { en: 'Sold', es: 'Vendida' }, kind: 'social', theme: 'sold', layout: 'framed', formats: SOCIAL_FORMATS, options: { showPrice: false, showQr: false }, ...caption('Sold', 'Vendida') },
+  { key: 'featured', name: { en: 'Featured', es: 'Destacada' }, kind: 'social', theme: 'featured', layout: 'classic', formats: SOCIAL_FORMATS, ...caption('Featured property', 'Propiedad destacada') },
+  { key: 'brochure', name: { en: 'Property brochure', es: 'Folleto del inmueble' }, kind: 'brochure', theme: 'featured', layout: 'classic', formats: ['brochure'], captionEn: '', captionEs: '' },
+  { key: 'presentation', name: { en: 'Meeting presentation', es: 'Presentación para reuniones' }, kind: 'presentation', theme: 'featured', layout: 'classic', formats: ['presentation'], captionEn: '', captionEs: '' },
+  { key: 'valuation', name: { en: 'Owner valuation pack', es: 'Dossier de valoración' }, kind: 'valuation', theme: 'featured', layout: 'classic', formats: ['valuation'], options: { showQr: false }, captionEn: '', captionEs: '' },
 ];
 
 // ---------- brand kit ----------

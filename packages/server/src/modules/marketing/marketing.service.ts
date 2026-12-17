@@ -283,9 +283,11 @@ export class MarketingService implements OnModuleInit {
   async seedTemplates() {
     const repo = this.db.getRepository(MarketingTemplate);
     if (await repo.count({ where: { scope: 'agency' } })) return;
+    // Named in the agency's own language; the admin can rename them.
+    const { defaultLocale } = await this.settings.getAgency();
     await repo.insert(
       DEFAULT_TEMPLATES.map((d) => ({
-        name: d.name,
+        name: d.name[defaultLocale] || d.name.en,
         scope: 'agency' as const,
         ownerUserId: null,
         kind: d.kind,
