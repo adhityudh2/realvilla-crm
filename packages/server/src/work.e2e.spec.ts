@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken } from '@nestjs/typeorm';
-import { emptySearchCriteria } from '@realvilla/shared';
+import { emptySearchCriteria, ymdInZone } from '@realvilla/shared';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
@@ -171,7 +171,7 @@ describe('Phase 3: calendar, tasks, follow-ups and matching', () => {
   // ---------- tasks ----------
 
   it('lets an agent plan their own day', async () => {
-    const t = await as('agent').post('/api/tasks', { title: 'Llamar a Ana', dueAt: new Date().toISOString().slice(0, 10), objectKey: 'buyer', recordId: ana.id }).expect(201);
+    const t = await as('agent').post('/api/tasks', { title: 'Llamar a Ana', dueAt: ymdInZone(new Date(), 'Europe/Madrid'), objectKey: 'buyer', recordId: ana.id }).expect(201);
     expect(t.body).toMatchObject({ assigneeId: userId.agent, status: 'open', record: { id: ana.id } });
     const today = await as('agent').get('/api/tasks?view=today').expect(200);
     expect(today.body.map((x: any) => x.id)).toContain(t.body.id);

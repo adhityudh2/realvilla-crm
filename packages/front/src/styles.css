@@ -133,6 +133,7 @@ table.table { width: 100%; border-collapse: collapse; }
 .page { padding: 28px 32px 60px; max-width: 1180px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .page-head p { color: var(--ink-3); margin-top: 4px; }
+@media (min-width: 901px) { .page-head { padding-right: 52px; } }
 
 /* ---------- settings ---------- */
 .settings { display: grid; grid-template-columns: 210px 1fr; gap: 28px; align-items: start; }
@@ -308,3 +309,35 @@ table.table { width: 100%; border-collapse: collapse; }
 .figure-list dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .figure-list .total { font-weight: 700; color: var(--ink); }
 .report-frame { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+
+/* Marketing studio: a full-screen workspace with the controls on the left and the drawn pages on the right. */
+.studio { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: 360px 1fr; background: #ecebe6; }
+.studio-side { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
+.studio-main { overflow: auto; padding: 28px; }
+.studio-pages { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; justify-content: center; }
+.studio-page { flex: none; overflow: hidden; background: #fff; box-shadow: 0 2px 12px rgb(0 0 0 / 14%); }
+.photo-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.photo-pick button { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; aspect-ratio: 1; background: var(--bg); cursor: pointer; opacity: 0.55; }
+.photo-pick button.on { border-color: var(--gold-dark); opacity: 1; }
+.photo-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-pick .n { position: absolute; top: 3px; left: 3px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: var(--ink); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+
+/* Marketing library */
+.asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.asset-card { overflow: hidden; display: flex; flex-direction: column; }
+.asset-thumbs { position: relative; aspect-ratio: 1; background: var(--bg); border-bottom: 1px solid var(--line); }
+.asset-thumb { width: 100%; height: 100%; object-fit: contain; display: block; }
+.asset-thumb.doc { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--ink-3); font-weight: 600; letter-spacing: 0.08em; }
+.asset-count { position: absolute; right: 8px; bottom: 8px; padding: 1px 8px; border-radius: 99px; background: rgb(0 0 0 / 70%); color: #fff; font-size: 12px; }
+.asset-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.asset-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.asset-review { display: flex; gap: 8px; overflow-x: auto; }
+.asset-review img { height: 260px; width: auto; border: 1px solid var(--line); border-radius: 6px; }
+.caption-box { margin: 0; padding: 10px 12px; max-height: 200px; overflow: auto; white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.brand-preview { padding: 22px 24px; border: 1px solid var(--line); border-radius: var(--radius); }
+
+@media (max-width: 900px) {
+  .studio { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .studio-side { max-height: 55vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .studio-main { padding: 14px; }
+}

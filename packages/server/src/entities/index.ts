@@ -41,6 +41,13 @@ import type {
   DocumentStatus,
   OfferParty,
   OfferStatus,
+  AssetStatus,
+  MarketingFormat,
+  TemplateKind,
+  TemplateLayout,
+  TemplateOptions,
+  TemplateScope,
+  TemplateTheme,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -791,6 +798,60 @@ export class DocumentVersion {
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
+/** A marketing template: the agency's (made by the admin, used by all) or one person's. */
+@Entity('marketing_template')
+export class MarketingTemplate {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column() name: string;
+  @Index() @Column({ type: 'varchar' }) scope: TemplateScope;
+  /** The person a personal template belongs to. */
+  @Index() @Column({ type: 'uuid', nullable: true }) ownerUserId: string | null;
+  @Column({ type: 'varchar' }) kind: TemplateKind;
+  @Column({ type: 'varchar' }) theme: TemplateTheme;
+  @Column({ type: 'varchar' }) layout: TemplateLayout;
+  @Column({ type: 'jsonb', default: [] }) formats: MarketingFormat[];
+  @Column({ type: 'jsonb', default: {} }) options: Partial<TemplateOptions>;
+  @Column({ type: 'text', default: '' }) captionEn: string;
+  @Column({ type: 'text', default: '' }) captionEs: string;
+  @Column({ type: 'uuid', nullable: true }) copiedFromId: string | null;
+  @Column({ default: false }) archived: boolean;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** One picture or PDF made in the studio, kept in the marketing library. */
+@Entity('marketing_asset')
+@Index(['propertyId', 'createdAt'])
+export class MarketingAsset {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column('uuid') propertyId: string;
+  @Column({ type: 'uuid', nullable: true }) templateId: string | null;
+  @Column({ default: '' }) templateName: string;
+  @Column({ type: 'varchar' }) kind: TemplateKind;
+  @Column({ type: 'varchar' }) format: MarketingFormat;
+  @Column({ type: 'varchar', default: 'es' }) locale: 'en' | 'es';
+  /** Pictures made together (a carousel, or several sizes at once) share a set. */
+  @Index() @Column('uuid') setId: string;
+  /** Slide number within a carousel, from 1. */
+  @Column({ default: 1 }) position: number;
+  @Column({ default: '' }) title: string;
+  @Column({ type: 'text', default: '' }) caption: string;
+  @Index() @Column({ type: 'varchar', default: 'ready' }) status: AssetStatus;
+  @Column({ type: 'text', nullable: true }) reviewNote: string | null;
+  @Column({ type: 'uuid', nullable: true }) reviewedById: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) reviewedAt: Date | null;
+  @Column('uuid') fileId: string;
+  @Column() fileName: string;
+  @Column() mimeType: string;
+  @Column() size: number;
+  @Column({ type: 'int', nullable: true }) width: number | null;
+  @Column({ type: 'int', nullable: true }) height: number | null;
+  @Column({ type: 'int', nullable: true }) pages: number | null;
+  @Index() @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 export const ENTITIES = [
   Role,
   User,
@@ -829,4 +890,6 @@ export const ENTITIES = [
   DealOffer,
   RecordDocument,
   DocumentVersion,
+  MarketingTemplate,
+  MarketingAsset,
 ];

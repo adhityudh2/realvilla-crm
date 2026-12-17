@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { emptyMedia, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useSession } from '../../auth';
@@ -9,6 +9,7 @@ import { PropertyMatches } from '../work/Matches';
 import { RecordEvents, RecordTasks } from '../work/shared';
 import { RecordDeals } from '../deals/shared';
 import { RecordDocuments } from '../documents/shared';
+import { AssetLibrary } from '../marketing/Library';
 import type { FieldMeta } from '../../types';
 import { Avatar, ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { FieldInput } from '../../FieldInput';
@@ -30,6 +31,9 @@ import {
 type Draft = Record<string, unknown>;
 const NOT_IN_FORM = new Set(['reference', 'status', 'responsibleUserId', 'attributes', 'media']);
 
+/** The studio pulls in the picture and PDF libraries, so it loads only when opened. */
+const Studio = lazy(() => import('../marketing/Studio').then((m) => ({ default: m.Studio })));
+
 const TABS = [
   { key: 'listing', groups: ['general', 'listing'], en: 'Listing', es: 'Anuncio' },
   { key: 'content', groups: ['content'], en: 'Text', es: 'Textos' },
@@ -42,6 +46,7 @@ const TABS = [
   { key: 'work', groups: [] as string[], en: 'Tasks and appointments', es: 'Tareas y citas' },
   { key: 'deals', groups: [] as string[], en: 'Deals', es: 'Operaciones' },
   { key: 'documents', groups: [] as string[], en: 'Documents', es: 'Documentos' },
+  { key: 'marketing', groups: [] as string[], en: 'Marketing', es: 'Marketing' },
   { key: 'team', groups: [] as string[], en: 'Team', es: 'Equipo' },
   { key: 'history', groups: [] as string[], en: 'History', es: 'Historial' },
 ] as const;
@@ -344,6 +349,7 @@ export function PropertyDetailPage() {
   const [draft, setDraft] = useState<Draft>({});
   const { can } = useSession();
   const [tab, setTab] = useState<string>('listing');
+  const [studio, setStudio] = useState<'social' | 'brochure' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const p = q.data;
 
@@ -422,6 +428,7 @@ export function PropertyDetailPage() {
     if (t.key === 'work') return can('task', 'view') || can('event', 'view');
     if (t.key === 'deals') return can('deal', 'view');
     if (t.key === 'documents') return can('document', 'view');
+    if (t.key === 'marketing') return can('template', 'view');
     return t.groups.some(canReadGroup);
   });
   const currentTab = visibleTabs.find((t) => t.key === tab) ?? visibleTabs[0]!;
@@ -474,6 +481,9 @@ export function PropertyDetailPage() {
               </select>
             )}
             <span className="small muted">{tx('Since', 'Desde')} {formatDate(p.statusChangedAt)}</span>
+            {can('template', 'view') && (
+              <button className="btn small" onClick={() => setStudio('brochure')}>{tx('Create brochure', 'Crear folleto')}</button>
+            )}
           </div>
           <ErrorAlert error={changeStatus.error} />
         </div>
@@ -524,6 +534,7 @@ export function PropertyDetailPage() {
         )}
         {currentTab.key === 'deals' && <RecordDeals filter={{ propertyId: p.id }} defaults={{ property: { id: p.id, name: [p.reference, p.titleEs || p.titleEn].filter(Boolean).join(' · ') } }} />}
         {currentTab.key === 'documents' && <RecordDocuments objectKey="property" recordId={p.id} canAdd={p.permissions.edit} />}
+        {currentTab.key === 'marketing' && <AssetLibrary propertyId={p.id} onCreate={() => setStudio('social')} />}
         {currentTab.key === 'team' && <TeamTab p={p} onSaved={setSaved} />}
         {currentTab.key === 'history' && <HistoryTab p={p} />}
         {!['characteristics', 'media', 'other', 'team', 'history'].includes(currentTab.key) && currentTab.groups.map((g) => renderGroup(g))}
@@ -560,6 +571,11 @@ export function PropertyDetailPage() {
           <p>{tx(`${p.reference} will be deleted. Its reference number is not reused.`, `${p.reference} se eliminará. Su número de referencia no se reutiliza.`)}</p>
           <ErrorAlert error={remove.error} />
         </Modal>
+      )}
+      {studio && (
+        <Suspense fallback={<div className="studio"><Loading /></div>}>
+          <Studio propertyId={p.id} kind={studio} onClose={() => setStudio(null)} />
+        </Suspense>
       )}
     </div>
   );

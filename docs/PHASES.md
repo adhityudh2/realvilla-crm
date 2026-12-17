@@ -10,7 +10,7 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | Built, waiting for review. Google and Outlook calendar sync comes with the integrations in phase 7 |
 | **Release 1** | First version used by the team | | |
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
-| 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | |
+| 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook comes with the integrations in phase 7 |
 | 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | |
 | 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | |
 
@@ -84,3 +84,19 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   its stage bar, offers, missing documents, key dates, commission split and timeline; the documents page with
   expiring documents; deals and documents tabs on buyers, owners and properties; the owner report with print to PDF
   and email; commission settings with split templates.
+
+## Phase 5 checks
+
+- API tests (`pnpm test`): the starter templates are added once and the financial advisor has no studio; templates
+  are the agency's or a person's own, an agent copies an agency template to change it and cannot edit the agency's
+  one; only roles that edit brand templates change the brand kit and upload the logo, and only an admin switches
+  approval on; the studio reads a property's details, photos (resized) and the agent; comparables come from similar
+  properties in the same area with the average price per m² and a suggested price; with approval on, an agent's
+  material waits and cannot be downloaded until a manager approves it, a request for changes needs a note and tells
+  the author, and a carousel is kept and deleted as one set.
+- Screens (staging, made-up demo data): the Marketing tab on a property with its library and the Create button; the
+  studio with Instagram square, portrait, carousel, story and Facebook sizes, three designs, six messages (just
+  listed, price reduced, open house, reserved, sold, featured), Spanish or English, photo choice and order, a QR code
+  to the listing, the caption filled from the property, download and save to the library; the brochure, the
+  presentation and the valuation pack as PDF; the Marketing page with the library (filters, approval, download,
+  caption copy), templates and the brand kit.

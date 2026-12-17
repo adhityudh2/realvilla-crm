@@ -1,0 +1,343 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  KIND_FORMATS,
+  LAYOUT_LABELS,
+  MARKETING_FORMATS,
+  TEMPLATE_KIND_LABELS,
+  TEMPLATE_LAYOUTS,
+  THEME_HEADLINES,
+  TEMPLATE_THEMES,
+  fillCaption,
+  withTemplateOptions,
+  type MarketingFormat,
+  type TemplateKind,
+  type TemplateLayout,
+  type TemplateTheme,
+} from '@realvilla/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../api';
+import { useI18n } from '../../i18n';
+import { ErrorAlert, Loading, useToast } from '../../ui';
+import { installBrandFonts } from './brand';
+import { captionValues, designPages, type DesignInput } from './designs';
+import { downloadBlob, downloadFiles, exportPages, type ExportedFile } from './exporter';
+import { ASSETS_KEY, logoUrl, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
+import type { AssetView, Comparables, StudioContext } from './types';
+
+const PREVIEW_WIDTH: Record<'image' | 'images' | 'pdf', number> = { image: 460, images: 300, pdf: 300 };
+const MAX_PHOTOS = 12;
+
+/** The QR code that leads to the listing on the website. */
+function useQr(url: string | null, color: string) {
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (!url) return setQr(null);
+    import('qrcode')
+      .then((m) => m.toDataURL(url, { margin: 0, width: 360, errorCorrectionLevel: 'M', color: { dark: color, light: '#ffffff' } }))
+      .then((d) => live && setQr(d))
+      .catch(() => live && setQr(null));
+    return () => {
+      live = false;
+    };
+  }, [url, color]);
+  return qr;
+}
+
+export interface StudioProps {
+  propertyId: string;
+  kind?: TemplateKind;
+  onClose: () => void;
+}
+
+/**
+ * The marketing studio: pick a template and a size, the photos and the language, see it drawn with the property's
+ * data and the brand kit, then download it or keep it in the library.
+ */
+export function Studio({ propertyId, kind: startKind = 'social', onClose }: StudioProps) {
+  const { tx, pick, locale: uiLocale } = useI18n();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const formatLabel = useFormatLabel();
+  const ctxQ = useQuery({ queryKey: ['marketing', 'context', propertyId], queryFn: () => api.get<StudioContext>(`/marketing/properties/${propertyId}/context`) });
+  const settingsQ = useMarketingSettings();
+  const templatesQ = useTemplates();
+  const [kind, setKind] = useState<TemplateKind>(startKind);
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [format, setFormat] = useState<MarketingFormat>(KIND_FORMATS[startKind][0]!);
+  const [locale, setLocale] = useState<'en' | 'es'>(uiLocale === 'en' ? 'en' : 'es');
+  const [theme, setTheme] = useState<TemplateTheme>('just_listed');
+  const [layout, setLayout] = useState<TemplateLayout>('classic');
+  const [headline, setHeadline] = useState('');
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [caption, setCaption] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'download' | 'save' | null>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => installBrandFonts(), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, busy]);
+
+  const ctx = ctxQ.data;
+  const settings = settingsQ.data;
+  const templates = useMemo(() => (templatesQ.data ?? []).filter((t) => t.kind === kind), [templatesQ.data, kind]);
+  const template = templates.find((t) => t.id === templateId) ?? templates[0] ?? null;
+
+  // A new template brings its theme, layout and sizes.
+  useEffect(() => {
+    if (!template) return;
+    setTemplateId(template.id);
+    setTheme(template.theme);
+    setLayout(template.layout);
+    setHeadline('');
+    setCaption(null);
+    if (!template.formats.includes(format)) setFormat(template.formats[0] ?? KIND_FORMATS[kind][0]!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [template?.id]);
+
+  const comparablesQ = useQuery({
+    queryKey: ['marketing', 'comparables', propertyId],
+    queryFn: () => api.get<Comparables>(`/marketing/properties/${propertyId}/comparables`),
+    enabled: format === 'valuation',
+  });
+
+  const photos = ctx?.photos ?? [];
+  const order = chosen ?? photos.slice(0, 8).map((p) => p.key);
+  const photoUrls = order.map((k) => photos.find((p) => p.key === k)).filter((p): p is NonNullable<typeof p> => !!p).map((p) => `${p.url}?w=1600`);
+  const url = ctx?.property.websiteUrl ? ctx.property.websiteUrl[locale] : null;
+  const qr = useQr(url, settings?.brand.primaryColor ?? '#111111');
+
+  const input: DesignInput | null =
+    ctx && settings && template
+      ? {
+          ctx,
+          brand: settings.brand,
+          agencyName: settings.agencyName,
+          logoUrl: logoUrl(settings),
+          theme,
+          layout,
+          options: { ...withTemplateOptions(template.options), ...(headline ? (locale === 'es' ? { headlineEs: headline } : { headlineEn: headline }) : {}) },
+          locale,
+          photos: photoUrls,
+          qr,
+          url,
+          comparables: comparablesQ.data ?? null,
+        }
+      : null;
+  const pages = input ? designPages(format, input) : [];
+  const f = MARKETING_FORMATS[format];
+  const scale = PREVIEW_WIDTH[f.output] / f.width;
+  const pattern = template ? (locale === 'es' ? template.captionEs : template.captionEn) : '';
+  const filledCaption = input && pattern ? fillCaption(pattern, captionValues(input)) : '';
+  const text = caption ?? filledCaption;
+  const baseName = ctx ? `${ctx.property.reference}-${format}-${locale}` : 'marketing';
+  const title = ctx && template ? `${pick(TEMPLATE_KIND_LABELS[kind].en, TEMPLATE_KIND_LABELS[kind].es)} · ${template.name} · ${ctx.property.reference}` : '';
+
+  const render = async (): Promise<ExportedFile[]> => {
+    const nodes = Array.from(pagesRef.current?.querySelectorAll<HTMLElement>('[data-page] > div > div > div') ?? []);
+    return exportPages(format, nodes, baseName);
+  };
+
+  const download = async () => {
+    setBusy('download');
+    try {
+      const files = await render();
+      if (files.length === 1) downloadBlob(files[0]!.blob, files[0]!.name);
+      else await downloadFiles(files, baseName, text || undefined);
+    } catch {
+      toast(tx('Could not make the file. Try again.', 'No se ha podido crear el archivo. Inténtalo de nuevo.'), true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const save = useMutation({
+    mutationFn: async () => {
+      setBusy('save');
+      try {
+        const files = await render();
+        const body = new FormData();
+        body.append('meta', JSON.stringify({ propertyId, templateId: template?.id ?? null, format, locale, title, caption: text, width: f.width, height: f.height, pages: f.output === 'pdf' ? pages.length : null }));
+        for (const file of files) body.append('files', file.blob, file.name);
+        return await api.form<AssetView[]>('/marketing/assets', body);
+      } finally {
+        setBusy(null);
+      }
+    },
+    onSuccess: (saved) => {
+      qc.invalidateQueries({ queryKey: ASSETS_KEY });
+      toast(saved[0]?.status === 'pending' ? tx('Saved. It waits for approval before it can be downloaded.', 'Guardado. Queda pendiente de aprobación antes de poder descargarse.') : tx('Saved to the library', 'Guardado en la biblioteca'));
+    },
+  });
+
+  const copyCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(tx('Caption copied', 'Texto copiado'));
+    } catch {
+      toast(tx('Select the text and copy it.', 'Selecciona el texto y cópialo.'), true);
+    }
+  };
+
+  const togglePhoto = (key: string) => {
+    const now = order.includes(key) ? order.filter((k) => k !== key) : order.length < MAX_PHOTOS ? [...order, key] : order;
+    setChosen(now);
+  };
+  const moveFirst = (key: string) => setChosen([key, ...order.filter((k) => k !== key)]);
+
+  const loading = ctxQ.isLoading || settingsQ.isLoading || templatesQ.isLoading;
+  const error = ctxQ.error || settingsQ.error || templatesQ.error;
+
+  return (
+    <div className="studio" role="dialog" aria-modal="true" aria-label={tx('Marketing studio', 'Estudio de marketing')}>
+      <aside className="studio-side">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 style={{ margin: 0 }}>{tx('Marketing studio', 'Estudio de marketing')}</h2>
+          <button className="btn ghost small" onClick={onClose} disabled={!!busy} aria-label={tx('Close', 'Cerrar')}>✕</button>
+        </div>
+        {ctx && <div className="small muted">{ctx.property.reference} · {pick(ctx.property.title.en, ctx.property.title.es)}</div>}
+        <ErrorAlert error={error} />
+        {loading && <Loading />}
+        {ctx && settings && (
+          <>
+            <div className="seg" role="group" aria-label={tx('What to make', 'Qué crear')} style={{ flexWrap: 'wrap' }}>
+              {(Object.keys(KIND_FORMATS) as TemplateKind[]).map((k) => (
+                <button
+                  key={k}
+                  className={kind === k ? 'active' : ''}
+                  onClick={() => {
+                    setKind(k);
+                    setTemplateId(null);
+                    setFormat(KIND_FORMATS[k][0]!);
+                  }}
+                >
+                  {pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es)}
+                </button>
+              ))}
+            </div>
+            <label className="field">
+              <span>{tx('Template', 'Plantilla')}</span>
+              <select className="input" value={template?.id ?? ''} onChange={(e) => setTemplateId(e.target.value)}>
+                {templates.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                    {t.scope === 'personal' ? ` (${tx('mine', 'mía')})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!template && <p className="small muted">{tx('There is no template of this kind yet.', 'Aún no hay plantillas de este tipo.')}</p>}
+            {template && kind === 'social' && (
+              <label className="field">
+                <span>{tx('Size', 'Tamaño')}</span>
+                <select className="input" value={format} onChange={(e) => setFormat(e.target.value as MarketingFormat)}>
+                  {template.formats.map((fm) => (
+                    <option key={fm} value={fm}>
+                      {formatLabel(fm)} · {MARKETING_FORMATS[fm].width}×{MARKETING_FORMATS[fm].height}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <div className="grid2" style={{ gap: 10 }}>
+              <label className="field">
+                <span>{tx('Language', 'Idioma')}</span>
+                <select className="input" value={locale} onChange={(e) => setLocale(e.target.value as 'en' | 'es')}>
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                </select>
+              </label>
+              {kind === 'social' && (
+                <label className="field">
+                  <span>{tx('Design', 'Diseño')}</span>
+                  <select className="input" value={layout} onChange={(e) => setLayout(e.target.value as TemplateLayout)}>
+                    {TEMPLATE_LAYOUTS.map((l) => <option key={l} value={l}>{pick(LAYOUT_LABELS[l].en, LAYOUT_LABELS[l].es)}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+            {kind !== 'valuation' && (
+              <div className="grid2" style={{ gap: 10 }}>
+                <label className="field">
+                  <span>{tx('Message', 'Mensaje')}</span>
+                  <select className="input" value={theme} onChange={(e) => setTheme(e.target.value as TemplateTheme)}>
+                    {TEMPLATE_THEMES.map((th) => <option key={th} value={th}>{pick(THEME_HEADLINES[th].en, THEME_HEADLINES[th].es)}</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{tx('Own headline', 'Titular propio')}</span>
+                  <input className="input" value={headline} maxLength={80} placeholder={pick(THEME_HEADLINES[theme].en, THEME_HEADLINES[theme].es)} onChange={(e) => setHeadline(e.target.value)} />
+                </label>
+              </div>
+            )}
+            <div className="field">
+              <span>
+                {tx('Photos', 'Fotos')} <small className="muted">{tx('Tap to add or remove. The first is the main one; double tap to make it first.', 'Toca para añadir o quitar. La primera es la principal; doble toque para ponerla primera.')}</small>
+              </span>
+              {photos.length === 0 ? (
+                <p className="small muted">{tx('This property has no photos yet.', 'Este inmueble aún no tiene fotos.')}</p>
+              ) : (
+                <div className="photo-pick">
+                  {photos.map((p) => {
+                    const n = order.indexOf(p.key);
+                    return (
+                      <button key={p.key} type="button" className={n >= 0 ? 'on' : ''} onClick={() => togglePhoto(p.key)} onDoubleClick={() => moveFirst(p.key)} aria-pressed={n >= 0}>
+                        <img src={`${p.url}?w=300`} alt="" loading="lazy" />
+                        {n >= 0 && <span className="n">{n + 1}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            {!url && <p className="small muted">{tx('The QR code and link appear once the listing is live on the website.', 'El código QR y el enlace aparecen cuando el anuncio está publicado en la web.')}</p>}
+            {kind === 'social' && (
+              <label className="field">
+                <span>{tx('Caption', 'Texto de la publicación')}</span>
+                <textarea className="input" rows={8} value={text} onChange={(e) => setCaption(e.target.value)} />
+              </label>
+            )}
+            {format === 'valuation' && comparablesQ.data && !comparablesQ.data.comparables.length && (
+              <p className="small muted">{tx('No similar properties found yet, so the pack shows no price range.', 'Aún no hay inmuebles parecidos, así que el dossier no muestra un rango de precio.')}</p>
+            )}
+            <ErrorAlert error={save.error} />
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 'auto' }}>
+              <button className="btn primary" disabled={!input || !!busy} onClick={download}>
+                {busy === 'download' ? tx('Making…', 'Creando…') : f.output === 'pdf' ? tx('Download PDF', 'Descargar PDF') : tx('Download', 'Descargar')}
+              </button>
+              <button className="btn" disabled={!input || !!busy} onClick={() => save.mutate()}>
+                {busy === 'save' ? tx('Saving…', 'Guardando…') : tx('Save to library', 'Guardar en la biblioteca')}
+              </button>
+              {kind === 'social' && text && (
+                <button className="btn ghost" onClick={copyCaption}>
+                  {tx('Copy caption', 'Copiar texto')}
+                </button>
+              )}
+            </div>
+            {kind === 'social' && (
+              <p className="small muted">
+                {tx('Post it from your phone: download the picture and paste the caption. Publishing straight to Instagram and Facebook comes later.', 'Publícalo desde el móvil: descarga la imagen y pega el texto. Publicar directamente en Instagram y Facebook llegará más adelante.')}
+              </p>
+            )}
+          </>
+        )}
+      </aside>
+      <main className="studio-main" ref={pagesRef}>
+        {input && (
+          <div className="studio-pages">
+            {pages.map((p, n) => (
+              <div key={n} data-page className="studio-page" style={{ width: p.width * scale, height: p.height * scale }}>
+                <div style={{ transform: `scale(${scale})`, transformOrigin: '0 0', width: p.width, height: p.height }}>
+                  <div>{p.node}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

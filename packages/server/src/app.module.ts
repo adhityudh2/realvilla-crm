@@ -49,6 +49,8 @@ import { DocumentsController } from './modules/documents/documents.controller';
 import { DocumentsService } from './modules/documents/documents.service';
 import { OwnerReportController } from './modules/reports/owner-report.controller';
 import { OwnerReportService } from './modules/reports/owner-report.service';
+import { MarketingController } from './modules/marketing/marketing.controller';
+import { MarketingService } from './modules/marketing/marketing.service';
 
 @Module({
   imports: [
@@ -79,6 +81,7 @@ import { OwnerReportService } from './modules/reports/owner-report.service';
     DealsController,
     DocumentsController,
     OwnerReportController,
+    MarketingController,
   ],
   providers: [
     AuditService,
@@ -105,6 +108,7 @@ import { OwnerReportService } from './modules/reports/owner-report.service';
     DealsService,
     DocumentsService,
     OwnerReportService,
+    MarketingService,
     { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
