@@ -2,9 +2,9 @@ name: UI screenshots
 
 # Runs the CRM with made-up demo data and photographs the main screens, so the UI can be checked
 # without running it locally. Properties come from the public website, read only; no Sanity writes.
-# The pictures are kept in docs/screenshots on the pull request's branch.
+# The staging copy on Vercel shows the live UI, so this only runs when started by hand (Actions, UI screenshots,
+# Run workflow). The pictures are kept in docs/screenshots on the chosen branch.
 on:
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.head_ref || github.ref }}
+          ref: ${{ github.ref }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -74,8 +74,7 @@ jobs:
         if: failure()
         run: tail -100 "$RUNNER_TEMP/server.log"; tail -50 "$RUNNER_TEMP/front.log"
       - name: Keep the pictures in docs/screenshots
-        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
-        run: |
+                run: |
           rm -rf docs/screenshots
           mkdir -p docs/screenshots
           cp "$RUNNER_TEMP"/shots/*.png "$RUNNER_TEMP"/shots/shots.json docs/screenshots/

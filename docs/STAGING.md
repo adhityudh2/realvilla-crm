@@ -3,6 +3,9 @@
 A clickable copy of the CRM for review, with made-up demo data. It is not the real CRM: every deploy wipes its
 database and fills it again with demo data.
 
+The live staging copy is the Vercel project `realvilla-crm-front`: https://realvilla-crm-front.vercel.app. It deploys
+`main` automatically.
+
 ## How it is built
 
 - `vercel.json`: the React app is served from `packages/front/dist`; every `/api/...` request goes to one
@@ -23,7 +26,7 @@ database and fills it again with demo data.
 
 | Name | Value | Secret |
 |---|---|---|
-| `DATABASE_URL` | Connection string of the staging Neon database (with `sslmode=require`) | yes |
+| `DATABASE_URL` | Connection string of the staging Neon database (with `sslmode=require`). The database name must not be `realvilla_crm`: the demo seed refuses that name, because every deploy wipes the database. The live staging uses `realvilla_demo` | yes |
 | `APP_SECRET` | A random string of 48 characters or more, made once | yes |
 | `DEMO_PASSWORD` | The password for signing in to the demo accounts, 12 characters or more | yes |
 | `SANITY_API_TOKEN` | Sanity token that can write to the `crm-dev` dataset | yes |
