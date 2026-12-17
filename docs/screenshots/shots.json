@@ -17,7 +17,7 @@
   {
     "file": "04-property-detail.png",
     "who": "admin",
-    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
+    "url": "/properties/f28fa6c5-4289-4e26-9f2d-463b9acf97d1"
   },
   {
     "file": "05-buyers-list.png",
@@ -32,7 +32,7 @@
   {
     "file": "07-buyer-detail.png",
     "who": "agent",
-    "url": "/buyers/2d2b6b74-53e9-46a6-abbc-1e4732eb3f7e"
+    "url": "/buyers/a02b4fdb-b344-42fa-b9e3-18d56e035ee6"
   },
   {
     "file": "08-owners.png",
@@ -107,17 +107,17 @@
   {
     "file": "22-buyer-matches.png",
     "who": "agent",
-    "url": "/buyers/2d2b6b74-53e9-46a6-abbc-1e4732eb3f7e"
+    "url": "/buyers/a02b4fdb-b344-42fa-b9e3-18d56e035ee6"
   },
   {
     "file": "23-buyer-tasks-appointments.png",
     "who": "agent",
-    "url": "/buyers/2d2b6b74-53e9-46a6-abbc-1e4732eb3f7e"
+    "url": "/buyers/a02b4fdb-b344-42fa-b9e3-18d56e035ee6"
   },
   {
     "file": "24-property-buyers.png",
     "who": "admin",
-    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
+    "url": "/properties/f28fa6c5-4289-4e26-9f2d-463b9acf97d1"
   },
   {
     "file": "25-settings-automations.png",
@@ -132,7 +132,7 @@
   {
     "file": "27-deal-detail.png",
     "who": "agent",
-    "url": "/deals/626f0323-1088-4a51-976e-1d5175f74f31"
+    "url": "/deals/bca178a2-2a36-4db0-8c96-e3ef27d77c49"
   },
   {
     "file": "28-commissions.png",
@@ -152,17 +152,17 @@
   {
     "file": "31-studio-post.png",
     "who": "manager",
-    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
+    "url": "/properties/f28fa6c5-4289-4e26-9f2d-463b9acf97d1"
   },
   {
     "file": "32-studio-brochure.png",
     "who": "manager",
-    "url": "/properties/ac6b57e5-edea-444c-a824-b4515cdf30b6"
+    "url": "/properties/f28fa6c5-4289-4e26-9f2d-463b9acf97d1"
   },
   {
     "file": "33-studio-agent.png",
     "who": "agent",
-    "url": "/properties/c9d4886c-80a6-4b5f-a9a7-ab7504e5b594"
+    "url": "/properties/871ca952-8aba-4d07-8a79-402469db41f5"
   },
   {
     "file": "34-marketing-library.png",
