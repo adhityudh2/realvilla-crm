@@ -30,6 +30,8 @@ import { UsersPage } from './pages/settings/Users';
 import { WebsitePage } from './pages/settings/Website';
 import { HomePage, Shell } from './pages/Shell';
 import { AutomationsPage } from './pages/settings/Automations';
+import { IntegrationsPage } from './pages/settings/Integrations';
+import { DocumentTemplatesPage } from './pages/settings/DocumentTemplates';
 import { CalendarPage } from './pages/work/Calendar';
 import { TasksPage } from './pages/work/Tasks';
 import './styles.css';
@@ -106,6 +108,8 @@ function App() {
           <Route path="automations" element={<RequireFlag flag="settings.manage"><AutomationsPage /></RequireFlag>} />
           <Route path="commissions" element={<RequireFlag flag="settings.manage"><CommissionsPage /></RequireFlag>} />
           <Route path="agency" element={<RequireFlag flag="settings.manage"><AgencyPage /></RequireFlag>} />
+          <Route path="integrations" element={<RequireFlag flag="settings.manage"><IntegrationsPage /></RequireFlag>} />
+          <Route path="document-templates" element={<RequireFlag flag="settings.manage"><DocumentTemplatesPage /></RequireFlag>} />
           <Route path="audit" element={<RequireFlag flag="audit.read"><AuditPage /></RequireFlag>} />
         </Route>
       </Route>

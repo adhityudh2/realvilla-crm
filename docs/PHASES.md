@@ -12,7 +12,7 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
 | 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook comes with the integrations in phase 7 |
 | 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | Built, waiting for review. The monthly summary email needs the email key (RESEND_API_KEY) to go out |
-| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | |
+| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds and document templates. Next: e-signature, WhatsApp Business, Google and Outlook calendar sync, Instagram and Facebook posting |
 
 ## Phase 0 checks
 
@@ -116,3 +116,17 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   same page for an agent with only their own figures; printing to PDF; the Excel download for an admin; Settings,
   Agency, Reports to switch the monthly email on or off and send last month's to yourself; the advisor's home page
   with their buyers and mortgage status, and a buyer's page as the advisor sees it.
+
+## Phase 7 checks (part 1)
+
+- API tests (`pnpm test`): only an admin sees and changes the integrations, and a saved key is never sent back, only
+  whether it is set; an integration cannot be switched on until its required fields are filled; each portal has its
+  own feed address with the agency's key, a wrong key or a portal that is switched off gets the same "not found", and
+  a new key stops the old addresses; only available or reserved properties with a price that were chosen for that
+  portal are in its feed; a document template is filled from the record through the same field permissions as the
+  record page, custom fields work, the sample wording is flagged, and each fill is in the activity log.
+- Screens (staging, made-up demo data): Settings, Integrations with each integration's switch, its settings, what
+  the agency needs to get from the provider, and the feed address for each portal with a copy button; Settings,
+  Document templates with the three starter templates (sample wording until the agency's lawyer replaces it), the
+  editor with the merge fields to click in; the Property portals box on a property; Create from a template in the
+  Documents tab of a property, buyer, owner or deal, with print and save as PDF in the documents.

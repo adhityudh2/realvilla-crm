@@ -17,6 +17,8 @@ export function SettingsLayout() {
     flag('settings.manage') && { to: 'automations', en: 'Automations', es: 'Automatizaciones' },
     flag('settings.manage') && { to: 'commissions', en: 'Commissions', es: 'Comisiones' },
     flag('settings.manage') && { to: 'agency', en: 'Agency', es: 'Agencia' },
+    flag('settings.manage') && { to: 'integrations', en: 'Integrations', es: 'Integraciones' },
+    flag('settings.manage') && { to: 'document-templates', en: 'Document templates', es: 'Plantillas de documentos' },
     flag('audit.read') && { to: 'audit', en: 'Activity log', es: 'Registro de actividad' },
   ].filter(Boolean) as { to: string; en: string; es: string }[];
   return (

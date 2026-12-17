@@ -40,6 +40,7 @@ export interface PropertyDetail extends Record<string, unknown> {
   lastSyncedAt: string | null;
   sanityIdEn: string | null;
   sanityIdEs: string | null;
+  portals?: string[];
   createdAt: string;
   updatedAt: string;
   attributes?: PropertyAttributeValue[];
