@@ -1,0 +1,77 @@
+[
+  {
+    "file": "01-login.png",
+    "who": null,
+    "url": "/login"
+  },
+  {
+    "file": "02-home-agent.png",
+    "who": "agent",
+    "url": "/"
+  },
+  {
+    "file": "03-properties.png",
+    "who": "admin",
+    "url": "/properties"
+  },
+  {
+    "file": "04-property-detail.png",
+    "who": "admin",
+    "url": "/properties/d55f41bd-c563-4ad3-b6f1-c2deeec4c9a9"
+  },
+  {
+    "file": "05-buyers-list.png",
+    "who": "admin",
+    "url": "/buyers"
+  },
+  {
+    "file": "06-buyers-board.png",
+    "who": "admin",
+    "url": "/buyers?view=board"
+  },
+  {
+    "file": "07-buyer-detail.png",
+    "who": "agent",
+    "url": "/buyers/520791a4-44d4-46a2-9e61-179a580de761"
+  },
+  {
+    "file": "08-owners.png",
+    "who": "admin",
+    "url": "/owners"
+  },
+  {
+    "file": "09-website-leads.png",
+    "who": "admin",
+    "url": "/leads"
+  },
+  {
+    "file": "10-settings-users.png",
+    "who": "admin",
+    "url": "/settings/users"
+  },
+  {
+    "file": "11-settings-roles.png",
+    "who": "admin",
+    "url": "/settings/roles"
+  },
+  {
+    "file": "12-settings-pipelines.png",
+    "who": "admin",
+    "url": "/settings/pipelines"
+  },
+  {
+    "file": "13-settings-website.png",
+    "who": "admin",
+    "url": "/settings/website"
+  },
+  {
+    "file": "14-settings-agency.png",
+    "who": "admin",
+    "url": "/settings/agency"
+  },
+  {
+    "file": "15-buyers-as-agent.png",
+    "who": "agent",
+    "url": "/buyers"
+  }
+]
