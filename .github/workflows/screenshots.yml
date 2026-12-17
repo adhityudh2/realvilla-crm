@@ -74,7 +74,7 @@ jobs:
         if: failure()
         run: tail -100 "$RUNNER_TEMP/server.log"; tail -50 "$RUNNER_TEMP/front.log"
       - name: Keep the pictures in docs/screenshots
-                run: |
+        run: |
           rm -rf docs/screenshots
           mkdir -p docs/screenshots
           cp "$RUNNER_TEMP"/shots/*.png "$RUNNER_TEMP"/shots/shots.json docs/screenshots/
