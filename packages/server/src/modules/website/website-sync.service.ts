@@ -386,11 +386,10 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     let note: string | undefined;
     const n = parseReference(mapped.reference);
     if (!existing && n !== null) {
+      // Listings are matched by their Sanity ids, never by code alone: Studio can hand out a code that the
+      // CRM already gave to a property that is not on the website yet, and the two must stay apart.
       const byCode = await this.properties.findOne({ where: { reference: mapped.reference } });
-      if (byCode && !byCode.sanityIdEn && !byCode.sanityIdEs) existing = byCode;
-      else if (byCode) {
-        note = `Code ${mapped.reference} is used by another listing; this one got a new code in the CRM.`;
-      }
+      if (byCode) note = `Code ${mapped.reference} is already used in the CRM by another property; this listing got a new code in the CRM.`;
     }
     if (n !== null) await this.propertiesService.reserveReference(n);
 
@@ -697,15 +696,20 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     return media;
   }
 
-  /** Asks the website to refresh its pages now instead of waiting for its cache to expire. */
+  /**
+   * Asks the website to refresh its pages now instead of waiting for its cache to expire. The website's
+   * /api/revalidate expects a Sanity-signed webhook, so the CRM signs the call the same way with the
+   * website's SANITY_REVALIDATE_SECRET (set here as WEBSITE_REVALIDATE_SECRET).
+   */
   private async revalidateWebsite(reference: string) {
     const secret = process.env.WEBSITE_REVALIDATE_SECRET;
     if (!secret || env.NODE_ENV === 'test') return;
     try {
+      const body = JSON.stringify({ _type: 'property', propertyCode: reference });
       await fetch(`${env.WEBSITE_URL}/api/revalidate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
-        body: JSON.stringify({ type: 'property', propertyCode: reference }),
+        headers: { 'Content-Type': 'application/json', 'sanity-webhook-signature': signWebhook(body, secret) },
+        body,
       });
     } catch (e) {
       this.log.warn(`Website refresh failed: ${(e as Error).message}`);
@@ -746,4 +750,10 @@ function keepLocalFiles(current: PropertyMedia, incoming: PropertyMedia): Proper
     else out.groups.push({ ...g, items: localItems });
   }
   return out;
+}
+
+/** A "sanity-webhook-signature" header value, in the format Sanity and @sanity/webhook use. */
+export function signWebhook(body: string, secret: string, timestamp = Date.now()): string {
+  const v1 = createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('base64url');
+  return `t=${timestamp},v1=${v1}`;
 }
