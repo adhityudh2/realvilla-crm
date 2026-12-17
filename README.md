@@ -146,6 +146,8 @@ On every pull request GitHub Actions also runs:
   (`packages/server/scripts/demo-seed.js` and `packages/front/scripts/ui-screenshots.mjs`), photographs the main
   screens and commits them to `docs/screenshots`. The demo seed refuses to run against the real database.
 
+A clickable staging copy with the same demo data can be deployed to Vercel: see [docs/STAGING.md](docs/STAGING.md).
+
 ## Backups
 
 `scripts/backup.sh` writes a compressed `pg_dump` to `backups/` and deletes dumps older than 30 days.

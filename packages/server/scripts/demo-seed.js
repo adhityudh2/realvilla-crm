@@ -4,6 +4,8 @@
  * Writes { users: { key: { id, email, cookie } } } to the file given, so a script can act as each person.
  *
  * Refuses to run unless DEMO_DATABASE=1, because it wipes the database it is pointed at.
+ * With DEMO_PASSWORD set (12 characters or more), every demo person can also sign in with that password,
+ * as <key>@demo.realvilla.test (admin, manager, agent, agent2).
  * Usage: DEMO_DATABASE=1 node scripts/demo-seed.js <sessions.json>   (after `nest build`)
  */
 /* eslint-disable */
@@ -44,6 +46,9 @@ const PEOPLE = [
   await db.runMigrations();
   await seedDefaults(db);
   const auth = app.get(AuthService);
+  const password = process.env.DEMO_PASSWORD;
+  if (password && password.length < 12) throw new Error('DEMO_PASSWORD needs 12 characters or more');
+  const passwordHash = password ? await auth.hashPassword(password) : null;
   const users = {};
   for (const p of PEOPLE) {
     const role = await db.getRepository(Role).findOneByOrFail({ key: p.role });
@@ -56,6 +61,7 @@ const PEOPLE = [
         status: 'active',
         locale: 'es',
         avatarColor: p.color,
+        ...(passwordHash ? { passwordHash } : {}),
       }),
     );
     const session = await auth.createSession(user, { ip: '', userAgent: 'demo-seed' });

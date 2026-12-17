@@ -1,0 +1,47 @@
+# Staging copy on Vercel
+
+A clickable copy of the CRM for review, with made-up demo data. It is not the real CRM: every deploy wipes its
+database and fills it again with demo data.
+
+## How it is built
+
+- `vercel.json`: the React app is served from `packages/front/dist`; every `/api/...` request goes to one
+  serverless function (`api/index.js`, which loads `packages/server/src/serverless.ts`).
+- `scripts/vercel-build.sh`: builds the three packages. With `DEMO_DATABASE=1` it then wipes the staging database,
+  runs the migrations and adds the demo team, buyers, owners, tasks and appointments. The website listings are read
+  from the live website (read only, nothing is written there).
+- Background jobs (lead escalation, automations) do not run here, because a serverless function only runs while it
+  answers a request. Uploaded photos are kept only for a short while (`/tmp`).
+
+## Vercel project settings
+
+- Root directory: the repository root. Framework preset: Other. Build, install and output settings come from
+  `vercel.json`.
+- Production branch: `main` (or deploy the branch being reviewed).
+
+## Environment variables
+
+| Name | Value | Secret |
+|---|---|---|
+| `DATABASE_URL` | Connection string of the staging Neon database (with `sslmode=require`) | yes |
+| `APP_SECRET` | A random string of 48 characters or more, made once | yes |
+| `DEMO_PASSWORD` | The password for signing in to the demo accounts, 12 characters or more | yes |
+| `SANITY_API_TOKEN` | Sanity token that can write to the `crm-dev` dataset | yes |
+| `DEMO_DATABASE` | `1` | no |
+| `NODE_ENV` | `production` | no |
+| `BACKGROUND_JOBS` | `false` | no |
+| `SANITY_DATASET` | `crm-dev` | no |
+| `SANITY_WRITES` | `test-only` | no |
+| `COOKIE_SECURE` | `true` | no |
+| `STORAGE_DIR` | `/tmp/realvilla-storage` | no |
+| `FRONT_URL` | The project's address, for example `https://realvilla-crm-staging.vercel.app` | no |
+| `ENABLE_EXPERIMENTAL_COREPACK` | `1` (so Vercel uses the pnpm version in `package.json`) | no |
+
+## Demo accounts
+
+Sign in with `DEMO_PASSWORD` as:
+
+- `admin@demo.realvilla.test`: Luis Demo, main admin. Asks to set up two-step sign-in on first use, as the real
+  CRM does for admins.
+- `manager@demo.realvilla.test`: Marta Ruiz, manager. Sees the whole team.
+- `agent@demo.realvilla.test` and `agent2@demo.realvilla.test`: Carlos Pérez and Lucía Gómez, agents.
