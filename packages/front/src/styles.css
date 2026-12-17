@@ -248,3 +248,47 @@ table.table { width: 100%; border-collapse: collapse; }
   .bell-panel { width: calc(100vw - 24px); }
   .map-cols { grid-template-columns: 1fr; }
 }
+
+/* ---------- calendar and tasks ---------- */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { background: var(--panel); border: none; padding: 0 12px; height: 30px; font-size: 13px; font-weight: 600; color: var(--ink-3); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.active { background: var(--ink); color: #fff; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 99px; flex: none; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); font-size: 13px; cursor: pointer; color: var(--ink-2); }
+.chip.on { color: var(--ink); font-weight: 600; }
+.cal-bar { justify-content: space-between; align-items: center; }
+.cal-title { font-size: 16px; margin-left: 6px; text-transform: capitalize; }
+.cal-people { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.cal-grid { display: grid; overflow-x: auto; }
+.cal-corner { border-bottom: 1px solid var(--line); padding: 6px; }
+.cal-dayhead { padding: 8px; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); font-size: 13px; color: var(--ink-3); text-transform: capitalize; }
+.cal-dayhead strong { color: var(--ink); font-size: 15px; }
+.cal-dayhead.today strong { background: var(--gold); border-radius: 99px; padding: 1px 7px; }
+.cal-allday { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px; min-height: 30px; display: flex; flex-direction: column; gap: 2px; }
+.cal-pill { border: none; border-radius: 6px; color: #fff; font-size: 12px; padding: 2px 6px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-hours > div { padding: 0 6px; text-align: right; transform: translateY(-7px); }
+.cal-col { position: relative; border-left: 1px solid var(--line); }
+.cal-slot { border-bottom: 1px solid #f1eee8; cursor: pointer; }
+.cal-slot:hover { background: #fcfbf8; }
+.cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); z-index: 2; pointer-events: none; }
+.cal-event { position: absolute; margin-left: 2px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid; border-radius: 6px; padding: 2px 6px; text-align: left; font-size: 12px; overflow: hidden; cursor: pointer; box-shadow: var(--shadow); z-index: 1; line-height: 1.3; }
+.cal-event:hover { border-color: var(--gold); }
+.cal-event.cancelled { opacity: 0.5; text-decoration: line-through; }
+.cal-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-cell { min-height: 110px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 4px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-cell.other { background: #faf9f6; }
+.cal-cell.other .cal-date { color: var(--ink-3); }
+.cal-cell.today .cal-date { background: var(--gold); }
+.cal-date { align-self: flex-start; border: none; background: none; font-weight: 600; border-radius: 99px; padding: 1px 7px; cursor: pointer; }
+.cal-line { display: flex; align-items: center; gap: 5px; border: none; background: none; font-size: 12px; text-align: left; padding: 1px 2px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cal-line:hover { background: var(--gold-soft); border-radius: 4px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+.cal-legend .dot { margin-right: 4px; }
+.task-counts { display: flex; gap: 6px; flex-wrap: wrap; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--ink); }
+.kpi strong { font-size: 26px; font-family: var(--serif, inherit); }
+.kpi:hover { border-color: var(--gold); }
+.kpi.alarm strong { color: var(--danger); }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start; }

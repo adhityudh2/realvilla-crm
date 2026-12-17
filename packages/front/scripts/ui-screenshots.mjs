@@ -149,6 +149,24 @@ async function shoot(data) {
   await run('admin', 'settings-website', '/settings/website', { full: true });
   await run('admin', 'settings-agency', '/settings/agency', { full: true });
   await run('agent', 'buyers-as-agent', '/buyers');
+  // Phase 3: calendar, tasks, matching and automations.
+  const tab = (label) => async (page) => page.getByRole('button', { name: label, exact: true }).first().click();
+  await run('agent', 'calendar-week', '/calendar');
+  await run('agent', 'calendar-month', '/calendar', { action: tab('Mes') });
+  await run('manager', 'calendar-team', '/calendar', {
+    action: async (page) => {
+      for (const n of ['Carlos Pérez', 'Lucía Gómez']) await page.getByRole('button', { name: n }).first().click();
+    },
+  });
+  await run('agent', 'appointment-detail', '/calendar', { action: async (page) => page.locator('.cal-event').first().click() });
+  await run('agent', 'tasks', '/tasks?view=open');
+  await run('manager', 'tasks-team', '/tasks?view=open&assignee=all');
+  if (data.buyerIds.Ana) {
+    await run('agent', 'buyer-matches', `/buyers/${data.buyerIds.Ana}`, { action: tab('Coincidencias') });
+    await run('agent', 'buyer-tasks-appointments', `/buyers/${data.buyerIds.Ana}`, { action: tab('Tareas y citas') });
+  }
+  if (firstProperty) await run('admin', 'property-buyers', `/properties/${firstProperty.id}`, { action: tab('Compradores') });
+  await run('admin', 'settings-automations', '/settings/automations', { full: true });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

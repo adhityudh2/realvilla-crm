@@ -3,11 +3,14 @@ import { SEARCH_FEATURES, emptySearchCriteria, type BuyerSearchCriteria, type Co
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api';
+import { useSession } from '../../auth';
 import { FieldInput } from '../../FieldInput';
 import { useI18n } from '../../i18n';
 import type { FieldMeta } from '../../types';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { ConsentRecords, HistoryTab, MergeModal, OwnerPropertiesTab, PortalLinksTab, TeamTab, TimelineTab } from './Tabs';
+import { BuyerMatches } from '../work/Matches';
+import { RecordEvents, RecordTasks } from '../work/shared';
 import { OBJECTS, StageBadge, useAgentName, useStages, waNumber, type ContactDetail, type DuplicateMatch } from './shared';
 
 type Draft = Record<string, unknown>;
@@ -19,8 +22,10 @@ const TABS: Record<ContactObject, { key: string; groups: string[]; en: string; e
   buyer: [
     { key: 'details', groups: ['general', 'contact', 'lead'], en: 'Details', es: 'Datos' },
     { key: 'timeline', groups: [], en: 'Timeline', es: 'Cronología' },
+    { key: 'work', groups: [], en: 'Tasks and appointments', es: 'Tareas y citas' },
     { key: 'finances', groups: ['finances'], en: 'Finances', es: 'Finanzas' },
     { key: 'search', groups: ['search'], en: 'What they want', es: 'Qué busca' },
+    { key: 'matches', groups: [], en: 'Matches', es: 'Coincidencias' },
     { key: 'portal', groups: [], en: 'Portal links', es: 'Enlaces de portales' },
     { key: 'notes', groups: ['notes'], en: 'Notes', es: 'Notas' },
     { key: 'consent', groups: ['consent'], en: 'Consent', es: 'Consentimiento' },
@@ -31,6 +36,7 @@ const TABS: Record<ContactObject, { key: string; groups: string[]; en: string; e
   owner: [
     { key: 'details', groups: ['general', 'contact'], en: 'Details', es: 'Datos' },
     { key: 'timeline', groups: [], en: 'Timeline', es: 'Cronología' },
+    { key: 'work', groups: [], en: 'Tasks and appointments', es: 'Tareas y citas' },
     { key: 'properties', groups: [], en: 'Properties', es: 'Inmuebles' },
     { key: 'valuation', groups: ['valuation'], en: 'Valuation', es: 'Valoración' },
     { key: 'confidential', groups: ['confidential'], en: 'Confidential', es: 'Confidencial' },
@@ -57,6 +63,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const key = ['contact', object, id];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<ContactDetail>(`${conf.api}/${id}`) });
   const [draft, setDraft] = useState<Draft>({});
+  const { can } = useSession();
   const [tab, setTab] = useState('details');
   const [stageTarget, setStageTarget] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
@@ -158,6 +165,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const visibleTabs = tabs.filter((t) => {
     if (ALWAYS.has(t.key)) return true;
     if (t.key === 'portal') return c.visibility === 'full';
+    if (t.key === 'work') return can('task', 'view') || can('event', 'view');
+    if (t.key === 'matches') return c.visibility !== 'limited' && can('property', 'view');
     if (t.key === 'properties') return c.visibility !== 'limited';
     if (t.key === 'other') return (fieldsByGroup.get('__other') ?? []).some((f) => canRead(f.fieldGroupKey));
     return t.groups.some(canRead);
@@ -278,6 +287,13 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
       <div className="card card-pad">
         {current.key === 'timeline' && <TimelineTab object={object} c={c} />}
         {current.key === 'portal' && <PortalLinksTab c={c} />}
+        {current.key === 'matches' && <BuyerMatches buyerId={c.id} buyerName={c.firstName || name} />}
+        {current.key === 'work' && (
+          <div className="stack">
+            <RecordEvents objectKey={object} recordId={c.id} defaults={object === 'buyer' ? { buyers: [{ id: c.id, name }] } : { owner: { id: c.id, name }, type: 'valuation' }} />
+            <RecordTasks objectKey={object} recordId={c.id} recordName={name} />
+          </div>
+        )}
         {current.key === 'properties' && <OwnerPropertiesTab c={c} />}
         {current.key === 'team' && <TeamTab object={object} c={c} onSaved={setSaved} />}
         {current.key === 'history' && <HistoryTab object={object} c={c} />}
