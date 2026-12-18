@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { emptyMedia, PORTALS, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
+import { emptyMedia, MAPPED_CHARACTERISTICS, PORTALS, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -22,6 +22,7 @@ import {
   useLabels,
   useWebsiteAttributes,
   useWebsiteStatus,
+  useSyncProblemText,
   WebsiteBadge,
   websitePath,
   type PropertyDetail,
@@ -283,7 +284,8 @@ function WebsitePanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean
     onSuccess: (data, action) => {
       onSaved(data);
       setConfirm(null);
-      if (data.syncStatus === 'error') return;
+      // Not sent (problem, or sending is off here): the card says why, so no success message.
+      if (data.syncStatus !== 'synced') return;
       toast(
         {
           publish: tx('Published on the website.', 'Publicado en la web.'),
@@ -295,6 +297,8 @@ function WebsitePanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean
     },
   });
   const live = p.websiteState === 'published';
+  const problem = useSyncProblemText()(p.syncError);
+  const needsSend = p.syncStatus === 'error' || p.syncStatus === 'unsent';
   const url = status.data && live ? `${status.data.websiteUrl}${websitePath(p.reference, locale)}` : null;
   const notConfigured = status.data && !status.data.canWrite;
   return (
@@ -303,13 +307,14 @@ function WebsitePanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean
         <strong>{tx('Website', 'Web')}</strong>
         <WebsiteBadge p={p} />
       </div>
-      {p.syncStatus === 'error' && p.syncError && <div className="alert error small">{p.syncError}</div>}
+      {problem && p.syncStatus === 'error' && <div className="alert error small">{problem}</div>}
+      {problem && (p.syncStatus === 'unsent' || p.syncStatus === 'blocked') && <div className="alert small">{problem}</div>}
       {notConfigured && <div className="alert warn small">{tx('The CRM cannot write to the website yet, so nothing is sent.', 'El CRM aún no puede escribir en la web, así que no se envía nada.')}</div>}
       {p.lastSyncedAt && <span className="small muted">{tx('Last sent', 'Último envío')}: {formatDate(p.lastSyncedAt, true)}</span>}
       {url && <a className="small" href={url} target="_blank" rel="noreferrer">{tx('Open the page on the website', 'Abrir la página en la web')}</a>}
       {dirty && <span className="small muted">{tx('Save your changes first.', 'Guarda primero tus cambios.')}</span>}
       <div className="row">
-        {p.permissions.publish && p.permissions.edit && (!live || p.websitePendingReview || p.syncStatus === 'error') && (
+        {p.permissions.publish && p.permissions.edit && (!live || p.websitePendingReview || needsSend) && (
           <button className="btn primary small" disabled={dirty || act.isPending} onClick={() => act.mutate('publish')}>{live ? tx('Publish changes', 'Publicar cambios') : tx('Publish', 'Publicar')}</button>
         )}
         {!p.permissions.publish && p.permissions.sendForReview && p.permissions.edit && (
@@ -318,8 +323,10 @@ function WebsitePanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean
         {p.permissions.publish && p.permissions.edit && live && (
           <button className="btn small" disabled={dirty || act.isPending} onClick={() => setConfirm('unpublish')}>{tx('Take off the website', 'Retirar de la web')}</button>
         )}
-        {p.syncStatus === 'error' && p.permissions.edit && p.permissions.sendForReview && (
-          <button className="btn small ghost" disabled={act.isPending} onClick={() => act.mutate('retry')}>{tx('Try again', 'Reintentar')}</button>
+        {p.permissions.edit && p.permissions.sendForReview && (p.syncStatus === 'error' || (live && !needsSend && !p.websitePendingReview)) && p.syncStatus !== 'blocked' && (
+          <button className="btn small ghost" disabled={dirty || act.isPending} onClick={() => act.mutate('retry')}>
+            {p.syncStatus === 'error' ? tx('Try again', 'Reintentar') : tx('Send again', 'Reenviar')}
+          </button>
         )}
       </div>
       <ErrorAlert error={act.error} />
@@ -449,6 +456,7 @@ export function PropertyDetailPage() {
     return map;
   }, [labels.meta]);
 
+  const webAttrs = useWebsiteAttributes();
   if (q.isLoading || !labels.ready) return <div className="page"><Loading /></div>;
   if (q.error || !p) return <div className="page"><ErrorAlert error={q.error} /><Link to="/properties">{tx('Back to properties', 'Volver a inmuebles')}</Link></div>;
 
@@ -474,6 +482,14 @@ export function PropertyDetailPage() {
   });
   const currentTab = visibleTabs.find((t) => t.key === tab) ?? visibleTabs[0]!;
 
+  // Standard fields with no matching website attribute stay in the CRM (audit B40); say so beside the field.
+  const crmOnly = (name: string) =>
+    !!webAttrs.data?.length && (MAPPED_CHARACTERISTICS as readonly string[]).includes(name) && !webAttrs.data.some((a) => a.mappedTo === name);
+  const fieldHint = (f: { name: string; descriptionEn: string; descriptionEs: string }) =>
+    [pick(f.descriptionEn, f.descriptionEs), crmOnly(f.name) ? tx('Only in the CRM: the website has no field for this yet.', 'Solo en el CRM: la web aún no tiene este dato.') : '']
+      .filter(Boolean)
+      .join(' ') || undefined;
+
   const renderGroup = (g: string, extra?: ReactNode) => {
     if (!canReadGroup(g)) return null;
     const fields = fieldsByGroup.get(g) ?? [];
@@ -483,7 +499,7 @@ export function PropertyDetailPage() {
         <div className="grid2">
           {fields.map((f) => (
             <div key={f.name} style={f.type === 'RICH_TEXT' ? { gridColumn: '1 / -1' } : undefined}>
-              <Field label={pick(f.labelEn, f.labelEs)} hint={pick(f.descriptionEn, f.descriptionEs) || undefined}>
+              <Field label={pick(f.labelEn, f.labelEs)} hint={fieldHint(f)}>
                 <FieldInput field={f} value={valueOf(f)} onChange={(v) => setValue(f, v)} disabled={!editable} />
               </Field>
             </div>

@@ -30,7 +30,7 @@ describe('Phase 1: properties and website sync', () => {
   let db: DataSource;
   let sanity: FakeSanity;
   let sync: WebsiteSyncService;
-  const cookie: Record<'admin' | 'manager' | 'agent' | 'agent2', string> = {} as any;
+  const cookie: Record<'admin' | 'manager' | 'agent' | 'agent2' | 'marketer', string> = {} as any;
   const userId: Record<string, string> = {};
   const http = () => request(app.getHttpServer());
 
@@ -66,6 +66,7 @@ describe('Phase 1: properties and website sync', () => {
     await signIn('manager', 'manager');
     await signIn('agent', 'agent');
     await signIn('agent2', 'agent');
+    await signIn('marketer', 'marketing_assistant');
 
     // What the website holds today (all in memory, nothing leaves the test).
     sanity.seed(
@@ -171,8 +172,9 @@ describe('Phase 1: properties and website sync', () => {
     expect(res.body.priceHistory[0]).toMatchObject({ oldPrice: 1200000, newPrice: 1150000, source: 'crm' });
     await sync.drain();
     const after = await as('admin').get(`/api/properties/${real1}`).expect(200);
-    expect(after.body.syncStatus).toBe('error');
-    expect(after.body.syncError).toMatch(/test listings/);
+    // Not a fault: shown as a neutral note that sending is off for real listings here (audit B41).
+    expect(after.body.syncStatus).toBe('blocked');
+    expect(after.body.syncError).toBe('TEST_ONLY');
     expect(sanity.mutations).toHaveLength(0);
     expect(sanity.docs.get('real-1-en')!.price).toBe(1200000);
   });
@@ -245,6 +247,22 @@ describe('Phase 1: properties and website sync', () => {
     // The CRM's own writes come back as notices too; they change nothing.
     const again = await sync.handleChange(`crm-${testId}-en`);
     expect(again).toMatchObject({ outcome: 'unchanged' });
+  });
+
+  it('sends a manager’s ordinary save to the website before answering (audit B36)', async () => {
+    // No drain: on a serverless host nothing runs after the answer, so the send has to be done by then.
+    const res = await as('manager').patch(`/api/properties/${testId}`, { price: 127000 }).expect(200);
+    expect(res.body.syncStatus).toBe('synced');
+    expect(sanity.docs.get(`crm-${testId}-en`)!.price).toBe(127000);
+  });
+
+  it('tells everyone when a change is saved by a role that cannot send it to the website (audit B39)', async () => {
+    await as('admin').put(`/api/properties/${testId}/shares`, { shares: [{ userId: userId.marketer, access: 'edit' }] }).expect(200);
+    const res = await as('marketer').patch(`/api/properties/${testId}`, { descriptionEn: 'Sea views from every room.' }).expect(200);
+    expect(res.body).toMatchObject({ syncStatus: 'unsent', syncError: 'UNSENT_ROLE' });
+    expect(sanity.docs.get(`crm-${testId}-en`)!.price).toBe(127000);
+    const sent = await as('manager').post(`/api/properties/${testId}/website/publish`).expect(200);
+    expect(sent.body.syncStatus).toBe('synced');
   });
 
   it('unpublishes by marking the listing withdrawn, keeping it as a Sanity draft', async () => {

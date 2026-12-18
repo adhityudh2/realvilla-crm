@@ -177,10 +177,44 @@ export function StatusBadge({ status }: { status: string }) {
   );
 }
 
+/** What went wrong with a website send, in the user's language, with the next step. Never a server path. */
+export function useSyncProblemText() {
+  const { tx } = useI18n();
+  return (syncError: string | null | undefined): string | null => {
+    if (!syncError) return null;
+    const [code, ...rest] = syncError.split(':');
+    const detail = rest.join(':').trim();
+    switch (code) {
+      case 'WRITES_OFF':
+        return tx('Sending to the website is switched off on this server.', 'El envío a la web está desactivado en este servidor.');
+      case 'READ_ONLY':
+        return tx('The CRM can read the website but cannot write to it yet. An admin needs to add the write key.', 'El CRM puede leer la web pero aún no puede escribir en ella. Un administrador tiene que añadir la clave de escritura.');
+      case 'TEST_ONLY':
+        return tx(
+          'This is a test environment: only listings whose English title starts with [TEST] go to the website. Nothing is wrong with this listing.',
+          'Este es un entorno de pruebas: solo se envían a la web los anuncios cuyo título en inglés empieza por [TEST]. Este anuncio no tiene ningún problema.',
+        );
+      case 'PHOTO_MISSING':
+        return detail
+          ? tx(`The photo “${detail}” was not found. Upload it again and send once more.`, `No se ha encontrado la foto «${detail}». Súbela de nuevo y vuelve a enviar.`)
+          : tx('A photo was not found. Upload it again and send once more.', 'No se ha encontrado una foto. Súbela de nuevo y vuelve a enviar.');
+      case 'UNSENT_ROLE':
+        return tx('Saved in the CRM. The website gets these changes when a manager publishes them.', 'Guardado en el CRM. La web recibirá estos cambios cuando un responsable los publique.');
+      case 'REJECTED':
+        return tx('The website did not accept the change. Try again; if it keeps failing, tell an admin.', 'La web no ha aceptado el cambio. Vuelve a intentarlo; si sigue fallando, avisa a un administrador.') + (detail ? ` (${detail})` : '');
+      default:
+        // Older entries stored the message as text.
+        return tx('The website did not accept the change. Try again; if it keeps failing, tell an admin.', 'La web no ha aceptado el cambio. Vuelve a intentarlo; si sigue fallando, avisa a un administrador.');
+    }
+  };
+}
+
 export function WebsiteBadge({ p }: { p: Pick<PropertyRow, 'websiteState' | 'websitePendingReview' | 'syncStatus'> }) {
   const { tx } = useI18n();
-  if (p.syncStatus === 'error') return <span className="badge danger">{tx('Sync problem', 'Error de sincronización')}</span>;
+  if (p.syncStatus === 'error') return <span className="badge danger">{tx('Not sent: problem', 'No enviado: error')}</span>;
   if (p.syncStatus === 'pending') return <span className="badge">{tx('Sending…', 'Enviando…')}</span>;
+  if (p.syncStatus === 'unsent') return <span className="badge warn">{tx('Changes not sent', 'Cambios sin enviar')}</span>;
+  if (p.syncStatus === 'blocked') return <span className="badge">{tx('Website sending off here', 'Envío a la web desactivado aquí')}</span>;
   if (p.websiteState === 'published' && p.websitePendingReview) return <span className="badge warn">{tx('Live, changes to review', 'Publicado, cambios por revisar')}</span>;
   if (p.websiteState === 'published') return <span className="badge ok">{tx('On the website', 'En la web')}</span>;
   if (p.websiteState === 'draft') return <span className="badge gold">{tx('Website draft', 'Borrador en la web')}</span>;

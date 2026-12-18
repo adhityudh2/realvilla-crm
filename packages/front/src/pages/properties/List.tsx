@@ -192,7 +192,8 @@ export function PropertiesPage() {
           options={[
             { value: 'published', label: tx('On the website', 'En la web') },
             { value: 'not_published', label: tx('Not on the website', 'No está en la web') },
-            { value: 'error', label: tx('Sync problem', 'Error de sincronización') },
+            { value: 'error', label: tx('Not sent: problem', 'No enviado: error') },
+            { value: 'unsent', label: tx('Changes not sent', 'Cambios sin enviar') },
           ]}
         />
       </FilterBar>

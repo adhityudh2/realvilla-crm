@@ -110,7 +110,7 @@ const listSchema = z.object({
   operation: z.string().max(50).optional(),
   minPrice: z.coerce.number().optional(),
   maxPrice: z.coerce.number().optional(),
-  website: z.enum(['published', 'not_published', 'error']).optional(),
+  website: z.enum(['published', 'not_published', 'error', 'unsent']).optional(),
   sort: z.enum(['updated', 'reference', 'price_asc', 'price_desc']).optional(),
   page: z.coerce.number().int().optional(),
   pageSize: z.coerce.number().int().optional(),
@@ -135,7 +135,7 @@ export class PropertiesController {
   async create(@Auth() auth: AuthState, @Body(new ZodPipe(propertySchema)) body: PropertyInput, @Meta() meta: RequestMeta) {
     const p = await this.properties.create(auth, body, meta);
     // A new listing created straight into a public status goes to the website.
-    if (WEBSITE_PLACEMENT[p.status]?.mode === 'publish') void this.website.schedule(p.id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
+    if (WEBSITE_PLACEMENT[p.status]?.mode === 'publish') await this.website.sendAfterSave(p.id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
     return this.properties.get(auth, p.id);
   }
 
@@ -160,7 +160,10 @@ export class PropertiesController {
     // Listings already on the website follow every change: live for roles that publish, as a draft otherwise.
     const onWebsite = property.websiteState !== 'none' || WEBSITE_PLACEMENT[property.status]?.mode === 'publish';
     if (changed.length && onWebsite && canSendForReview(auth)) {
-      void this.website.schedule(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
+      await this.website.sendAfterSave(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
+    } else if (changed.length && onWebsite) {
+      // A role that edits but does not send (audit B39): the change waits for someone who publishes.
+      await this.website.markUnsent(id);
     }
     return this.properties.get(auth, id);
   }
@@ -198,7 +201,7 @@ export class PropertiesController {
     const p = await this.properties.findOrFail(id);
     if (WEBSITE_PLACEMENT[p.status]?.mode !== 'publish') await this.properties.update(auth, id, { status: 'available' }, meta);
     else await this.ensureCanEdit(auth, id);
-    await this.website.push(id, 'live', auth.user.id);
+    await this.website.pushQuietly(id, 'live', auth.user.id);
     return this.properties.get(auth, id);
   }
 
@@ -210,7 +213,7 @@ export class PropertiesController {
     const p = await this.properties.findOrFail(id);
     if (p.status === 'draft') await this.properties.update(auth, id, { status: 'pending_approval' }, meta);
     else await this.ensureCanEdit(auth, id);
-    await this.website.push(id, 'review', auth.user.id);
+    await this.website.pushQuietly(id, 'review', auth.user.id);
     return this.properties.get(auth, id);
   }
 
@@ -220,7 +223,7 @@ export class PropertiesController {
   async unpublish(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Meta() meta: RequestMeta) {
     if (!canPublishLive(auth)) throw new ForbiddenException({ code: 'PUBLISH_FORBIDDEN', message: 'Your role cannot take listings off the website.' });
     await this.properties.update(auth, id, { status: 'withdrawn' }, meta);
-    await this.website.push(id, 'live', auth.user.id);
+    await this.website.pushQuietly(id, 'live', auth.user.id);
     return this.properties.get(auth, id);
   }
 
@@ -230,7 +233,7 @@ export class PropertiesController {
   async retry(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string) {
     if (!canSendForReview(auth)) throw new ForbiddenException({ code: 'PUBLISH_FORBIDDEN', message: 'Your role cannot send listings to the website.' });
     await this.ensureCanEdit(auth, id);
-    await this.website.push(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
+    await this.website.pushQuietly(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
     return this.properties.get(auth, id);
   }
 

@@ -176,7 +176,7 @@ describeLive('Website sync against the real Sanity project (test dataset)', () =
     const found = await sanityQuery<string[]>(`*[_id in $ids]._id`, { ids: [`${c}-en`, `${c}-es`, `drafts.${c}-en`, `drafts.${c}-es`, `${c}-translations`] });
     expect(found).toEqual([]);
     const p = await as('admin').get(`/api/properties/${created.body.id}`).expect(200);
-    expect(p.body.syncStatus).toBe('error');
+    expect(p.body.syncStatus).toBe('blocked');
   });
 
   it('publishes a [TEST] listing in both languages, with its photo, linked as translations', async () => {

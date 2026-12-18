@@ -422,7 +422,7 @@ export class DealsService {
       if (!p) continue;
       const onWebsite = p.websiteState !== 'none' || WEBSITE_PLACEMENT[p.status]?.mode === 'publish';
       // Same rule as editing the property: live for roles that publish, for review otherwise.
-      if (onWebsite && auth && canSendForReview(auth)) void this.website.schedule(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
+      if (onWebsite && auth && canSendForReview(auth)) await this.website.sendAfterSave(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
     }
   }
 
