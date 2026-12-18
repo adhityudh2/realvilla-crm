@@ -13,6 +13,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+if (process.env.VERCEL_ENV === 'production') {
+  console.error('This wipes the database, and this is the production deployment. Refusing.');
+  process.exit(1);
+}
 if (process.env.DEMO_DATABASE !== '1') {
   console.error('This wipes the database. Set DEMO_DATABASE=1 to confirm it is a throwaway demo database.');
   process.exit(1);

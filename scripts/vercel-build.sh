@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build for the staging copy on Vercel (see docs/STAGING.md).
-# Builds the three packages. When DEMO_DATABASE=1 it then wipes the staging database and fills it with
+# Build for the CRM on Vercel (see docs/STAGING.md).
+# Builds the three packages. On a preview deployment with DEMO_DATABASE=1 it then wipes the preview database and fills it with
 # made-up demo data: four team members, buyers, owners, tasks and appointments, and the website listings,
 # read (never written) from the live website.
 set -euo pipefail
@@ -8,6 +8,12 @@ set -euo pipefail
 pnpm --filter @realvilla/shared build
 (cd packages/server && rm -rf dist && find . -maxdepth 2 -name '*.tsbuildinfo' -delete && npx nest build)
 pnpm --filter ./packages/front build
+
+# The production deployment holds real data, so it is never wiped, whatever DEMO_DATABASE says.
+if [ "${VERCEL_ENV:-}" = "production" ]; then
+  echo "Production deployment: leaving the database as it is (no demo data)."
+  exit 0
+fi
 
 if [ "${DEMO_DATABASE:-}" != "1" ]; then
   echo "DEMO_DATABASE is not 1: leaving the database as it is."
