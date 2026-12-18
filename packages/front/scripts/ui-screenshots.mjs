@@ -258,7 +258,7 @@ async function shoot(data) {
   const safariBrowser = async () => (safari ??= await webkit.launch().catch((e) => (console.warn(`  no WebKit: ${e.message}`), false)));
   const host = new URL(APP).hostname;
   const shots = [];
-  const run = async (who, name, url, { full = false, action, mobile = false, theme = 'light', engine = 'chromium' } = {}) => {
+  const run = async (who, name, url, { full = false, action, before, mobile = false, theme = 'light', engine = 'chromium' } = {}) => {
     const b = engine === 'webkit' ? await safariBrowser() : browser;
     if (!b) return;
     const context = await b.newContext({
@@ -279,6 +279,7 @@ async function shoot(data) {
     }, theme);
     const page = await context.newPage();
     try {
+      if (before) await before(page);
       await page.goto(APP + url, { waitUntil: 'networkidle', timeout: 30_000 });
       if (action) await action(page);
       await page.waitForTimeout(700);
@@ -314,6 +315,31 @@ async function shoot(data) {
   await run('admin', 'settings-roles', '/settings/roles', { full: true });
   await run('admin', 'settings-pipelines', '/settings/pipelines', { full: true });
   await run('admin', 'settings-website', '/settings/website', { full: true });
+  // The form for a new attribute. This run has no Sanity token, so the browser is told the CRM may write and is
+  // given the website's groups; nothing is sent, the form is only opened.
+  await run('admin', 'settings-website-new-attribute', '/settings/website', {
+    before: async (page) => {
+      await page.route('**/api/website/status', async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, json: { ...(await res.json()), canWrite: true } });
+      });
+      await page.route('**/api/website/attribute-categories', (route) =>
+        route.fulfill({ json: [{ id: 'c1', labelEn: 'Details', labelEs: 'Detalles' }, { id: 'c2', labelEn: 'Features', labelEs: 'Características' }] }),
+      );
+    },
+    action: async (page) => {
+      await page.getByRole('button', { name: 'Nuevo atributo' }).click();
+      await page.getByLabel('Nombre en inglés').fill('Orientation');
+      await page.getByLabel('Nombre en español').fill('Orientación');
+      await page.getByRole('combobox').first().click();
+      await page.getByRole('option', { name: /Opción de una lista/ }).click();
+      await page.getByPlaceholder('En inglés').first().fill('South');
+      await page.getByPlaceholder('En español').first().fill('Sur');
+      await page.getByRole('button', { name: 'Añadir opción' }).click();
+      await page.getByPlaceholder('En inglés').nth(1).fill('South-west');
+      await page.getByPlaceholder('En español').nth(1).fill('Suroeste');
+    },
+  });
   await run('admin', 'settings-agency', '/settings/agency', { full: true });
   await run('agent', 'buyers-as-agent', '/buyers');
   // Phase 3: calendar, tasks, matching and automations.

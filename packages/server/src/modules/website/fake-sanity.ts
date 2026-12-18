@@ -33,6 +33,9 @@ export class FakeSanity implements SanityApi {
         .map((m) => ({ ...m, category: m.category?._ref ? { title: metaCats.find((c) => c._id === m.category._ref)?.title } : null }));
       return { categories: cats.map((c) => ({ ...c, slug: c.slug?.current })), metas } as T;
     }
+    if (q.startsWith('*[_type == "propertyMetaCategory"')) {
+      return this.all('propertyMetaCategory').filter(published) as T;
+    }
     if (q.includes('"docs": *[_type == "property"]')) {
       return { docs: this.all('property'), meta: this.translationMeta() } as T;
     }

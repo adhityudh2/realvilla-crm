@@ -316,4 +316,44 @@ describe('Phase 1: properties and website sync', () => {
     expect(sanity.docs.has('studio-made')).toBe(true);
     await as('admin').get(`/api/properties/${testId}`).expect(404);
   });
+
+  it('adds an attribute on the website from the CRM, ready for listings and buyer criteria', async () => {
+    const cats = await as('admin').get('/api/website/attribute-categories').expect(200);
+    expect(cats.body).toEqual([{ id: 'mc-1', labelEn: 'Basics', labelEs: 'Básicos' }]);
+    await as('agent').get('/api/website/attribute-categories').expect(403);
+
+    const view = { labelEn: 'Sea view', labelEs: 'Vistas al mar', valueType: 'select', options: [{ en: 'Partial', es: 'Parcial' }, { en: 'Full', es: 'Total' }], categoryId: 'mc-1' };
+    await as('agent').post('/api/website/attributes', view).expect(403);
+    // A list needs its options, and an attribute's name can't be taken twice.
+    await as('admin').post('/api/website/attributes', { ...view, options: [] }).expect(400);
+    const dup = await as('admin').post('/api/website/attributes', { labelEn: 'swimming', labelEs: 'piscina', valueType: 'boolean' }).expect(409);
+    expect(dup.body.code).toBe('ATTRIBUTE_EXISTS');
+    await as('admin').post('/api/website/attributes', { ...view, categoryId: 'nope' }).expect(400);
+
+    const res = await as('admin').post('/api/website/attributes', view).expect(201);
+    const doc = sanity.docs.get(res.body.sanityId)!;
+    expect(doc).toMatchObject({
+      _type: 'propertyMeta',
+      longLabel: { en: 'Sea view', es: 'Vistas al mar' },
+      shortLabel: { en: 'Sea view', es: 'Vistas al mar' },
+      valueType: 'select',
+      category: { _ref: 'mc-1' },
+      filter: { isFilterable: false },
+      selectOptions: [expect.objectContaining({ en: 'Partial', es: 'Parcial' }), expect.objectContaining({ en: 'Full', es: 'Total' })],
+    });
+
+    const terrace = await as('admin').post('/api/website/attributes', { labelEn: 'Terrace size', labelEs: 'Superficie de terraza', valueType: 'number', unitEn: 'm²' }).expect(201);
+    expect(sanity.docs.get(terrace.body.sanityId)).toMatchObject({ unit: { en: 'm²', es: 'm²' } });
+
+    // The catalog is copied again, so the attributes are in the list at once.
+    const attrs = await as('agent').get('/api/website/attributes').expect(200);
+    expect(attrs.body.find((a: any) => a.sanityId === res.body.sanityId)).toMatchObject({ labelEs: 'Vistas al mar', categoryEs: 'Básicos', options: [{ en: 'Partial', es: 'Parcial' }, { en: 'Full', es: 'Total' }] });
+    expect(attrs.body.find((a: any) => a.sanityId === terrace.body.sanityId)).toMatchObject({ valueType: 'number', unit: 'm²' });
+
+    // Without a token the CRM says so and writes nothing.
+    sanity.canWrite = false;
+    const ro = await as('admin').post('/api/website/attributes', { labelEn: 'Lift', labelEs: 'Ascensor', valueType: 'boolean' }).expect(503);
+    expect(ro.body.code).toBe('WEBSITE_READ_ONLY');
+    sanity.canWrite = true;
+  });
 });

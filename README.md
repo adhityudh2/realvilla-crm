@@ -128,6 +128,10 @@ joined by a `translation.metadata` document. The sync lives in `packages/server/
   `on` only when the team starts using the CRM for real.
 - Without `SANITY_API_TOKEN` the CRM can still read the public dataset (import works, Studio drafts are not
   visible), but it cannot write.
+- **Property attributes**: Settings › Website › New attribute adds a `propertyMeta` document to the dataset in
+  `SANITY_DATASET` and copies the catalog again, so the attribute is on the property form, the listing and buyer
+  criteria at once. It starts hidden from the website's search filters (set those in Studio). It needs only the
+  token: `SANITY_WRITES` governs listings, not attributes.
 - Behind an HTTP proxy, start the server with `NODE_USE_ENV_PROXY=1` so Node's `fetch` uses it.
 
 ## Website leads
