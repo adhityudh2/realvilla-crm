@@ -14,7 +14,7 @@ const roleSchema = z.object({
   descriptionEn: z.string().trim().max(400).default(''),
   descriptionEs: z.string().trim().max(400).default(''),
   isExternal: z.boolean().default(false),
-  requireTwoFactor: z.boolean().default(false),
+  requireTwoFactor: z.boolean().optional(),
   colleagueVisibility: z.enum(VISIBILITY_MODES).nullable().default(null),
   publishMode: z.enum(PUBLISH_MODES).default('none'),
   objects: z.record(z.enum(OBJECT_KEYS), objectPerms.partial()).default({}),

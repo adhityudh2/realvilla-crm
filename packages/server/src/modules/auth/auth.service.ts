@@ -210,8 +210,8 @@ export class AuthService {
     if (user.totpEnabled) {
       const challengeToken = await this.issueToken(user.id, 'two_factor_challenge');
       if (user.twoFactorMethod === 'email') {
-        await this.sendEmailCode(user, true, true);
-        return { next: 'two_factor', challengeToken, method: 'email', emailHint: maskEmail(user.email) };
+        const { demoCode } = await this.sendEmailCode(user, true, true);
+        return { next: 'two_factor', challengeToken, method: 'email', emailHint: maskEmail(user.email), ...(demoCode ? { demoCode } : {}) };
       }
       return { next: 'two_factor', challengeToken, method: 'totp' };
     }
@@ -233,7 +233,7 @@ export class AuthService {
   private emailCodeHash = (userId: string, code: string) => sha256(`${userId}:${code}`);
 
   /** Emails a six-digit code that lasts ten minutes. A new code replaces the last one; asking again within 30 seconds is refused. */
-  async sendEmailCode(user: User, signingIn: boolean, afterPassword = false) {
+  async sendEmailCode(user: User, signingIn: boolean, afterPassword = false): Promise<{ demoCode?: string }> {
     // A right password always gets a code; asking again without one waits 30 seconds.
     if (!afterPassword && user.emailCodeSentAt && Date.now() - new Date(user.emailCodeSentAt).getTime() < EMAIL_CODE_RESEND_SECONDS * 1000) {
       throw new BadRequestException({ code: 'TOO_SOON', message: 'A code was sent a moment ago. Wait a few seconds before asking for another.' });
@@ -244,6 +244,9 @@ export class AuthService {
       { id: user.id },
       { emailCodeHash: this.emailCodeHash(user.id, code), emailCodeExpiresAt: new Date(now.getTime() + EMAIL_CODE_MINUTES * 60_000), emailCodeSentAt: now, emailCodeAttempts: 0 },
     );
+    // Demo people on a throwaway demo database have addresses on the reserved .test domain, which no
+    // mail can reach. There the code is handed back so the sign-in screen can show it.
+    if (env.DEMO_DATABASE === '1' && /@[^@]+\.test$/i.test(user.email)) return { demoCode: code };
     const es = user.locale === 'es';
     const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
     const sent = await this.mail.send({
@@ -255,6 +258,7 @@ export class AuthService {
       html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1c1917"><p>${es ? 'Hola' : 'Hi'} ${user.firstName.replace(/[<>&]/g, '')},</p><p>${es ? 'Tu código de REALVILLA CRM es:' : 'Your REALVILLA CRM code is:'}</p><p style="font-size:30px;letter-spacing:6px;font-weight:bold">${code}</p><p style="color:#78716c">${es ? `Caduca en ${EMAIL_CODE_MINUTES} minutos. Si no has sido tú, cambia tu contraseña.` : `It expires in ${EMAIL_CODE_MINUTES} minutes. If this was not you, change your password.`}</p></div>`,
     });
     if (!sent.ok) throw new BadRequestException({ code: 'EMAIL_FAILED', message: 'The code could not be emailed. Try again in a moment.' });
+    return {};
   }
 
   /** Checks an emailed code: right, not expired, and fewer than five wrong tries. Used up once it works. */
@@ -272,8 +276,8 @@ export class AuthService {
   async resendChallengeCode(challengeToken: string) {
     const { user } = await this.userFromChallenge(challengeToken);
     if (!user.totpEnabled || user.twoFactorMethod !== 'email') throw new BadRequestException({ code: 'VALIDATION', message: 'This account does not use emailed codes.' });
-    await this.sendEmailCode(user, true);
-    return { emailHint: maskEmail(user.email) };
+    const { demoCode } = await this.sendEmailCode(user, true);
+    return { emailHint: maskEmail(user.email), ...(demoCode ? { demoCode } : {}) };
   }
 
   /** Checks an authenticator or emailed code, or a one-time recovery code (which is then used up). */
@@ -341,8 +345,8 @@ export class AuthService {
   async startEmailTwoFactor(user: User) {
     if (user.totpEnabled && user.twoFactorMethod === 'email') throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
     const fresh = await this.users.findOneByOrFail({ id: user.id });
-    await this.sendEmailCode(fresh, false);
-    return { emailHint: maskEmail(fresh.email) };
+    const { demoCode } = await this.sendEmailCode(fresh, false);
+    return { emailHint: maskEmail(fresh.email), ...(demoCode ? { demoCode } : {}) };
   }
 
   async confirmEmailTwoFactor(userId: string, code: string, meta: RequestMeta): Promise<string[]> {

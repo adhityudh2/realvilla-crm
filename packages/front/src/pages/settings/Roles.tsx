@@ -242,7 +242,13 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
             </Field>
           </div>
           <div className="divide-y rounded-lg border px-3">
-            <SwitchRow disabled={locked} checked={draft.requireTwoFactor} onChange={(v) => setDraft({ ...draft, requireTwoFactor: v })} label={tx('Require two-step sign-in', 'Exigir verificación en dos pasos')} />
+            <SwitchRow
+              disabled
+              checked
+              onChange={() => undefined}
+              label={tx('Require two-step sign-in', 'Exigir verificación en dos pasos')}
+              description={tx('Required for every role. People get a code by email when they sign in.', 'Obligatoria para todos los roles. Cada persona recibe un código por email al iniciar sesión.')}
+            />
             <SwitchRow
               disabled={locked}
               checked={draft.isExternal}

@@ -67,7 +67,7 @@ export class RolesService {
     let key = slug(merged.nameEn);
     for (let i = 2; await this.roles.findOne({ where: { key } }); i++) key = `${slug(merged.nameEn)}_${i}`;
     const role = await this.roles.save(
-      this.roles.create({ ...merged, key, isSystem: false, objects: normalizeObjects(merged.objects ?? {}) }),
+      this.roles.create({ ...merged, requireTwoFactor: true, key, isSystem: false, objects: normalizeObjects(merged.objects ?? {}) }),
     );
     await this.audit.log({ userId: actorId, action: 'role.created', objectKey: 'role', recordId: role.id, summary: role.nameEn, after: role, meta });
     return role;
@@ -82,6 +82,8 @@ export class RolesService {
     }
     const before = { ...role };
     Object.assign(role, input);
+    // Two-step sign-in is required for every role and cannot be switched off.
+    role.requireTwoFactor = true;
     if (input.objects) role.objects = normalizeObjects({ ...(before.objects ?? {}), ...input.objects });
     if (input.fieldGroups) role.fieldGroups = { ...(before.fieldGroups ?? {}), ...input.fieldGroups };
     const saved = await this.roles.save(role);

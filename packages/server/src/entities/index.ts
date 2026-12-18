@@ -68,7 +68,8 @@ export class Role {
   @Column({ default: '' }) descriptionEs: string;
   @Column({ default: false }) isSystem: boolean;
   @Column({ default: false }) isExternal: boolean;
-  @Column({ default: false }) requireTwoFactor: boolean;
+  /** Every role requires two-step sign-in; the column stays so older data reads the same. */
+  @Column({ default: true }) requireTwoFactor: boolean;
   @Column({ type: 'varchar', nullable: true }) colleagueVisibility: VisibilityMode | null;
   @Column({ type: 'varchar', default: 'none' }) publishMode: PublishMode;
   @Column({ type: 'jsonb', default: {} }) objects: Partial<Record<ObjectKey, ObjectPermissions>>;

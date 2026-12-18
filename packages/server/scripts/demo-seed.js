@@ -5,7 +5,8 @@
  *
  * Refuses to run unless DEMO_DATABASE=1, because it wipes the database it is pointed at.
  * With DEMO_PASSWORD set (12 characters or more), every demo person can also sign in with that password,
- * as <key>@demo.realvilla.test (admin, manager, agent, agent2).
+ * as <key>@demo.realvilla.test (admin, manager, agent, agent2). The emailed sign-in code is shown on screen,
+ * because those addresses get no mail.
  * Usage: DEMO_DATABASE=1 node scripts/demo-seed.js <sessions.json>   (after `nest build`)
  */
 /* eslint-disable */
@@ -66,6 +67,9 @@ const PEOPLE = [
         status: 'active',
         locale: 'es',
         avatarColor: p.color,
+        // Two-step sign-in is required for everyone. Demo addresses get no mail, so the sign-in screen shows the code.
+        totpEnabled: true,
+        twoFactorMethod: 'email',
         ...(passwordHash ? { passwordHash } : {}),
       }),
     );
