@@ -1,10 +1,10 @@
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { STAGE_COLORS } from '@realvilla/shared';
+import { DEAL_CASCADE, STAGE_COLORS } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
-import type { ListItem, Metadata, OptionList, Stage, Tag } from '../../types';
+import type { ListItem, Metadata, OptionList, Pipeline, Stage, Tag } from '../../types';
 import { COLOR_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
 import { SaveBar } from '@/components/save-bar';
@@ -40,7 +40,47 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (c: string)
 
 // ---------------------------------------------------------------- pipelines
 
-function StageModal({ stage, fields, onSave, onClose }: { stage: Stage; fields: { name: string; label: string }[]; onSave: (s: Stage) => void; onClose: () => void }) {
+const CASCADE_OBJECTS = [
+  { key: 'buyer', en: 'Buyer', es: 'Comprador' },
+  { key: 'owner', en: 'Owner', es: 'Propietario' },
+  { key: 'property', en: 'Property', es: 'Inmueble' },
+] as const;
+
+/** What a deal stage does to linked records: the saved rule, or the built-in one when none is saved. */
+const effectiveCascade = (s: Stage) => s.cascade ?? (s.key ? DEAL_CASCADE[s.key] : undefined) ?? {};
+
+/** Deal stages only: pick where the buyer, owner and property move when a deal reaches this stage. */
+function CascadeEditor({ stage, pipelines, onChange }: { stage: Stage; pipelines: Pipeline[]; onChange: (c: Stage['cascade']) => void }) {
+  const { tx, pick } = useI18n();
+  const current = effectiveCascade(stage);
+  const builtIn = stage.key ? DEAL_CASCADE[stage.key] : undefined;
+  return (
+    <div className="stack tight">
+      <strong>{tx('When a deal reaches this stage, move', 'Al llegar una operación a esta etapa, mover')}</strong>
+      <p className="small muted">{tx('Records only move forward. One that is already further along stays where it is.', 'Los registros solo avanzan. Si uno ya está más adelante, se queda donde está.')}</p>
+      <div className="grid2">
+        {CASCADE_OBJECTS.map((o) => {
+          const p = pipelines.find((x) => x.objectKey === o.key);
+          return (
+            <Field key={o.key} label={tx(`${o.en} to`, `${o.es} a`)}>
+              <select className="input" value={current[o.key] ?? ''} onChange={(e) => onChange({ ...current, [o.key]: e.target.value || undefined })}>
+                <option value="">{tx("Don't change", 'No cambiar')}</option>
+                {(p?.stages ?? []).filter((x) => x.isActive || x.key === current[o.key]).map((x) => <option key={x.key} value={x.key}>{pick(x.labelEn, x.labelEs)}</option>)}
+              </select>
+            </Field>
+          );
+        })}
+      </div>
+      {stage.cascade != null && builtIn && (
+        <div>
+          <button type="button" className="btn small ghost" onClick={() => onChange(null)}>{tx('Use the default rule', 'Usar la regla por defecto')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StageModal({ stage, fields, pipelines, onSave, onClose }: { stage: Stage; fields: { name: string; label: string }[]; pipelines?: Pipeline[]; onSave: (s: Stage) => void; onClose: () => void }) {
   const { tx } = useI18n();
   const [s, setS] = useState(stage);
   return (
@@ -78,6 +118,7 @@ function StageModal({ stage, fields, onSave, onClose }: { stage: Stage; fields: 
             })}
           </div>
         </div>
+        {pipelines && <CascadeEditor stage={s} pipelines={pipelines} onChange={(cascade) => setS({ ...s, cascade })} />}
       </div>
     </Modal>
   );
@@ -94,7 +135,7 @@ export function PipelinesPage() {
   const [editing, setEditing] = useState<number | null>(null);
   useEffect(() => setStages(pipeline?.stages ?? []), [pipeline]);
   const save = useMutation({
-    mutationFn: () => api.put(`/pipelines/${pipeline!.id}/stages`, stages.map(({ id, key, labelEn, labelEs, color, kind, requiresReason, requiredFields, requiredDocuments, isActive }) => ({ id, key, labelEn, labelEs, color, kind, requiresReason, requiredFields, requiredDocuments, isActive }))),
+    mutationFn: () => api.put(`/pipelines/${pipeline!.id}/stages`, stages.map(({ id, key, labelEn, labelEs, color, kind, requiresReason, requiredFields, requiredDocuments, cascade, isActive }) => ({ id, key, labelEn, labelEs, color, kind, requiresReason, requiredFields, requiredDocuments, ...(pipeline!.objectKey === 'deal' ? { cascade: cascade ?? null } : {}), isActive }))),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ['metadata'] });
       toast(tx('Pipeline saved', 'Embudo guardado'));
@@ -131,6 +172,7 @@ export function PipelinesPage() {
                           {s.kind !== 'open' && <span className="badge" style={{ marginRight: 6 }}>{s.kind === 'won' ? tx('Won', 'Ganada') : s.kind === 'lost' ? tx('Lost', 'Perdida') : tx('Paused', 'En pausa')}</span>}
                           {s.requiredFields.length > 0 && tx(`${s.requiredFields.length} required field(s)`, `${s.requiredFields.length} campo(s) obligatorio(s)`)}
                           {s.requiresReason && ` · ${tx('asks for a reason', 'pide motivo')}`}
+                          {pipeline.objectKey === 'deal' && Object.values(effectiveCascade(s)).some(Boolean) && ` · ${tx('moves linked records', 'mueve registros vinculados')}`}
                         </div>
                       </div>
                     </div>
@@ -163,6 +205,7 @@ export function PipelinesPage() {
         <StageModal
           stage={stages[editing]!}
           fields={fields}
+          pipelines={pipeline.objectKey === 'deal' ? meta.data!.pipelines : undefined}
           onClose={() => setEditing(null)}
           onSave={(s) => {
             setStages(stages.map((x, j) => (j === editing ? s : x)));

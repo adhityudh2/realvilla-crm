@@ -561,7 +561,14 @@ export class DealsService {
    * a record already further along, won or lost stays where it is. Returns properties that moved.
    */
   private async cascade(tx: EntityManager, d: Deal, stageKey: string, userId: string | null) {
-    const target = DEAL_CASCADE[stageKey];
+    // Settings can override the built-in rule per stage; a stage with no saved rule uses DEAL_CASCADE.
+    const row = await tx
+      .getRepository(PipelineStage)
+      .createQueryBuilder('s')
+      .innerJoin('s.pipeline', 'p')
+      .where('p.objectKey = :o AND s.key = :k', { o: 'deal', k: stageKey })
+      .getOne();
+    const target = row?.cascade ?? DEAL_CASCADE[stageKey];
     if (!target) return [];
     const moved: string[] = [];
     for (const object of ['buyer', 'owner'] as const) {

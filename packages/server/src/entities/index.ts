@@ -207,7 +207,15 @@ export class PipelineStage {
   @Column({ default: false }) requiresReason: boolean;
   @Column({ type: 'jsonb', default: [] }) requiredFields: string[];
   @Column({ type: 'jsonb', default: [] }) requiredDocuments: string[];
+  /** Deal stages only: where the buyer, owner and property go. NULL means the built-in rule, {} means nothing moves. */
+  @Column({ type: 'jsonb', nullable: true }) cascade: StageCascade | null;
   @Column({ default: true }) isActive: boolean;
+}
+
+export interface StageCascade {
+  buyer?: string;
+  owner?: string;
+  property?: string;
 }
 
 @Entity('option_list')

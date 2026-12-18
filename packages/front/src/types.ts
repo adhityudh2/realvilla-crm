@@ -105,6 +105,8 @@ export interface Stage {
   requiresReason: boolean;
   requiredFields: string[];
   requiredDocuments: string[];
+  /** Deal stages only: where the buyer, owner and property go. null keeps the built-in rule. */
+  cascade?: { buyer?: string; owner?: string; property?: string } | null;
   isActive: boolean;
 }
 export interface Pipeline {
