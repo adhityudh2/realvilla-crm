@@ -52,6 +52,7 @@ import type {
   SignatureSigner,
   SignatureStatus,
   WhatsappPurpose,
+  CalendarProvider,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -913,6 +914,43 @@ export class SignatureRequest {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** A person's own Google or Outlook calendar, connected from their profile. The refresh token is encrypted. */
+@Entity('calendar_connection')
+@Index(['userId', 'provider'], { unique: true })
+export class CalendarConnection {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') userId: string;
+  @Column({ type: 'varchar' }) provider: CalendarProvider;
+  @Column({ default: '' }) accountEmail: string;
+  @Column({ type: 'text' }) refreshTokenEnc: string;
+  /** Google's sync token or Microsoft's delta link: where the next read of changes starts. */
+  @Column({ type: 'text', nullable: true }) cursor: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) cursorStartedAt: Date | null;
+  @Column({ type: 'varchar', default: 'active' }) status: 'active' | 'error';
+  @Column({ type: 'timestamptz', nullable: true }) lastSyncAt: Date | null;
+  @Column({ type: 'text', nullable: true }) lastError: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/**
+ * One CRM appointment and its copy in one connected calendar. origin says where it was made: a CRM appointment is
+ * copied out; an event made in the person's own calendar is copied in as a busy block (with its title, unless private).
+ */
+@Entity('calendar_event_link')
+@Index(['connectionId', 'externalId'], { unique: true })
+@Index(['eventId', 'connectionId'], { unique: true })
+export class CalendarEventLink {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') eventId: string;
+  @Index() @Column('uuid') connectionId: string;
+  @Column() externalId: string;
+  @Column({ type: 'varchar' }) origin: 'crm' | 'external';
+  /** The appointment's updatedAt when it was last copied either way; newer means it changed since. */
+  @Column({ type: 'timestamptz' }) syncedAt: Date;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 /** A WhatsApp message sent through the Business API, with its delivery status. */
 @Entity('whatsapp_message')
 @Index(['purpose', 'relatedId', 'recordId'], { unique: true })
@@ -978,4 +1016,6 @@ export const ENTITIES = [
   MarketingAsset,
   Integration,
   DocumentTemplate,
+  CalendarConnection,
+  CalendarEventLink,
 ];

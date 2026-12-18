@@ -38,7 +38,7 @@ export function SignaturesModal({ doc, onClose, onChanged }: { doc: DocumentRow;
   const [signers, setSigners] = useState<Signer[] | null>(null);
   const [subject, setSubject] = useState(doc.title);
   const [message, setMessage] = useState('');
-  const rows = signers ?? (fallback.data?.email ? [fallback.data] : [{ name: '', email: '' }]);
+  const rows = signers ?? (fallback.data ? [fallback.data] : [{ name: '', email: '' }]);
   const setRow = (i: number, patch: Partial<Signer>) => setSigners(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   const changed = () => {
     qc.invalidateQueries({ queryKey: key });

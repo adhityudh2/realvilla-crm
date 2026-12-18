@@ -100,7 +100,9 @@ templates) are filled from a property, deal, buyer or owner, checked, then print
 templates carry sample wording that the agency's lawyer replaces. E-signature sends a PDF or Word document from its record to
 Signaturit or DocuSign and keeps the signed copy as a new version. WhatsApp Business sends approved templates:
 viewing reminders before each viewing and, from a property's matching buyers, new listing alerts to buyers with
-marketing consent; replies go on the buyer's timeline and STOP or BAJA ends them.
+marketing consent; replies go on the buyer's timeline and STOP or BAJA ends them. Each person can connect their own
+Google or Outlook calendar in My profile: CRM appointments are copied there and kept up to date, changes made there
+come back, and their own events show in the CRM calendar (private ones only as busy).
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

@@ -137,7 +137,10 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
       en: 'Each person connects their own Google Calendar in their profile; appointments go both ways.',
       es: 'Cada persona conecta su Google Calendar en su perfil; las citas van en los dos sentidos.',
     },
-    needs: { en: 'An OAuth client in Google Cloud with the Calendar API switched on.', es: 'Un cliente OAuth en Google Cloud con la API de Calendar activada.' },
+    needs: {
+      en: 'An OAuth client (web application) in Google Cloud with the Calendar API switched on, and the return address shown here added to it. While the app is in testing, only the test users added in Google can connect.',
+      es: 'Un cliente OAuth (aplicación web) en Google Cloud con la API de Calendar activada, y la dirección de vuelta que se muestra aquí añadida a él. Mientras la app esté en pruebas, solo pueden conectar los usuarios de prueba añadidos en Google.',
+    },
     fields: [
       { key: 'clientId', label: { en: 'Client ID', es: 'ID de cliente' }, kind: 'text', required: true },
       { key: 'clientSecret', label: { en: 'Client secret', es: 'Secreto de cliente' }, kind: 'secret', required: true },
@@ -150,7 +153,10 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
       en: 'Each person connects their own Outlook or Microsoft 365 calendar in their profile; appointments go both ways.',
       es: 'Cada persona conecta su calendario de Outlook o Microsoft 365 en su perfil; las citas van en los dos sentidos.',
     },
-    needs: { en: 'An app registration in Microsoft Entra with calendar access.', es: 'Un registro de aplicación en Microsoft Entra con acceso al calendario.' },
+    needs: {
+      en: 'An app registration in Microsoft Entra with the delegated permissions Calendars.ReadWrite, User.Read and offline_access, a client secret, and the return address shown here added as a web redirect.',
+      es: 'Un registro de aplicación en Microsoft Entra con los permisos delegados Calendars.ReadWrite, User.Read y offline_access, un secreto de cliente, y la dirección de vuelta que se muestra aquí añadida como redirección web.',
+    },
     fields: [
       { key: 'clientId', label: { en: 'Application (client) ID', es: 'ID de aplicación (cliente)' }, kind: 'text', required: true },
       { key: 'clientSecret', label: { en: 'Client secret', es: 'Secreto de cliente' }, kind: 'secret', required: true },
@@ -199,6 +205,24 @@ export interface IntegrationsAvailable {
   portals: string[];
   esignature: boolean;
   whatsappAlerts: boolean;
+  /** The calendar services each person can connect in their profile. */
+  calendars: CalendarProvider[];
+}
+
+// ---------- calendar sync ----------
+
+export const CALENDAR_PROVIDERS = ['google', 'outlook'] as const;
+export type CalendarProvider = (typeof CALENDAR_PROVIDERS)[number];
+export const CALENDAR_PROVIDER_INTEGRATION: Record<CalendarProvider, IntegrationKey> = { google: 'google_calendar', outlook: 'outlook_calendar' };
+export const CALENDAR_PROVIDER_NAMES: Record<CalendarProvider, string> = { google: 'Google Calendar', outlook: 'Outlook' };
+
+export interface CalendarConnectionView {
+  provider: CalendarProvider;
+  accountEmail: string;
+  status: 'active' | 'error';
+  lastSyncAt: string | null;
+  lastError: string | null;
+  connectedAt: string;
 }
 
 // ---------- e-signature ----------

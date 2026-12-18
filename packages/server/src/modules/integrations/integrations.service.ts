@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { INTEGRATIONS, IntegrationKey, IntegrationView, IntegrationsAvailable, PORTAL_KEYS, fieldApplies, integrationDefinition } from '@realvilla/shared';
+import { INTEGRATIONS, IntegrationKey, IntegrationView, CalendarProvider, IntegrationsAvailable, PORTAL_KEYS, fieldApplies, integrationDefinition } from '@realvilla/shared';
 import { Repository } from 'typeorm';
 import { decrypt, encrypt, randomToken } from '../../common/crypto';
 import type { AuthState, RequestMeta } from '../../common/request-context';
@@ -54,6 +54,10 @@ export class IntegrationsService {
     if (r.key === 'portal_feeds' && secrets.feedToken) {
       const portals = (r.config.portals as string[] | undefined) ?? [];
       info.feeds = portals.map((p) => ({ portal: p, url: `${apiBase()}/feeds/${p}.xml?key=${secrets.feedToken}` }));
+    }
+    if (r.key === 'google_calendar' || r.key === 'outlook_calendar') {
+      // Added to the OAuth client in Google Cloud or the app registration in Microsoft Entra.
+      info.redirectUrl = `${apiBase()}/calendar-sync/${r.key === 'google_calendar' ? 'google' : 'outlook'}/callback`;
     }
     if (r.key === 'whatsapp' && secrets.verifyToken) {
       // Pasted into the app's webhook settings in Meta; it only proves the address is ours.
@@ -170,7 +174,14 @@ export class IntegrationsService {
 
   /** For buttons that only make sense when an integration is on. */
   async available(): Promise<IntegrationsAvailable> {
-    const [portals, esign, wa] = await Promise.all([this.enabledPortals(), this.active('esignature'), this.active('whatsapp')]);
-    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim() };
+    const [portals, esign, wa, google, outlook] = await Promise.all([
+      this.enabledPortals(),
+      this.active('esignature'),
+      this.active('whatsapp'),
+      this.active('google_calendar'),
+      this.active('outlook_calendar'),
+    ]);
+    const calendars: CalendarProvider[] = [...(google ? (['google'] as const) : []), ...(outlook ? (['outlook'] as const) : [])];
+    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), calendars };
   }
 }

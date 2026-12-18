@@ -13,6 +13,7 @@ import { Brackets, DataSource, In } from 'typeorm';
 import type { AuthState, RequestMeta } from '../../common/request-context';
 import { Buyer, CalendarEvent, OptionList, OptionListItem, Owner, Property, User } from '../../entities';
 import { AuditService } from '../audit/audit.service';
+import { CalendarSyncService } from '../calendar-sync/calendar-sync.service';
 import { ContactsService } from '../contacts/contacts.service';
 import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -60,7 +61,13 @@ export class CalendarService {
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly calendarSync: CalendarSyncService,
   ) {}
+
+  /** Copies the change to the connected Google or Outlook calendars of everyone on it, in the background. */
+  private synced(...events: Pick<CalendarEvent, 'userId' | 'attendeeUserIds'>[]) {
+    this.calendarSync.touch(events.flatMap((e) => [e.userId, ...(e.attendeeUserIds ?? [])]));
+  }
 
   ownership(e: Pick<CalendarEvent, 'userId' | 'attendeeUserIds'>): RecordOwnership {
     return { responsibleUserId: e.userId, assignedUserIds: e.attendeeUserIds ?? [] };
@@ -253,6 +260,7 @@ export class CalendarService {
     });
     await this.audit.log({ userId: auth.user.id, action: 'event.created', objectKey: 'event', recordId: saved.id, after: saved, meta });
     await this.tellPeople(auth, saved, 'created');
+    this.synced(saved);
     return (await this.present([saved]))[0];
   }
 
@@ -281,6 +289,7 @@ export class CalendarService {
     const saved = await this.db.getRepository(CalendarEvent).save({ ...before, ...data });
     await this.audit.log({ userId: auth.user.id, action: 'event.updated', objectKey: 'event', recordId: id, before, after: saved, meta });
     if (moved) await this.tellPeople(auth, saved, 'moved');
+    this.synced(before, saved);
     return (await this.present([saved]))[0];
   }
 
@@ -294,6 +303,7 @@ export class CalendarService {
     });
     await this.audit.log({ userId: auth.user.id, action: `event.${status}`, objectKey: 'event', recordId: id, meta });
     if (status === 'cancelled') await this.tellPeople(auth, saved, 'cancelled');
+    this.synced(saved);
     return (await this.present([saved]))[0];
   }
 
@@ -301,6 +311,7 @@ export class CalendarService {
     const e = await this.authorize(auth, id, 'delete');
     await this.db.getRepository(CalendarEvent).delete({ id });
     await this.audit.log({ userId: auth.user.id, action: 'event.deleted', objectKey: 'event', recordId: id, before: e, meta });
+    this.synced(e);
   }
 
   /**

@@ -193,6 +193,30 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           </div>
         </div>
       )}
+      {(def.key === 'google_calendar' || def.key === 'outlook_calendar') && typeof view.info.redirectUrl === 'string' && (
+        <div className="stack tight">
+          <h3 style={{ margin: 0 }}>{tx('Return address', 'Dirección de vuelta')}</h3>
+          <p className="small muted" style={{ margin: 0 }}>
+            {def.key === 'google_calendar'
+              ? tx('Add it under Authorised redirect URIs of the OAuth client in Google Cloud.', 'Añádela en URI de redirección autorizados del cliente OAuth en Google Cloud.')
+              : tx('Add it as a Web redirect URI in the app registration in Microsoft Entra.', 'Añádela como URI de redirección Web en el registro de la aplicación en Microsoft Entra.')}{' '}
+            {tx('Once switched on, each person connects their calendar in Settings, Profile.', 'Una vez activada, cada persona conecta su calendario en Ajustes, Perfil.')}
+          </p>
+          <div className="row small" style={{ gap: 8 }}>
+            <code className="feed-url">{view.info.redirectUrl as string}</code>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => {
+                void navigator.clipboard?.writeText(view.info.redirectUrl as string);
+                toast(tx('Copied', 'Copiado'));
+              }}
+            >
+              {tx('Copy', 'Copiar')}
+            </button>
+          </div>
+        </div>
+      )}
       {def.key === 'whatsapp' && typeof view.info.webhookUrl === 'string' && (
         <div className="stack tight">
           <h3 style={{ margin: 0 }}>{tx('Replies and delivery', 'Respuestas y entregas')}</h3>
