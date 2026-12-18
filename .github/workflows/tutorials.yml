@@ -1,0 +1,105 @@
+name: Tutorial videos
+
+# Records the short tutorial videos shown in Help, on a demo CRM with made-up people and forms.
+# Properties come from the public website, read only; no Sanity writes, and nothing touches production.
+# Started by hand (Actions, Tutorial videos, Run workflow). The videos are kept in packages/front/public/tutorials
+# on the chosen branch, so Help can play them, and the list of what was made is in docs/tutorials/tutorials.json.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Record only the videos whose names start with these words (comma separated), or leave empty for all
+        required: false
+        default: ''
+  # Also runs on a working branch when the recording script changes, never on main.
+  push:
+    branches: ['claude/**']
+    paths: ['packages/front/scripts/tutorials.mjs', '.github/workflows/tutorials.yml']
+
+jobs:
+  tutorials:
+    name: Tutorials
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: tutorials-${{ github.ref }}
+      cancel-in-progress: false
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: realvilla
+          POSTGRES_PASSWORD: realvilla
+          POSTGRES_DB: realvilla_demo
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U realvilla" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://realvilla:realvilla@localhost:5432/realvilla_demo
+      NODE_ENV: development
+      BACKGROUND_JOBS: 'false'
+      SANITY_DATASET: production
+      SANITY_WRITES: 'off'
+      COOKIE_SECURE: 'false'
+      FRONT_URL: http://localhost:5173
+      ONLY: ${{ inputs.only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @realvilla/shared build
+      - name: Build the server
+        working-directory: packages/server
+        run: npx nest build
+      - name: Demo database and team
+        working-directory: packages/server
+        run: |
+          # Made-up secrets for this run only; the same leads secret signs the made-up website forms.
+          echo "APP_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "LEADS_WEBHOOK_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          APP_SECRET=$(openssl rand -hex 32) DEMO_DATABASE=1 node scripts/demo-seed.js "$RUNNER_TEMP/sessions.json"
+      - name: Start the server and the front end
+        run: |
+          (cd packages/server && nohup node dist/main.js > "$RUNNER_TEMP/server.log" 2>&1 &)
+          (cd packages/front && nohup npx vite --port 5173 > "$RUNNER_TEMP/front.log" 2>&1 &)
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3001/api/health > /dev/null && curl -sf http://localhost:5173/ > /dev/null && break
+            sleep 2
+          done
+          curl -sf http://localhost:3001/api/health
+      - name: Install Playwright and ffmpeg
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p "$RUNNER_TEMP/rec"
+          cp packages/front/scripts/ui-screenshots.mjs packages/front/scripts/tutorials.mjs "$RUNNER_TEMP/rec/"
+          cd "$RUNNER_TEMP/rec"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Demo data
+        run: node "$RUNNER_TEMP/rec/ui-screenshots.mjs" "$RUNNER_TEMP/sessions.json" "$RUNNER_TEMP/shots" --data-only
+      - name: Record the tutorials
+        run: node "$RUNNER_TEMP/rec/tutorials.mjs" "$RUNNER_TEMP/sessions.json" "$RUNNER_TEMP/videos"
+      - name: Server log on failure
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/server.log"; tail -50 "$RUNNER_TEMP/front.log"
+      - name: Keep the videos
+        run: |
+          mkdir -p packages/front/public/tutorials docs/tutorials
+          if [ -z "$ONLY" ]; then rm -f packages/front/public/tutorials/*.mp4; fi
+          cp "$RUNNER_TEMP"/videos/*.mp4 packages/front/public/tutorials/ 2>/dev/null || true
+          cp "$RUNNER_TEMP"/videos/tutorials.json docs/tutorials/
+          ls -la packages/front/public/tutorials
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/front/public/tutorials docs/tutorials
+          git commit -m "Update tutorial videos" || exit 0
+          git push

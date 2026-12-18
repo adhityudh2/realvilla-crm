@@ -1,7 +1,7 @@
 import { ArrowRightIcon, BuildingIcon, ChevronDownIcon, CircleSlashIcon, HandshakeIcon, KeyRoundIcon, PencilIcon, Trash2Icon, UserIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { RecordCrumb } from '@/components/record-crumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
@@ -215,13 +215,7 @@ export function DealDetailPage() {
   return (
     <div className="page">
       <UnsavedChangesGuard dirty={dirty} />
-      <Breadcrumb className="mb-2">
-        <BreadcrumbList>
-          <BreadcrumbItem><BreadcrumbLink asChild><Link to="/deals">{tx('Deals', 'Operaciones')}</Link></BreadcrumbLink></BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem><BreadcrumbPage className="font-sans tabular-nums">{d.property?.reference ?? d.title}</BreadcrumbPage></BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
+      <RecordCrumb to="/deals" parent={tx('Deals', 'Operaciones')} current={d.property?.reference ?? d.title} currentClassName="font-sans tabular-nums" />
 
       {/* Header: property, buyer, price and the one next step; the rest in "…" (audit, rules 1 and 3). */}
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">

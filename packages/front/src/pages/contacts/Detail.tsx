@@ -1,6 +1,6 @@
 import { BathIcon, BedDoubleIcon, BuildingIcon, EuroIcon, FileTextIcon, HomeIcon, ListChecksIcon, MapPinIcon, MergeIcon, PencilIcon, RulerIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { RecordCrumb } from '@/components/record-crumb';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -20,7 +20,7 @@ import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { ConsentRecords, HistoryTab, MergeModal, OwnerPropertiesTab, PortalLinksTab, TeamTab, TimelineTab } from './Tabs';
 import { BuyerMatches } from '../work/Matches';
 import { RecordEvents, RecordTasks } from '../work/shared';
-import { RecordDeals } from '../deals/shared';
+import { NewDealModal, RecordDeals } from '../deals/shared';
 import { RecordDocuments } from '../documents/shared';
 import { OwnerReportModal } from './OwnerReport';
 import { ContactActions, FactsCard, NextStepCard, RecentActivity, SearchSummary, StageStepper } from './Overview';
@@ -88,6 +88,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   });
   const [editing, setEditing] = useState(false);
   const [stageTarget, setStageTarget] = useState<string | null>(null);
+  // A stage that follows the deal (Negotiating, Reserved, Purchased…) opens the new deal form instead of an error.
+  const [dealForStage, setDealForStage] = useState(false);
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
   const [merging, setMerging] = useState(false);
   const [reviewing, setReviewing] = useState(false);
@@ -143,6 +145,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
     onSuccess: (res) => setSaved(res.record),
     onError: (e, stage) => {
       if (e instanceof ApiError && (e.code === 'REASON_REQUIRED' || e.code === 'REQUIRED_FIELDS')) setStageTarget(stage);
+      if (e instanceof ApiError && e.code === 'STAGE_FOLLOWS_DEAL' && can('deal', 'create')) setDealForStage(true);
     },
   });
   const contacted = useMutation({ mutationFn: () => api.post<ContactDetail>(`${conf.api}/${id}/contacted`), onSuccess: setSaved });
@@ -275,6 +278,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const pickStage = (key: string) => {
     const s = labels.stage(key);
     if (!s || key === c.stage) return;
+    // A stage that follows the deal opens the new deal form instead of an error.
+    if (labels.dealDriven.has(key) && can('deal', 'create')) return setDealForStage(true);
     if (s.requiresReason || (s.kind === 'paused' && object === 'buyer') || missingForStage(labels.stages, key, c).length) setStageTarget(key);
     else changeStage.mutate(key);
   };
@@ -336,13 +341,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   return (
     <div className="page">
       <UnsavedChangesGuard dirty={dirty} />
-      <Breadcrumb className="mb-2">
-        <BreadcrumbList>
-          <BreadcrumbItem><BreadcrumbLink asChild><Link to={conf.path}>{tx(conf.many[0], conf.many[1])}</Link></BreadcrumbLink></BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem><BreadcrumbPage>{name}</BreadcrumbPage></BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
+      <RecordCrumb to={conf.path} parent={tx(conf.many[0], conf.many[1])} current={name} />
 
       {/* Header: who, where they are, one way to reach them; everything else in "…" (audit, rule 1). */}
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -376,7 +375,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
 
       <div className="mb-4">
         <StageStepper object={object} current={c.stage} onPick={canEdit('general') ? pickStage : undefined} disabled={changeStage.isPending || dirty} />
-        <ErrorAlert error={changeStage.error instanceof ApiError && ['REASON_REQUIRED', 'REQUIRED_FIELDS'].includes(changeStage.error.code) ? null : changeStage.error} />
+        <ErrorAlert error={changeStage.error instanceof ApiError && ['REASON_REQUIRED', 'REQUIRED_FIELDS', ...(can('deal', 'create') ? ['STAGE_FOLLOWS_DEAL'] : [])].includes(changeStage.error.code) ? null : changeStage.error} />
       </div>
 
       <div className="mb-4 flex flex-col gap-2 empty:hidden">{alerts}</div>
@@ -478,6 +477,12 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
 
       <SaveBar show={dirty && !editing} onDiscard={() => setDraft({})} onSave={() => save.mutate()} pending={save.isPending} error={save.error ? <ErrorAlert error={save.error} /> : null} />
 
+      {dealForStage && (
+        <NewDealModal
+          defaults={object === 'buyer' ? { buyer: { id: c.id, name: `${c.firstName} ${c.lastName}`.trim() || c.name } } : undefined}
+          onClose={() => setDealForStage(false)}
+        />
+      )}
       {stageTarget && <StageModal object={object} c={c} target={stageTarget} onClose={() => setStageTarget(null)} onSaved={setSaved} />}
       {reporting && <OwnerReportModal ownerId={c.id} defaultLocale={c.preferredLanguage === 'en' ? 'en' : 'es'} canSend={c.permissions.edit} onClose={() => setReporting(false)} />}
       {merging && <MergeModal object={object} c={c} onClose={() => setMerging(false)} onSaved={setSaved} />}

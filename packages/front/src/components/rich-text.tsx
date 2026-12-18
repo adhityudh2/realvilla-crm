@@ -131,8 +131,12 @@ export function RichTextEditor({
     editable: !disabled,
     immediatelyRender: true,
     editorProps: { attributes: { class: 'rich-text outline-none px-3 py-2', ...(ariaLabel ? { 'aria-label': ariaLabel } : {}), role: 'textbox', 'aria-multiline': 'true' } },
-    onUpdate: ({ editor: e }) => {
+    onUpdate: ({ editor: e, transaction }) => {
+      // Only a real edit counts: Tiptap also sends an update when the editor is merely switched to editable,
+      // which made a property look changed as soon as its tab opened.
+      if (!transaction.docChanged) return;
       const text = docToText(e.getJSON());
+      if (text === last.current) return;
       last.current = text;
       onChange(text);
     },
@@ -143,7 +147,7 @@ export function RichTextEditor({
     editor.commands.setContent(textToDoc(value), { emitUpdate: false });
   }, [value, editor]);
   useEffect(() => {
-    editor?.setEditable(!disabled);
+    if (editor && editor.isEditable !== !disabled) editor.setEditable(!disabled, false);
   }, [disabled, editor]);
   if (!editor) return null;
   return (

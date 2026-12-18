@@ -126,7 +126,6 @@ describe('Phase 7: Instagram and Facebook publishing', () => {
     // An agent cannot post for the agency.
     await as('agent').post(`/api/marketing/assets/${square.id}/publish`, { networks: ['instagram'], caption: 'Hola' }).expect(403);
     // Wrong places for a format, and PDFs, are refused.
-    await as('marketing').post(`/api/marketing/assets/${story.id}/publish`, { networks: ['facebook'], caption: '' }).expect(400);
     await as('marketing').post(`/api/marketing/assets/${brochure.id}/publish`, { networks: ['instagram'], caption: '' }).expect(400);
     await as('marketing').post(`/api/marketing/assets/${square.id}/publish`, { networks: [], caption: '' }).expect(400);
     await as('marketing').post(`/api/marketing/assets/${square.id}/publish`, { networks: ['instagram'], caption: 'x'.repeat(2201) }).expect(400);
@@ -158,14 +157,14 @@ describe('Phase 7: Instagram and Facebook publishing', () => {
     expect(pic.headers['content-type']).toBe('image/jpeg');
   });
 
-  it('sends a carousel as one post and a story as a story', async () => {
+  it('sends a carousel as one post and a story as a story on both', async () => {
     fake.calls = [];
     await as('marketing').post(`/api/marketing/assets/${carousel.id}/publish`, { networks: ['instagram'], caption: 'Tres fotos' }).expect(201);
-    await as('marketing').post(`/api/marketing/assets/${story.id}/publish`, { networks: ['instagram'], caption: '' }).expect(201);
+    await as('marketing').post(`/api/marketing/assets/${story.id}/publish`, { networks: ['instagram', 'facebook'], caption: '' }).expect(201);
     await social.idle();
     const c = fake.calls.find((x) => x.input.imageUrls.length === 3)!;
     expect(c.fetched).toEqual([200, 200, 200]);
-    expect(fake.calls.find((x) => x.input.story)).toBeTruthy();
+    expect(fake.calls.filter((x) => x.input.story).map((x) => x.network).sort()).toEqual(['facebook', 'instagram']);
   });
 
   it('schedules for later, can cancel, and publishes when the time comes', async () => {

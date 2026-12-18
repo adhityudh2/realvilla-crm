@@ -303,6 +303,26 @@ describe('Phase 1: properties and website sync', () => {
     expect(actions).toEqual(expect.arrayContaining(['property.created', 'property.website_published', 'property.website_changed', 'property.website_unpublished']));
   });
 
+  it('shows each saved change field by field and puts earlier values back as a new version', async () => {
+    const before = (await as('admin').get(`/api/properties/${testId}`).expect(200)).body;
+    await as('admin').patch(`/api/properties/${testId}`, { bedrooms: (before.bedrooms ?? 0) + 3, complexName: 'Version check' }).expect(200);
+    const history = (await as('admin').get(`/api/properties/${testId}/activity`).expect(200)).body;
+    const edit = history.find((a: any) => a.action === 'property.updated' && a.changes?.some((c: any) => c.field === 'complexName' && c.after === 'Version check'));
+    expect(edit).toBeTruthy();
+    expect(edit.restorable).toBe(true);
+    expect(edit.changes).toEqual(expect.arrayContaining([{ field: 'bedrooms', before: before.bedrooms ?? null, after: (before.bedrooms ?? 0) + 3 }]));
+
+    // An agent who cannot edit this listing cannot put a version back either.
+    await as('agent2').post(`/api/properties/${testId}/restore/${edit.id}`).expect((r) => expect([403, 404]).toContain(r.status));
+    await as('admin').post(`/api/properties/${testId}/restore/not-a-version`).expect(404);
+
+    const restored = (await as('admin').post(`/api/properties/${testId}/restore/${edit.id}`).expect(200)).body;
+    expect(restored.bedrooms ?? null).toBe(before.bedrooms ?? null);
+    expect(restored.complexName ?? null).toBe(before.complexName ?? null);
+    const after = (await as('admin').get(`/api/properties/${testId}/activity`).expect(200)).body;
+    expect(after.map((a: any) => a.action)).toContain('property.restored');
+  });
+
   it('removes test listings and the website documents the CRM made for them (audit B43)', async () => {
     sanity.seed({ _id: 'crm-e2e-old-en', _type: 'property', title: 'Old run', propertyCode: 'E2E-123' }, { _id: 'studio-made', _type: 'property', title: '[TEST] made in Studio', propertyCode: 'RV0999' });
     const before = (await as('admin').get('/api/properties?q=Dummy').expect(200)).body.items.length;

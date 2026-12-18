@@ -21,6 +21,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
+import { NewDealModal } from '../deals/shared';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { wallYmd } from '../../lib/zone';
@@ -179,16 +180,27 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const { can } = useSession();
+  const [dealFor, setDealFor] = useState<string | null>(null);
   const move = useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => api.patch(`${OBJECTS[object].api}/${id}`, { stage }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['contacts', object] }),
     onError: (e, v) => {
       // Stages that need a reason, a date or more fields are finished on the record.
       if (e instanceof ApiError && ['REASON_REQUIRED', 'REQUIRED_FIELDS'].includes(e.code)) navigate(`${OBJECTS[object].path}/${v.id}?stage=${v.stage}`);
-      else toast(errorText(e), true);
+      else if (e instanceof ApiError && e.code === 'STAGE_FOLLOWS_DEAL' && can('deal', 'create')) {
+        // Put the card back and open the new deal form: the buyer or owner moves there with the deal.
+        qc.invalidateQueries({ queryKey: ['contacts', object] });
+        setDealFor(v.id);
+      } else toast(errorText(e), true);
     },
   });
+  const dealRow = dealFor ? items.find((i) => i.id === dealFor) : undefined;
   return (
+    <>
+    {dealFor && (
+      <NewDealModal defaults={object === 'buyer' && dealRow ? { buyer: { id: dealRow.id, name: dealRow.name } } : undefined} onClose={() => setDealFor(null)} />
+    )}
     <Kanban
       columns={stages.filter((s) => s.isActive).map((s) => ({ key: s.key!, header: <StageBadge object={object} stage={s.key!} /> }))}
       items={items}
@@ -215,6 +227,7 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
         </div>
       )}
     />
+    </>
   );
 }
 

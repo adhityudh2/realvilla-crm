@@ -10,6 +10,7 @@ import { Icon, Modal } from '../ui';
 import type { ObjectKey } from '@realvilla/shared';
 import { Button } from './ui/button';
 import { HelpCenter, openHelp } from './help-center';
+import { searchGuides } from '../help/guides';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from './ui/command';
 import { Kbd, KbdGroup } from './ui/kbd';
 
@@ -68,7 +69,7 @@ const asHit = (object: ObjectKey, r: Record<string, unknown>): Hit => {
  * jump to a page, or start something new. Also listens for the keyboard shortcuts shown with "?".
  */
 export function CommandPalette({ areas }: { areas: PaletteArea[] }) {
-  const { tx, locale, setLocale } = useI18n();
+  const { tx, pick, locale, setLocale } = useI18n();
   const { can } = useSession();
   const { resolved, setMode } = useTheme();
   const navigate = useNavigate();
@@ -162,6 +163,7 @@ export function CommandPalette({ areas }: { areas: PaletteArea[] }) {
     can('event', 'create') && { label: tx('New appointment', 'Nueva cita'), to: '/calendar?new=1', icon: CalendarPlusIcon },
   ].filter(Boolean) as { label: string; to: string; icon: typeof UserPlusIcon }[];
   const searching = term.length >= 2;
+  const guideHits = searching ? searchGuides(term, pick).slice(0, 4) : [];
   const mod = isMac ? '⌘' : 'Ctrl';
 
   return (
@@ -202,6 +204,24 @@ export function CommandPalette({ areas }: { areas: PaletteArea[] }) {
                 ))}
               </CommandGroup>
             ))}
+          {searching && guideHits.length > 0 && (
+            <CommandGroup heading={tx('Help guides', 'Guías de ayuda')}>
+              {guideHits.map((g) => (
+                <CommandItem
+                  key={g.key}
+                  value={`guide:${g.key}`}
+                  onSelect={() => {
+                    setOpen(false);
+                    setQ('');
+                    openHelp(g.key);
+                  }}
+                >
+                  <LifeBuoyIcon />
+                  <span className="min-w-0 flex-1 truncate">{pick(g.title.en, g.title.es)}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
           {!searching && (
             <>
               {creates.length > 0 && (
