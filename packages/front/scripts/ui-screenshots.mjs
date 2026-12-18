@@ -164,6 +164,15 @@ async function fillDemo() {
     config: { provider: 'docusign', environment: 'sandbox', integrationKey: 'demo-placeholder', userId: 'demo-placeholder', accountId: 'demo-placeholder' },
     secrets: { privateKey: 'demo-placeholder' },
   });
+  // One made-up PDF on a buyer, so a document can be sent for signature in the screenshots.
+  if (buyerIds.Ana) {
+    const pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ objectKey: 'buyer', recordId: buyerIds.Ana, category: 'other', title: 'Hoja de visita (ejemplo)' })) form.append(k, v);
+    form.append('file', new Blob([pdf], { type: 'application/pdf' }), 'hoja-de-visita.pdf');
+    const res = await fetch(API + '/documents', { method: 'POST', headers: { Cookie: users.admin.cookie, 'X-Requested-With': 'realvilla-crm' }, body: form });
+    if (!res.ok) console.warn(`  skipped: document upload ${res.status}`);
+  }
   await tryCall('admin', 'PUT', '/integrations/whatsapp', {
     enabled: true,
     config: { phoneNumberId: 'demo-placeholder', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble' },
@@ -301,7 +310,7 @@ async function shoot(data) {
   // Phase 7, part 2: e-signature from a document, WhatsApp alert from a property's matching buyers.
   await run('admin', 'send-for-signature', '/documents', {
     action: async (page) => {
-      await page.getByRole('button', { name: 'Firmar', exact: true }).first().click();
+      await page.getByRole('button', { name: 'Firmar', exact: true }).first().click({ timeout: 15_000 });
       await page.locator('.modal').first().waitFor({ timeout: 15_000 });
     },
   });
@@ -309,6 +318,7 @@ async function shoot(data) {
     await run('admin', 'whatsapp-alert', `/properties/${firstProperty.id}`, {
       action: async (page) => {
         await tab('Compradores')(page);
+        await page.locator('table input[type=checkbox]').first().waitFor({ timeout: 15_000 });
         const boxes = page.locator('table input[type=checkbox]');
         const n = Math.min(2, await boxes.count());
         for (let i = 0; i < n; i++) await boxes.nth(i).check();
