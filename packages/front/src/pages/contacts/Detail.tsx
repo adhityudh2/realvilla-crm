@@ -278,6 +278,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const pickStage = (key: string) => {
     const s = labels.stage(key);
     if (!s || key === c.stage) return;
+    // A stage that follows the deal opens the new deal form instead of an error.
+    if (labels.dealDriven.has(key) && can('deal', 'create')) return setDealForStage(true);
     if (s.requiresReason || (s.kind === 'paused' && object === 'buyer') || missingForStage(labels.stages, key, c).length) setStageTarget(key);
     else changeStage.mutate(key);
   };

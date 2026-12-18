@@ -1,4 +1,4 @@
-import type { ContactObject } from '@realvilla/shared';
+import { DEAL_CASCADE, type ContactObject } from '@realvilla/shared';
 import { useI18n } from '../../i18n';
 import { STAGE_COLOR_HEX } from '../../ui';
 import { useDirectory, useLabels } from '../properties/shared';
@@ -72,7 +72,12 @@ export const OBJECTS: Record<ContactObject, { path: string; api: string; one: [s
 export function useStages(object: ContactObject) {
   const labels = useLabels();
   const stages = labels.meta?.pipelines.find((p) => p.objectKey === object)?.stages ?? [];
-  return { ...labels, stages, stage: (key: string) => stages.find((s) => s.key === key) };
+  // Stages a deal moves this record into (the built-in rules plus any set in Settings, Pipelines), so the record
+  // reaches them by starting a deal, never by hand. Same rule as the server's.
+  const dealDriven = new Set<string>();
+  for (const t of Object.values(DEAL_CASCADE)) if (t[object]) dealDriven.add(t[object]!);
+  for (const s of labels.meta?.pipelines.find((p) => p.objectKey === 'deal')?.stages ?? []) if (s.cascade?.[object]) dealDriven.add(s.cascade[object]!);
+  return { ...labels, stages, dealDriven, stage: (key: string) => stages.find((s) => s.key === key) };
 }
 
 export function StageBadge({ object, stage }: { object: ContactObject; stage: string }) {
