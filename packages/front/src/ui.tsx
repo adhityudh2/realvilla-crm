@@ -174,7 +174,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     </>
   );
 }
-const show = (text: string, error = false) => (error ? sonner.error(text, { duration: 6000 }) : sonner.success(text));
+/** A short message at the corner. With action, it carries one button, such as Undo, and stays a little longer. */
+const show = (text: string, error = false, action?: { label: string; onClick: () => void }) =>
+  error
+    ? sonner.error(text, { duration: 6000 })
+    : sonner.success(text, action ? { duration: 8000, action: { label: action.label, onClick: action.onClick } } : undefined);
 export const useToast = () => show;
 
 export function LangSwitch({ className }: { className?: string }) {

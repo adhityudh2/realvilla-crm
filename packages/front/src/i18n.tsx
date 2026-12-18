@@ -14,6 +14,50 @@ interface I18n {
   pick: (en: string | undefined | null, es: string | undefined | null) => string;
   errorText: (e: unknown) => string;
   formatDate: (d: string | Date | null | undefined, withTime?: boolean) => string;
+  /**
+   * A due day as people say it: "Hoy", "Mañana", "Ayer", a weekday within the coming week, or the date.
+   * All-day dates are read in the agency's time zone, the zone they were saved in, so a task for today
+   * never shows as yesterday on a computer set to another zone.
+   */
+  formatDay: (d: string | Date | null | undefined, allDay?: boolean) => string;
+}
+
+/** The agency's own time zone and currency, set once the signed-in user is known. */
+const agency = { timeZone: 'Europe/Madrid', currency: 'EUR' };
+export function setAgencyPrefs(p: { timeZone?: string | null; currency?: string | null }) {
+  if (p.timeZone) {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: p.timeZone });
+      agency.timeZone = p.timeZone;
+    } catch {
+      /* an unknown zone keeps the default */
+    }
+  }
+  if (p.currency) agency.currency = p.currency;
+}
+export const agencyTimeZone = () => agency.timeZone;
+export const agencyCurrency = () => agency.currency;
+
+const ymdIn = (d: Date, timeZone?: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
+
+/** Money in the agency's currency, always with thousands separators ("3.400 €", not "3400 €"). */
+export function formatMoney(n: number | null | undefined, locale: string, opts: { currency?: string; decimals?: number } = {}) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  return new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', {
+    style: 'currency',
+    currency: opts.currency ?? agency.currency,
+    maximumFractionDigits: opts.decimals ?? 0,
+    minimumFractionDigits: opts.decimals ?? 0,
+    // Spanish leaves four-digit amounts ungrouped by default, which reads badly next to larger ones.
+    useGrouping: 'always' as unknown as boolean,
+  }).format(n);
+}
+
+/** A plain number with thousands separators. */
+export function formatNumber(n: number | null | undefined, locale: string) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—';
+  return new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { maximumFractionDigits: 2, useGrouping: 'always' as unknown as boolean }).format(n);
 }
 
 const STORAGE_KEY = 'rv_locale';
@@ -98,6 +142,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
           dateStyle: 'medium',
           ...(withTime ? { timeStyle: 'short' } : {}),
         }).format(date);
+      },
+      formatDay: (d, allDay = false) => {
+        if (!d) return '—';
+        const date = typeof d === 'string' ? new Date(d) : d;
+        const zone = allDay ? agency.timeZone : undefined;
+        const diff = dayDiff(ymdIn(date, zone), ymdIn(new Date(), zone));
+        if (diff === 0) return tx('Today', 'Hoy');
+        if (diff === 1) return tx('Tomorrow', 'Mañana');
+        if (diff === -1) return tx('Yesterday', 'Ayer');
+        const loc = locale === 'es' ? 'es-ES' : 'en-GB';
+        if (diff > 1 && diff < 7) return new Intl.DateTimeFormat(loc, { timeZone: zone, weekday: 'long' }).format(date);
+        const sameYear = ymdIn(date, zone).slice(0, 4) === ymdIn(new Date(), zone).slice(0, 4);
+        return new Intl.DateTimeFormat(loc, { timeZone: zone, day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) }).format(date);
       },
     };
   }, [locale, setLocale]);

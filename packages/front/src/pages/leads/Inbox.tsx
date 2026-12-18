@@ -2,6 +2,14 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ContactObject } from '@realvilla/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { InboxIcon } from 'lucide-react';
+import { DataList, Pager, type Column } from '@/components/data-list';
+import { FilterBar } from '@/components/filter-bar';
+import { PageHeader } from '@/components/page-header';
+import { SelectField } from '@/components/select-field';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -29,16 +37,17 @@ interface SubmissionDetail extends Omit<SubmissionRow, 'files' | 'recordName' | 
   files: { fileId: string; kind: string; fileName: string }[];
 }
 
-const STATUS: Record<string, [string, string, string]> = {
-  created: ['New lead', 'Lead nuevo', 'ok'],
-  matched: ['Known contact', 'Contacto conocido', 'gold'],
-  spam: ['Spam', 'Spam', ''],
+const STATUS: Record<string, [string, string, 'success' | 'brand' | 'muted' | 'danger']> = {
+  created: ['New lead', 'Lead nuevo', 'success'],
+  matched: ['Known contact', 'Contacto conocido', 'brand'],
+  spam: ['Spam', 'Spam', 'muted'],
   error: ['Needs attention', 'Requiere atención', 'danger'],
 };
 
 /** What arrived from the website forms, and what the CRM did with each one. */
 export function LeadsInboxPage() {
   const { tx, formatDate } = useI18n();
+  const { flag } = useSession();
   const agentName = useAgentName();
   const [status, setStatus] = useState('');
   const [form, setForm] = useState('');
@@ -52,63 +61,83 @@ export function LeadsInboxPage() {
   });
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
   const pair = (m: Record<string, [string, string, ...string[]]>, k: string) => (m[k] ? tx(m[k][0], m[k][1]) : k);
+  const active = [status, form].filter(Boolean).length;
+  const columns: Column<SubmissionRow>[] = [
+    {
+      key: 'from',
+      header: tx('From', 'De'),
+      mobile: 'title',
+      cell: (s) => (
+        <div className="min-w-0">
+          <div className="font-medium">{s.recordName ?? s.name}</div>
+          {s.propertyCode && <div className="text-xs font-normal text-muted-foreground tabular-nums">{s.propertyCode}</div>}
+        </div>
+      ),
+    },
+    { key: 'result', header: tx('Result', 'Resultado'), mobile: 'badge', cell: (s) => <Badge variant={STATUS[s.status]?.[2] ?? 'muted'}>{pair(STATUS, s.status)}</Badge> },
+    {
+      key: 'form',
+      header: tx('Form', 'Formulario'),
+      mobile: 'line',
+      className: 'text-[13px]',
+      cell: (s) => `${pair(FORM_LABELS, s.form)}${s.files > 0 ? ` · ${tx(`${s.files} files`, `${s.files} archivos`)}` : ''}`,
+    },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (s) => agentName(s.assignedUserId) || '—' },
+    { key: 'received', header: tx('Received', 'Recibido'), mobile: 'meta', className: 'whitespace-nowrap text-[13px] text-muted-foreground tabular-nums', cell: (s) => formatDate(s.receivedAt, true) },
+  ];
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>{tx('Website leads', 'Leads de la web')}</h1>
-          <p>{tx('Every form sent on the website, and the buyer or owner it went to.', 'Cada formulario enviado en la web y el comprador o propietario al que fue.')}</p>
-        </div>
-      </div>
-      <div className="card filters">
-        <select className="input" value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))} aria-label={tx('Status', 'Estado')}>
-          <option value="">{tx('Any status', 'Cualquier estado')}</option>
-          {Object.keys(STATUS).map((k) => <option key={k} value={k}>{pair(STATUS, k)}</option>)}
-        </select>
-        <select className="input" value={form} onChange={(e) => (setForm(e.target.value), setPage(1))} aria-label={tx('Form', 'Formulario')}>
-          <option value="">{tx('Any form', 'Cualquier formulario')}</option>
-          {Object.keys(FORM_LABELS).map((k) => <option key={k} value={k}>{pair(FORM_LABELS, k)}</option>)}
-        </select>
-      </div>
-      <div className="card">
-        {list.isLoading ? <Loading /> : list.data?.items.length ? (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{tx('Received', 'Recibido')}</th>
-                  <th>{tx('From', 'De')}</th>
-                  <th className="hide-mobile">{tx('Form', 'Formulario')}</th>
-                  <th>{tx('Result', 'Resultado')}</th>
-                  <th className="hide-mobile">{tx('Agent', 'Agente')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.data.items.map((s) => (
-                  <tr key={s.id} className="clickable" onClick={() => setOpen(s.id)}>
-                    <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(s.receivedAt, true)}</td>
-                    <td>
-                      <strong>{s.recordName ?? s.name}</strong>
-                      {s.propertyCode && <div className="small muted">{s.propertyCode}</div>}
-                    </td>
-                    <td className="hide-mobile">{pair(FORM_LABELS, s.form)}{s.files > 0 && <span className="small muted"> · {tx(`${s.files} files`, `${s.files} archivos`)}</span>}</td>
-                    <td><span className={`badge ${STATUS[s.status]?.[2] ?? ''}`}>{pair(STATUS, s.status)}</span></td>
-                    <td className="hide-mobile small">{agentName(s.assignedUserId) || '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty">{tx('No website forms yet.', 'Aún no hay formularios de la web.')}</div>
-        )}
-      </div>
-      {pages > 1 && (
-        <div className="row" style={{ marginTop: 12, justifyContent: 'center' }}>
-          <button className="btn small" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button>
-          <span className="small">{page} / {pages}</span>
-          <button className="btn small" disabled={page >= pages} onClick={() => setPage(page + 1)}>›</button>
-        </div>
+      <PageHeader
+        title={tx('Website leads', 'Leads de la web')}
+        description={tx('Every form sent on the website, and the buyer or owner it went to.', 'Cada formulario enviado en la web y el comprador o propietario al que fue.')}
+      />
+      <FilterBar active={active} onClear={() => (setStatus(''), setForm(''), setPage(1))}>
+        <SelectField
+          value={status}
+          onChange={(v) => (setStatus(v), setPage(1))}
+          aria-label={tx('Status', 'Estado')}
+          emptyLabel={tx('Any status', 'Cualquier estado')}
+          options={Object.keys(STATUS).map((k) => ({ value: k, label: pair(STATUS, k) }))}
+        />
+        <SelectField
+          value={form}
+          onChange={(v) => (setForm(v), setPage(1))}
+          aria-label={tx('Form', 'Formulario')}
+          emptyLabel={tx('Any form', 'Cualquier formulario')}
+          options={Object.keys(FORM_LABELS).map((k) => ({ value: k, label: pair(FORM_LABELS, k) }))}
+        />
+      </FilterBar>
+      <ErrorAlert error={list.error} />
+      {list.isLoading ? (
+        <Loading />
+      ) : list.data?.items.length ? (
+        <DataList
+          rows={list.data.items}
+          columns={columns}
+          rowKey={(s) => s.id}
+          onOpen={(s) => setOpen(s.id)}
+          footer={<Pager page={page} pages={pages} onPage={setPage} label={(p, n) => tx(`Page ${p} of ${n}`, `Página ${p} de ${n}`)} />}
+        />
+      ) : (
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
+            <EmptyTitle>{active ? tx('Nothing matches', 'Nada coincide') : tx('No website forms yet', 'Aún no hay formularios de la web')}</EmptyTitle>
+            <EmptyDescription>
+              {active
+                ? tx('Clear the filters to see every form.', 'Quita los filtros para ver todos los formularios.')
+                : tx(
+                    'When someone sends a contact, valuation, mortgage or offer form on the website, it lands here and the CRM files it on the right buyer or owner, with the agent who looks after them.',
+                    'Cuando alguien envía en la web un formulario de contacto, valoración, hipoteca u oferta, llega aquí y el CRM lo guarda en el comprador o propietario correcto, con su agente.',
+                  )}
+            </EmptyDescription>
+          </EmptyHeader>
+          {!active && flag('settings.manage') && (
+            <EmptyContent>
+              <Button variant="outline" asChild><Link to="/settings/website">{tx('Website settings', 'Ajustes de la web')}</Link></Button>
+            </EmptyContent>
+          )}
+        </Empty>
       )}
       {open && <SubmissionModal id={open} onClose={() => setOpen(null)} />}
     </div>
@@ -153,8 +182,8 @@ function SubmissionModal({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Modal title={tx('Website form', 'Formulario web')} onClose={onClose} wide footer={
       <>
-        {s?.status === 'error' && manager && <button className="btn primary" disabled={retry.isPending} onClick={() => retry.mutate()}>{tx('Try again', 'Reintentar')}</button>}
-        {s?.objectKey && s.recordId && <Link className="btn" to={`${OBJECTS[s.objectKey].path}/${s.recordId}`}>{tx('Open record', 'Abrir ficha')}</Link>}
+        {s?.objectKey && s.recordId && <Button variant="outline" asChild><Link to={`${OBJECTS[s.objectKey].path}/${s.recordId}`}>{tx('Open record', 'Abrir ficha')}</Link></Button>}
+        {s?.status === 'error' && manager && <Button disabled={retry.isPending} onClick={() => retry.mutate()}>{tx('Try again', 'Reintentar')}</Button>}
       </>
     }>
       {q.isLoading ? <Loading /> : q.error || !s ? <ErrorAlert error={q.error} /> : (
@@ -188,7 +217,7 @@ function SubmissionModal({ id, onClose }: { id: string; onClose: () => void }) {
           {s.files.length > 0 && (
             <div className="row">
               {s.files.map((f) => (
-                <a key={f.fileId} className="btn small" href={`/api/leads/submissions/${s.id}/files/${f.fileId}`}>{f.fileName}</a>
+                <a key={f.fileId} className="btn small" download href={`/api/leads/submissions/${s.id}/files/${f.fileId}`}>{f.fileName}</a>
               ))}
             </div>
           )}

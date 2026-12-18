@@ -30,6 +30,7 @@ export function DataList<T>({
   columns,
   rowKey,
   href,
+  onOpen,
   rowClassName,
   footer,
   className,
@@ -38,6 +39,8 @@ export function DataList<T>({
   columns: Column<T>[];
   rowKey: (row: T) => string;
   href?: (row: T) => string | undefined;
+  /** For rows that open a dialog instead of a page. */
+  onOpen?: (row: T) => void;
   rowClassName?: (row: T) => string | undefined;
   footer?: ReactNode;
   className?: string;
@@ -74,7 +77,7 @@ export function DataList<T>({
                     </div>
                   )}
                 </div>
-                {to && <ChevronRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+                {(to || onOpen) && <ChevronRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
               </>
             );
             return (
@@ -83,6 +86,10 @@ export function DataList<T>({
                   <Link to={to} className="flex gap-2 px-4 py-3 text-inherit no-underline active:bg-muted">
                     {body}
                   </Link>
+                ) : onOpen ? (
+                  <button type="button" onClick={() => onOpen(r)} className="flex w-full gap-2 px-4 py-3 text-left active:bg-muted">
+                    {body}
+                  </button>
                 ) : (
                   <div className="flex gap-2 px-4 py-3">{body}</div>
                 )}
@@ -113,11 +120,14 @@ export function DataList<T>({
             return (
               <TableRow
                 key={rowKey(r)}
-                className={cn(to && 'cursor-pointer', rowClassName?.(r))}
+                className={cn((to || onOpen) && 'cursor-pointer', rowClassName?.(r))}
+                tabIndex={onOpen ? 0 : undefined}
+                onKeyDown={(e) => onOpen && e.key === 'Enter' && e.target === e.currentTarget && onOpen(r)}
                 onClick={(e) => {
-                  if (!to) return;
                   // Leave clicks on links, buttons and boxes inside the row to them.
                   if ((e.target as HTMLElement).closest('a,button,input,select,label,[role=menuitem]')) return;
+                  if (onOpen) return onOpen(r);
+                  if (!to) return;
                   if (e.metaKey || e.ctrlKey) window.open(to, '_blank');
                   else navigate(to);
                 }}

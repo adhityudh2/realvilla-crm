@@ -53,7 +53,7 @@ import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme';
 import { api } from '../api';
 import { ME_KEY, useSession } from '../auth';
-import { useI18n } from '../i18n';
+import { useI18n, agencyTimeZone, setAgencyPrefs } from '../i18n';
 import type { Locale } from '../types';
 import { Avatar, Icon, Loading, Logo, LogoMark, useToast } from '../ui';
 import { AdvisorHome } from './reports/AdvisorHome';
@@ -120,6 +120,8 @@ export function Shell() {
   const location = useLocation();
   const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'false');
   if (!me) return null;
+  // Dates and money follow the agency's own settings (Settings > Agency).
+  setAgencyPrefs(me.agency);
   return (
     <SidebarProvider
       open={open}
@@ -490,7 +492,7 @@ export function HomePage() {
   // Outside partners get their own simple screen (brief: financial advisor, "Simple screen").
   if (me.role.isExternal) return <AdvisorHome />;
   // Greeting by the agency's own clock (Europe/Madrid), not the browser's.
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Europe/Madrid' }).format(new Date()));
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: agencyTimeZone() }).format(new Date()));
   const greet = hour >= 6 && hour < 13 ? tx('Good morning', 'Buenos días') : hour >= 13 && hour < 20 ? tx('Good afternoon', 'Buenas tardes') : tx('Good evening', 'Buenas noches');
   const steps = [
     flag('users.manage') && { to: '/settings/users', en: 'Invite your team', es: 'Invita a tu equipo', den: 'Send each person an invitation and pick their role.', des: 'Envía una invitación a cada persona y elige su rol.' },

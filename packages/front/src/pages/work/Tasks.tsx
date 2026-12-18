@@ -1,6 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { PlusIcon } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { SelectField } from '@/components/select-field';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -56,47 +62,51 @@ export function TasksPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>{tx('Tasks', 'Tareas')}</h1>
-          <p>{tx('Calls to make, documents to chase and follow-ups, with who does each.', 'Llamadas, documentos pendientes y seguimientos, con quién se encarga de cada uno.')}</p>
-        </div>
-        {can('task', 'create') && <button className="btn primary" onClick={() => setAdding(true)}>{tx('New task', 'Nueva tarea')}</button>}
+      <PageHeader
+        title={tx('Tasks', 'Tareas')}
+        description={tx('Calls to make, documents to chase and follow-ups, with who does each.', 'Llamadas, documentos pendientes y seguimientos, con quién se encarga de cada uno.')}
+        actions={
+          can('task', 'create') && (
+            <Button onClick={() => setAdding(true)}>
+              <PlusIcon />
+              {tx('New task', 'Nueva tarea')}
+            </Button>
+          )
+        }
+      />
+
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs value={view} onValueChange={(v) => set('view', v)} className="min-w-0">
+          <TabsList className="h-auto w-full justify-start overflow-x-auto bg-muted/70 sm:w-auto">
+            {VIEWS.map((v) => {
+              const n = count(v.key);
+              return (
+                <TabsTrigger key={v.key} value={v.key} className="flex-none gap-1.5">
+                  {tx(v.en, v.es)}
+                  {!!n && <Badge variant={v.key === 'overdue' ? 'danger' : 'muted'} className="h-5 min-w-5 px-1.5 tabular-nums">{n}</Badge>}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
+        {seeTeam && (
+          <SelectField
+            className="sm:w-56"
+            value={assignee}
+            onChange={(v) => set('assignee', v || 'me')}
+            aria-label={tx('Assigned to', 'Asignada a')}
+            options={[
+              { value: 'me', label: tx('My tasks', 'Mis tareas') },
+              { value: 'all', label: tx('Everyone', 'Todo el equipo') },
+              ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
+            ]}
+          />
+        )}
       </div>
 
-      <div className="tabs">
-        {VIEWS.map((v) => {
-          const n = count(v.key);
-          return (
-            <button key={v.key} className={view === v.key ? 'active' : ''} onClick={() => set('view', v.key)}>
-              {tx(v.en, v.es)}
-              {!!n && (
-                <span className={`badge${v.key === 'overdue' ? ' danger' : ''}`} style={{ marginLeft: 6 }}>
-                  {n}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {seeTeam && (
-        <div className="card filters">
-          <select className="input" value={assignee} onChange={(e) => set('assignee', e.target.value)} aria-label={tx('Assigned to', 'Asignada a')}>
-            <option value="me">{tx('My tasks', 'Mis tareas')}</option>
-            <option value="all">{tx('Everyone', 'Todo el equipo')}</option>
-            {directory.data?.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.firstName} {u.lastName}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      <div className="card">
+      <div className="overflow-hidden rounded-xl border bg-card">
         {q.error ? (
-          <div className="card-pad"><ErrorAlert error={q.error} /></div>
+          <div className="p-4"><ErrorAlert error={q.error} /></div>
         ) : q.isLoading ? (
           <Loading />
         ) : (

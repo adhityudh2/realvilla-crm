@@ -226,7 +226,7 @@ export function PropertiesPage() {
               <Link key={p.id} to={`/properties/${p.id}`} className="group overflow-hidden rounded-xl border bg-card text-inherit no-underline shadow-xs transition-shadow hover:shadow-md">
                 <div className="relative">
                   <PropertyImage img={p.cover} width={640} className="aspect-[4/3] w-full transition-transform duration-300 group-hover:scale-[1.02]" />
-                  <div className="absolute top-2 left-2"><StatusBadge status={p.status} /></div>
+                  <div className="absolute top-2 left-2 rounded-full bg-background shadow-sm"><StatusBadge status={p.status} /></div>
                 </div>
                 <div className="flex flex-col gap-1 p-3.5">
                   <div className="text-lg font-bold tabular-nums">{formatPrice(p.price, locale)}</div>

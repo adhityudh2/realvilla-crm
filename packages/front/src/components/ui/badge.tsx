@@ -17,6 +17,12 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
+        // Soft status tones used across the CRM.
+        success: "bg-[var(--success-soft)] text-[var(--success)]",
+        warning: "bg-[var(--warning-soft)] text-[var(--warning)]",
+        danger: "bg-[var(--destructive-soft)] text-destructive",
+        brand: "border-brand/40 bg-accent text-accent-foreground",
+        muted: "bg-muted text-muted-foreground",
       },
     },
     defaultVariants: {

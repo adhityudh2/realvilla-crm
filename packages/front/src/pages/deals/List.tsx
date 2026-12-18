@@ -1,6 +1,19 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CoinsIcon, HandshakeIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { DataList, type Column } from '@/components/data-list';
+import { FilterBar, FilterChip } from '@/components/filter-bar';
+import { Kanban } from '@/components/kanban';
+import { PageHeader } from '@/components/page-header';
+import { SelectField } from '@/components/select-field';
+import { StatCard, StatGrid } from '@/components/stat-card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -14,56 +27,54 @@ function Board({ items }: { items: DealRow[] }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
-  const [dragging, setDragging] = useState<string | null>(null);
   const move = useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => api.patch(`/deals/${id}`, { stage }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['deals'] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['deals'] }),
     onError: (e, v) => {
       // Stages that need dates, amounts or a reason are finished on the deal.
       if (e instanceof ApiError && ['REASON_REQUIRED', 'REQUIRED_FIELDS'].includes(e.code)) navigate(`/deals/${v.id}?stage=${v.stage}`);
       else toast(e instanceof Error ? e.message : String(e), true);
     },
   });
+  const active = stages.filter((s) => s.isActive);
   return (
-    <div className="board">
-      {stages.filter((s) => s.isActive).map((s) => {
+    <Kanban
+      columns={active.map((s) => {
         const cards = items.filter((i) => i.stage === s.key);
         const total = cards.reduce((t, c) => t + (dealPrice(c) ?? 0), 0);
+        return {
+          key: s.key!,
+          header: <DealStageBadge stage={s.key!} />,
+          footer: total ? <span className="tabular-nums">{formatPrice(total, locale)}</span> : undefined,
+        };
+      })}
+      items={items}
+      columnOf={(d) => d.stage}
+      itemKey={(d) => d.id}
+      href={(d) => `/deals/${d.id}`}
+      // Only people who may change the stage get to drag the card.
+      canDrag={(d) => (d.fieldAccess?.stage ?? 'edit') === 'edit'}
+      onMove={(d, stage) => {
+        qc.setQueriesData<{ items: DealRow[] }>({ queryKey: ['deals', 'list'] }, (data) =>
+          data ? { ...data, items: data.items.map((i) => (i.id === d.id ? { ...i, stage } : i)) } : data,
+        );
+        move.mutate({ id: d.id, stage });
+      }}
+      emptyText={tx('Drop here', 'Suelta aquí')}
+      renderCard={(d) => {
+        const price = dealPrice(d);
         return (
-          <div
-            key={s.key}
-            className={`board-col${dragging ? ' droppable' : ''}`}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const id = e.dataTransfer.getData('text/plain');
-              const card = items.find((i) => i.id === id);
-              setDragging(null);
-              if (card && card.stage !== s.key) move.mutate({ id, stage: s.key! });
-            }}
-          >
-            <div className="board-head">
-              <DealStageBadge stage={s.key!} />
-              <span className="small muted">{cards.length}{total ? ` · ${formatPrice(total, locale)}` : ''}</span>
+          <div className="flex flex-col gap-0.5">
+            <div className="flex items-start justify-between gap-2">
+              <strong className="font-semibold tabular-nums">{d.property?.reference ?? d.title}</strong>
+              {price !== null && <span className="text-[13px] font-semibold tabular-nums">{formatPrice(price, locale)}</span>}
             </div>
-            {cards.map((d) => (
-              <Link
-                key={d.id}
-                to={`/deals/${d.id}`}
-                className="board-card"
-                draggable
-                onDragStart={(e) => (e.dataTransfer.setData('text/plain', d.id), setDragging(d.id))}
-                onDragEnd={() => setDragging(null)}
-              >
-                <strong>{d.property?.reference ?? d.title}</strong>
-                <span className="small">{d.buyerName}</span>
-                <span className="small muted">{[dealPrice(d) !== null ? formatPrice(dealPrice(d), locale) : '', d.responsibleName || tx('Unassigned', 'Sin asignar')].filter(Boolean).join(' · ')}</span>
-              </Link>
-            ))}
+            <span className="truncate text-[13px]">{d.buyerName}</span>
+            <span className="text-xs text-muted-foreground">{d.responsibleName || tx('Unassigned', 'Sin asignar')}</span>
           </div>
         );
-      })}
-    </div>
+      }}
+    />
   );
 }
 
@@ -76,51 +87,67 @@ function Commissions() {
   const q = useQuery({ queryKey: ['deals', 'commissions', from, to], queryFn: () => api.get<{ items: DealRow[]; totals: { net: number; mine: number } }>(`/deals/commissions?from=${from}&to=${to}`) });
   const money = (n: number | undefined) => formatPrice(n ?? 0, locale);
   const byStatus = (s: string) => (q.data?.items ?? []).filter((d) => (d.commissionStatus ?? 'expected') === s).reduce((t, d) => t + (d.commission?.net ?? 0), 0);
+  const columns: Column<DealRow>[] = [
+    {
+      key: 'deal',
+      header: tx('Deal', 'Operación'),
+      mobile: 'title',
+      cell: (d) => (
+        <div className="min-w-0">
+          <div className="font-medium">{d.title}</div>
+          {d.deedDate ? <div className="text-xs text-muted-foreground">{formatDate(d.deedDate as string)}</div> : null}
+        </div>
+      ),
+    },
+    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (d) => <DealStageBadge stage={d.stage} /> },
+    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'meta', className: 'tabular-nums', cell: (d) => money(d.commission?.price) },
+    { key: 'fees', header: tx('Fees', 'Honorarios'), align: 'right', mobile: 'line', className: 'tabular-nums font-medium', cell: (d) => money(d.commission?.net) },
+    {
+      key: 'shares',
+      header: tx('Shares', 'Reparto'),
+      hideBelow: 'lg',
+      className: 'text-[13px] tabular-nums',
+      cell: (d) => d.commission?.lines.filter((l) => l.amount).map((l) => `${l.userId ? '' : tx('Agency', 'Agencia')} ${money(l.amount)}`.trim()).join(' · '),
+    },
+    { key: 'status', header: tx('Status', 'Estado'), mobile: 'meta', className: 'text-[13px]', cell: (d) => option((d.commissionStatus as string) ?? 'expected') },
+  ];
   return (
-    <div className="stack">
-      <div className="card card-pad filters">
-        <label className="row small">{tx('From', 'Desde')} <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="row small">{tx('To', 'Hasta')} <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        <span className="small muted">{tx('By deed date, or last change for deals not yet completed.', 'Por fecha de escritura, o último cambio si aún no se ha escriturado.')}</span>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
+        <div className="grid gap-1.5">
+          <Label htmlFor="com-from">{tx('From', 'Desde')}</Label>
+          <Input id="com-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="com-to">{tx('To', 'Hasta')}</Label>
+          <Input id="com-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-auto" />
+        </div>
+        <p className="basis-full text-xs text-muted-foreground sm:basis-auto sm:flex-1">
+          {tx('By deed date, or last change for deals not yet completed.', 'Por fecha de escritura, o último cambio si aún no se ha escriturado.')}
+        </p>
       </div>
       <ErrorAlert error={q.error} />
-      {q.isLoading ? <Loading /> : (
+      {q.isLoading ? (
+        <Loading />
+      ) : (
         <>
-          <div className="kpis">
-            <div className="card kpi"><span>{tx('Fees before tax', 'Honorarios sin impuestos')}</span><strong>{money(q.data?.totals.net)}</strong></div>
-            <div className="card kpi"><span>{tx('Your share', 'Tu parte')}</span><strong>{money(q.data?.totals.mine)}</strong></div>
-            <div className="card kpi"><span>{tx('Received', 'Cobrado')}</span><strong>{money(byStatus('received'))}</strong></div>
-            <div className="card kpi"><span>{tx('Still to collect', 'Pendiente de cobro')}</span><strong>{money(byStatus('expected') + byStatus('invoiced'))}</strong></div>
-          </div>
-          <div className="card">
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>{tx('Deal', 'Operación')}</th>
-                    <th>{tx('Stage', 'Etapa')}</th>
-                    <th>{tx('Price', 'Precio')}</th>
-                    <th>{tx('Fees', 'Honorarios')}</th>
-                    <th className="hide-mobile">{tx('Shares', 'Reparto')}</th>
-                    <th>{tx('Status', 'Estado')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {q.data?.items.map((d) => (
-                    <tr key={d.id}>
-                      <td><Link className="row-link" to={`/deals/${d.id}`}>{d.title}</Link><div className="small muted">{d.deedDate ? formatDate(d.deedDate as string) : ''}</div></td>
-                      <td><DealStageBadge stage={d.stage} /></td>
-                      <td className="small">{money(d.commission?.price)}</td>
-                      <td className="small">{money(d.commission?.net)}</td>
-                      <td className="small hide-mobile">{d.commission?.lines.filter((l) => l.amount).map((l) => `${l.userId ? '' : tx('Agency', 'Agencia')} ${money(l.amount)}`.trim()).join(' · ')}</td>
-                      <td className="small">{option((d.commissionStatus as string) ?? 'expected')}</td>
-                    </tr>
-                  ))}
-                  {q.data?.items.length === 0 && <tr><td colSpan={6} className="muted">{tx('No commissions in this period.', 'No hay comisiones en este periodo.')}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <StatGrid>
+            <StatCard label={tx('Fees before tax', 'Honorarios sin impuestos')} value={money(q.data?.totals.net)} />
+            <StatCard label={tx('Your share', 'Tu parte')} value={money(q.data?.totals.mine)} />
+            <StatCard label={tx('Received', 'Cobrado')} value={money(byStatus('received'))} tone="success" />
+            <StatCard label={tx('Still to collect', 'Pendiente de cobro')} value={money(byStatus('expected') + byStatus('invoiced'))} />
+          </StatGrid>
+          {q.data?.items.length ? (
+            <DataList rows={q.data.items} columns={columns} rowKey={(d) => d.id} href={(d) => `/deals/${d.id}`} />
+          ) : (
+            <Empty className="border bg-card">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><CoinsIcon /></EmptyMedia>
+                <EmptyTitle>{tx('No commissions in this period', 'No hay comisiones en este periodo')}</EmptyTitle>
+                <EmptyDescription>{tx('Pick other dates above.', 'Elige otras fechas arriba.')}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          )}
         </>
       )}
     </div>
@@ -134,13 +161,18 @@ export function DealsPage() {
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
-  const [search, setSearch] = useState(params.get('q') ?? '');
   const view = (['board', 'commissions'] as const).find((v) => v === params.get('view')) ?? 'list';
   const filters = { q: params.get('q') ?? '', stage: params.get('stage') ?? '', responsibleUserId: params.get('agent') ?? '', open: params.get('open') ?? '' };
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    setParams(next, { replace: true });
+  };
+  const active = [view === 'list' && filters.stage, filters.responsibleUserId, filters.open].filter(Boolean).length;
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    for (const k of ['stage', 'agent', 'open', 'q']) next.delete(k);
     setParams(next, { replace: true });
   };
   const query = new URLSearchParams();
@@ -153,89 +185,123 @@ export function DealsPage() {
   });
   const items = list.data?.items ?? [];
 
+  const columns: Column<DealRow>[] = [
+    {
+      key: 'deal',
+      header: tx('Deal', 'Operación'),
+      mobile: 'title',
+      cell: (d) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 font-medium">
+            <span className="truncate">{d.title}</span>
+            {d.source === 'website' && <Badge variant="outline" className="border-brand/40 bg-accent text-accent-foreground">{tx('Website', 'Web')}</Badge>}
+          </div>
+          {d.property && <div className="truncate text-xs font-normal text-muted-foreground">{`${d.property.reference} · ${d.property.title}`}</div>}
+        </div>
+      ),
+    },
+    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (d) => <DealStageBadge stage={d.stage} /> },
+    {
+      key: 'price',
+      header: tx('Price', 'Precio'),
+      align: 'right',
+      mobile: 'meta',
+      className: 'tabular-nums font-medium',
+      cell: (d) => (dealPrice(d) !== null ? formatPrice(dealPrice(d), locale) : ''),
+    },
+    { key: 'buyer', header: tx('Buyer', 'Comprador'), hideBelow: 'lg', mobile: 'line', className: 'text-[13px]', cell: (d) => d.buyerName },
+    {
+      key: 'agent',
+      header: tx('Agent', 'Agente'),
+      hideBelow: 'lg',
+      mobile: 'meta',
+      className: 'text-[13px]',
+      cell: (d) => d.responsibleName || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span>,
+    },
+    { key: 'changed', header: tx('Changed', 'Modificada'), hideBelow: 'xl', className: 'text-[13px] text-muted-foreground', cell: (d) => formatDate(d.updatedAt) },
+  ];
+
   return (
     <div className="page wide">
-      <div className="page-head">
-        <div>
-          <h1>{tx('Deals', 'Operaciones')}</h1>
-          <p>{view !== 'commissions' && list.data ? tx(`${items.length} deals`, `${items.length} operaciones`) : ' '}</p>
-        </div>
-        <div className="row">
-          <div className="row" style={{ gap: 2 }}>
-            <button className={`btn small ${view === 'list' ? '' : 'ghost'}`} onClick={() => set('view', '')} aria-pressed={view === 'list'}>{tx('List', 'Lista')}</button>
-            <button className={`btn small ${view === 'board' ? '' : 'ghost'}`} onClick={() => set('view', 'board')} aria-pressed={view === 'board'}>{tx('Board', 'Tablero')}</button>
-            <button className={`btn small ${view === 'commissions' ? '' : 'ghost'}`} onClick={() => set('view', 'commissions')} aria-pressed={view === 'commissions'}>{tx('Commissions', 'Comisiones')}</button>
-          </div>
-          {can('deal', 'create') && <button className="btn primary" onClick={() => setCreating(true)}>{tx('New deal', 'Nueva operación')}</button>}
-        </div>
-      </div>
+      <PageHeader
+        title={tx('Deals', 'Operaciones')}
+        description={view !== 'commissions' && list.data ? tx(`${items.length} deals`, `${items.length} operaciones`) : ' '}
+        actions={
+          <>
+            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'list' ? '' : v)} className="bg-card">
+              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
+              <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon />{tx('Board', 'Tablero')}</ToggleGroupItem>
+              <ToggleGroupItem value="commissions" aria-label={tx('Commissions', 'Comisiones')}><CoinsIcon />{tx('Commissions', 'Comisiones')}</ToggleGroupItem>
+            </ToggleGroup>
+            {can('deal', 'create') && (
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon />
+                {tx('New deal', 'Nueva operación')}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {view === 'commissions' ? (
         <Commissions />
       ) : (
         <>
-          <div className="card card-pad filters">
-            <form className="row" onSubmit={(e) => (e.preventDefault(), set('q', search.trim()))} style={{ flex: '1 1 260px' }}>
-              <input className="input" type="search" placeholder={tx('Title, reference or buyer', 'Título, referencia o comprador')} value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => set('q', search.trim())} style={{ flex: 1 }} />
-            </form>
+          <FilterBar
+            search={filters.q}
+            onSearch={(q) => set('q', q)}
+            placeholder={tx('Title, reference or buyer', 'Título, referencia o comprador')}
+            active={active}
+            onClear={clearFilters}
+          >
             {view === 'list' && (
-              <select className="input" value={filters.stage} onChange={(e) => set('stage', e.target.value)} aria-label={tx('Stage', 'Etapa')}>
-                <option value="">{tx('Every stage', 'Todas las etapas')}</option>
-                {labels.stages.map((s) => <option key={s.key} value={s.key}>{pick(s.labelEn, s.labelEs)}</option>)}
-              </select>
+              <SelectField
+                value={filters.stage}
+                onChange={(v) => set('stage', v)}
+                aria-label={tx('Stage', 'Etapa')}
+                emptyLabel={tx('Every stage', 'Todas las etapas')}
+                options={labels.stages.map((s) => ({ value: s.key!, label: pick(s.labelEn, s.labelEs) }))}
+              />
             )}
-            <select className="input" value={filters.responsibleUserId} onChange={(e) => set('agent', e.target.value)} aria-label={tx('Agent', 'Agente')}>
-              <option value="">{tx('Every agent', 'Todos los agentes')}</option>
-              <option value="me">{tx('Mine', 'Mías')}</option>
-              {directory.data?.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-            </select>
-            <label className="check small"><input type="checkbox" checked={!!filters.open} onChange={(e) => set('open', e.target.checked ? 'true' : '')} />{tx('In progress only', 'Solo en curso')}</label>
-          </div>
+            <SelectField
+              value={filters.responsibleUserId}
+              onChange={(v) => set('agent', v)}
+              aria-label={tx('Agent', 'Agente')}
+              emptyLabel={tx('Every agent', 'Todos los agentes')}
+              options={[
+                { value: 'me', label: tx('Mine', 'Mías') },
+                ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
+              ]}
+            />
+            <FilterChip checked={!!filters.open} onChange={(v) => set('open', v ? 'true' : '')}>{tx('In progress only', 'Solo en curso')}</FilterChip>
+          </FilterBar>
 
           <ErrorAlert error={list.error} />
           {list.isLoading || !labels.ready ? (
             <Loading />
           ) : items.length === 0 && view === 'list' ? (
-            <div className="card empty">
-              {filters.q || filters.stage || filters.responsibleUserId || filters.open
-                ? tx('No deal matches these filters.', 'Ninguna operación coincide con estos filtros.')
-                : tx('No deals yet. Start one from a buyer, a property or with New deal. Offers from the website open one by themselves.', 'Aún no hay operaciones. Abre una desde un comprador, un inmueble o con Nueva operación. Las ofertas de la web abren una solas.')}
-            </div>
+            <Empty className="border bg-card">
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><HandshakeIcon /></EmptyMedia>
+                <EmptyTitle>{active || filters.q ? tx('No deal matches', 'Ninguna operación coincide') : tx('No deals yet', 'Aún no hay operaciones')}</EmptyTitle>
+                <EmptyDescription>
+                  {active || filters.q
+                    ? tx('Try other words or clear the filters.', 'Prueba con otras palabras o quita los filtros.')
+                    : tx('Start one from a buyer, a property or with New deal. Offers from the website open one by themselves.', 'Abre una desde un comprador, un inmueble o con Nueva operación. Las ofertas de la web abren una solas.')}
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                {active || filters.q ? (
+                  <Button variant="outline" onClick={clearFilters}>{tx('Clear filters', 'Quitar filtros')}</Button>
+                ) : (
+                  can('deal', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New deal', 'Nueva operación')}</Button>
+                )}
+              </EmptyContent>
+            </Empty>
           ) : view === 'board' ? (
             <Board items={items} />
           ) : (
-            <div className="card">
-              <div className="table-wrap">
-                <table className="table">
-                  <thead>
-                    <tr>
-                      <th>{tx('Deal', 'Operación')}</th>
-                      <th>{tx('Stage', 'Etapa')}</th>
-                      <th>{tx('Price', 'Precio')}</th>
-                      <th className="hide-mobile">{tx('Buyer', 'Comprador')}</th>
-                      <th className="hide-mobile">{tx('Agent', 'Agente')}</th>
-                      <th className="hide-mobile">{tx('Changed', 'Modificada')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((d) => (
-                      <tr key={d.id}>
-                        <td>
-                          <Link to={`/deals/${d.id}`} className="row-link">{d.title}</Link>
-                          {d.source === 'website' && <span className="badge gold" style={{ marginLeft: 6 }}>{tx('Website', 'Web')}</span>}
-                          <div className="small muted">{d.property ? `${d.property.reference} · ${d.property.title}` : ''}</div>
-                        </td>
-                        <td><DealStageBadge stage={d.stage} /></td>
-                        <td className="small">{dealPrice(d) !== null ? formatPrice(dealPrice(d), locale) : ''}</td>
-                        <td className="small hide-mobile">{d.buyerName}</td>
-                        <td className="small hide-mobile">{d.responsibleName || <span className="muted">{tx('Unassigned', 'Sin asignar')}</span>}</td>
-                        <td className="small muted hide-mobile">{formatDate(d.updatedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <DataList rows={items} columns={columns} rowKey={(d) => d.id} href={(d) => `/deals/${d.id}`} />
           )}
         </>
       )}

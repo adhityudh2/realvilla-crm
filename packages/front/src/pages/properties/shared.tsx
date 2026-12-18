@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
+import { formatMoney } from '../../i18n';
 import type { Metadata } from '../../types';
 import { STAGE_COLOR_HEX } from '../../ui';
 
@@ -187,8 +188,7 @@ export function WebsiteBadge({ p }: { p: Pick<PropertyRow, 'websiteState' | 'web
 }
 
 export function formatPrice(n: number | null | undefined, locale: string) {
-  if (n === null || n === undefined) return '—';
-  return new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+  return formatMoney(n, locale);
 }
 
 export const websitePath = (reference: string, locale: string) => `/${locale}/properties/${reference}`;

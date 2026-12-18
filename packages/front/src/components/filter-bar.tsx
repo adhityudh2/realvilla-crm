@@ -47,7 +47,7 @@ export function FilterBar({
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const box = onSearch && (
-    <div className="relative min-w-0 flex-1 md:max-w-sm">
+    <div className={cn('relative min-w-0', mobile ? 'basis-full' : 'max-w-sm min-w-56 flex-[1_1_14rem]')}>
       <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         type="search"
@@ -70,7 +70,7 @@ export function FilterBar({
   }
   if (mobile) {
     return (
-      <div className={cn('mb-4 flex items-center gap-2', className)}>
+      <div className={cn('mb-4 flex flex-wrap items-center gap-2', className)}>
         {box}
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>
@@ -98,7 +98,7 @@ export function FilterBar({
             </SheetFooter>
           </SheetContent>
         </Sheet>
-        {extra}
+        <div className="flex min-w-0 flex-1 justify-end">{extra}</div>
       </div>
     );
   }

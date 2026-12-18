@@ -12,6 +12,10 @@ import {
 } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -782,7 +786,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
 
 /** A list of tasks with a box to tick each one done. */
 export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[]; showRecord?: boolean; empty?: string }) {
-  const { tx, formatDate, errorText } = useI18n();
+  const { tx, formatDay, errorText } = useI18n();
   const { me } = useSession();
   const { time } = useTime();
   const qc = useQueryClient();
@@ -794,53 +798,59 @@ export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[
     qc.invalidateQueries({ queryKey: ['contact'] });
   };
   const toggle = useMutation({
-    mutationFn: (t: TaskItem) => api.post(`/tasks/${t.id}/${t.status === 'done' ? 'reopen' : 'complete'}`),
-    onSuccess: (_d, t) => (refresh(), t.status !== 'done' && toast(tx('Done', 'Hecho'))),
+    mutationFn: ({ t, to }: { t: TaskItem; to: 'complete' | 'reopen' }) => api.post(`/tasks/${t.id}/${to}`),
+    onSuccess: (_d, { t, to }) => {
+      refresh();
+      // Ticking by mistake is easy on a phone, so "Done" comes with a way back.
+      if (to === 'complete') toast(tx(`Done: ${t.title}`, `Hecho: ${t.title}`), false, { label: tx('Undo', 'Deshacer'), onClick: () => toggle.mutate({ t: { ...t, status: 'done' }, to: 'reopen' }) });
+    },
     onError: (e) => toast(errorText(e), true),
   });
-  if (!items.length) return <div className="empty">{empty ?? tx('Nothing here.', 'Nada por aquí.')}</div>;
+  if (!items.length) return <div className="px-4 py-8 text-center text-sm text-muted-foreground">{empty ?? tx('Nothing here.', 'Nada por aquí.')}</div>;
   return (
     <>
-      <table className="table">
-        <tbody>
-          {items.map((t) => (
-            <tr key={t.id}>
-              <td style={{ width: 36 }}>
-                <input type="checkbox" checked={t.status === 'done'} disabled={toggle.isPending} onChange={() => toggle.mutate(t)} aria-label={tx('Done', 'Hecho')} />
-              </td>
-              <td>
-                <a href="#" className="row-link" style={t.status === 'done' ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined} onClick={(e) => (e.preventDefault(), setEditing(t))}>
-                  {t.title}
-                </a>
-                <div className="small muted">
-                  {[
-                    showRecord && t.record ? (t.record.reference ? `${t.record.reference} · ${t.record.name}` : t.record.name) : '',
-                    t.assigneeId !== me?.user.id ? t.assigneeName : '',
-                    t.recurrence !== 'none' ? tx(...RECURRENCE_LABELS[t.recurrence]) : '',
-                    t.automationKey ? tx('Automatic', 'Automática') : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              </td>
-              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                {t.priority === 'high' && <span className="badge danger" style={{ marginRight: 6 }}>{tx('High', 'Alta')}</span>}
-                {t.status === 'done' ? (
-                  <span className="small muted">{formatDate(t.completedAt)}</span>
+      <ul className="divide-y">
+        {items.map((t) => {
+          const done = t.status === 'done';
+          const meta = [
+            showRecord && t.record ? (t.record.reference ? `${t.record.reference} · ${t.record.name}` : t.record.name) : '',
+            t.assigneeId !== me?.user.id ? t.assigneeName : '',
+            t.recurrence !== 'none' ? tx(...RECURRENCE_LABELS[t.recurrence]) : '',
+            t.automationKey ? tx('Automatic', 'Automática') : '',
+          ].filter(Boolean);
+          return (
+            <li key={t.id} className="flex items-start gap-3 px-4 py-3">
+              <Checkbox
+                className="mt-0.5 size-5"
+                checked={done}
+                disabled={toggle.isPending}
+                onCheckedChange={() => toggle.mutate({ t, to: done ? 'reopen' : 'complete' })}
+                aria-label={done ? tx('Mark as not done', 'Marcar como pendiente') : tx('Mark as done', 'Marcar como hecha')}
+              />
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(t)}>
+                <span className={cn('block font-medium', done && 'text-muted-foreground line-through')}>{t.title}</span>
+                {meta.length > 0 && <span className="block truncate text-[13px] text-muted-foreground">{meta.join(' · ')}</span>}
+              </button>
+              <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+                {t.priority === 'high' && !done && <Badge variant="danger">{tx('High', 'Alta')}</Badge>}
+                {done ? (
+                  <span className="text-[13px] text-muted-foreground">{formatDay(t.completedAt)}</span>
                 ) : t.dueAt ? (
-                  <span className={`small${t.overdue ? '' : ' muted'}`} style={t.overdue ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>
-                    {formatDate(t.dueAt)}
+                  <span className={cn('text-[13px] tabular-nums', t.overdue ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                    {formatDay(t.dueAt, t.dueAllDay)}
                     {!t.dueAllDay && ` ${time(t.dueAt)}`}
                   </span>
                 ) : null}
                 {showRecord && t.record && t.objectKey && (
-                  <Link className="btn ghost small" style={{ marginLeft: 6 }} to={`${RECORD_PATH[t.objectKey]}/${t.record.id}`}>{tx('Open', 'Abrir')}</Link>
+                  <Button variant="ghost" size="sm" className="hidden h-7 sm:inline-flex" asChild>
+                    <Link to={`${RECORD_PATH[t.objectKey]}/${t.record.id}`}>{tx('Open', 'Abrir')}</Link>
+                  </Button>
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
       {editing && <TaskModal task={editing} onClose={() => setEditing(null)} />}
     </>
   );
