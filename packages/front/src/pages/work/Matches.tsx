@@ -11,7 +11,7 @@ import { formatPrice, useLabels } from '../properties/shared';
 import { useIntegrationsAvailable } from '../../integrations';
 
 interface MatchBase {
-  score: number;
+  score: number | null;
   stretch: boolean;
   matched: string[];
   missed: string[];
@@ -60,7 +60,11 @@ function Fit({ m }: { m: MatchBase }) {
   const label = (k: string) => (CRITERIA[k] ? tx(...CRITERIA[k]) : k);
   return (
     <div className="small">
-      <span className={`badge${m.stretch ? ' warn' : m.score >= 80 ? ' ok' : ''}`}>{m.score}%</span>
+      {m.score == null ? (
+        <span className="badge" title={tx('This buyer has no search criteria yet, so there is nothing to score.', 'Este comprador aún no tiene criterios de búsqueda, así que no hay nada que puntuar.')}>{tx('No criteria', 'Sin criterios')}</span>
+      ) : (
+        <span className={`badge${m.stretch ? ' warn' : m.score >= 80 ? ' ok' : ''}`}>{m.score}%</span>
+      )}
       {m.stretch && <span className="badge warn" style={{ marginLeft: 4 }}>{tx('Over budget', 'Sobre presupuesto')}</span>}
       {m.extras.total > 0 && <span className="muted" style={{ marginLeft: 6 }}>{tx(`${m.extras.matched.length} of ${m.extras.total} extras`, `${m.extras.matched.length} de ${m.extras.total} extras`)}</span>}
       {m.missed.length > 0 && <div className="muted">{tx('Missing', 'Falta')}: {m.missed.map(label).join(', ')}</div>}

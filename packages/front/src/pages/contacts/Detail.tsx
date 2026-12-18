@@ -141,13 +141,38 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
       );
     },
   });
-  const remove = useMutation({
-    mutationFn: () => api.del(`${conf.api}/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['contacts', object] });
+  // Delete with a few seconds to undo (audit B23): the row leaves the list at once, and the record is only
+  // deleted when the Undo message closes. Leaving the app before then keeps the record, which is the safe side.
+  const { errorText } = useI18n();
+  const remove = {
+    isPending: false,
+    error: null as unknown,
+    mutate: () => {
+      const listKey = ['contacts', object];
+      qc.setQueriesData<{ items: { id: string }[]; total: number }>({ queryKey: listKey }, (d) =>
+        d && d.items ? { ...d, items: d.items.filter((x) => x.id !== id), total: Math.max(0, d.total - 1) } : d,
+      );
+      setConfirmDelete(false);
       navigate(conf.path, { replace: true });
+      let undone = false;
+      const timer = window.setTimeout(() => {
+        if (undone) return;
+        api
+          .del(`${conf.api}/${id}`)
+          .catch((e) => toast(errorText(e), true))
+          .finally(() => qc.invalidateQueries({ queryKey: listKey }));
+      }, 8000);
+      toast(tx(`Deleted: ${name}`, `Ficha eliminada: ${name}`), false, {
+        label: tx('Undo', 'Deshacer'),
+        onClick: () => {
+          undone = true;
+          window.clearTimeout(timer);
+          qc.invalidateQueries({ queryKey: listKey });
+          toast(tx('Restored', 'Recuperado'));
+        },
+      });
     },
-  });
+  };
 
   const tabs = TABS[object];
   const fieldsByGroup = useMemo(() => {
@@ -377,8 +402,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           onClose={() => setConfirmDelete(false)}
           footer={<button className="btn danger solid" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Delete', 'Eliminar')}</button>}
         >
-          <p>{tx(`${name} will be removed from the lists. An administrator can still restore it.`, `${name} desaparecerá de las listas. Un administrador aún puede recuperarla.`)}</p>
-          <ErrorAlert error={remove.error} />
+          <p>{tx(`${name} and their history will be deleted. You have a few seconds to undo it.`, `Se eliminará ${name} con su historial. Tendrás unos segundos para deshacerlo.`)}</p>
         </Modal>
       )}
     </div>

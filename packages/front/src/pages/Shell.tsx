@@ -414,6 +414,7 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
     setOpen(false);
     if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
     else if (n.type.startsWith('lead')) navigate('/leads');
+    else if (n.type === 'calendar') navigate('/settings/profile');
   };
   const collapsed = sidebar.state === 'collapsed' && !sidebar.isMobile;
   return (

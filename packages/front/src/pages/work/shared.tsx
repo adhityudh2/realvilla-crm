@@ -677,6 +677,10 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
   const [objectKey, setObjectKey] = useState<WorkLinkObject | null>(task?.objectKey ?? defaults?.objectKey ?? null);
   const [record, setRecord] = useState<PickResult | null>(task?.record ?? defaults?.record ?? null);
   const canDelegate = scope('task', 'assign') === 'all';
+  const canDelete = !!task && scope('task', 'delete') !== 'none';
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // "About: a buyer" with no buyer picked would save a task about nothing (audit B10).
+  const missingRecord = !!objectKey && !record;
   const people = (directory.data ?? []).filter((u) => u.roleKey !== 'financial_advisor' || u.id === assigneeId);
   const dueValue = () => {
     if (!due) return null;
@@ -707,18 +711,36 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
       onClose();
     },
   });
+  const remove = useMutation({
+    mutationFn: () => api.del(`/tasks/${task!.id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['my-day'] });
+      qc.invalidateQueries({ queryKey: ['contact'] });
+      toast(tx('Task deleted', 'Tarea borrada'));
+      onClose();
+    },
+  });
+  const canSave = !!title.trim() && !missingRecord && !save.isPending;
   return (
     <Modal
       title={task ? tx('Edit task', 'Editar tarea') : tx('New task', 'Nueva tarea')}
       onClose={onClose}
       footer={
         <>
+          {canDelete &&
+            (confirmDelete ? (
+              <button className="btn danger solid" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Yes, delete it', 'Sí, borrarla')}</button>
+            ) : (
+              <button className="btn ghost danger" onClick={() => setConfirmDelete(true)}>{tx('Delete', 'Borrar')}</button>
+            ))}
+          <span className="spacer" />
           <button className="btn" onClick={onClose}>{tx('Cancel', 'Cancelar')}</button>
-          <button className="btn primary" disabled={!title.trim() || save.isPending} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
+          <button className="btn primary" disabled={!canSave} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
         </>
       }
     >
-      <form className="stack" onSubmit={(e) => (e.preventDefault(), title.trim() && save.mutate())}>
+      <form className="stack" onSubmit={(e) => (e.preventDefault(), canSave && save.mutate())}>
         <Field label={tx('What needs doing', 'Qué hay que hacer')}>
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} autoFocus />
         </Field>
@@ -772,6 +794,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
                 <option value="deal">{tx('A deal', 'Una operación')}</option>
               </select>
               {objectKey && <RecordPicker object={objectKey} onPick={setRecord} />}
+              {missingRecord && <span className="small muted">{tx('Pick the record, or choose “Nothing in particular”.', 'Elige el registro, o «Nada en concreto».')}</span>}
             </div>
           )}
         </Field>
@@ -779,6 +802,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
           <textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={5000} />
         </Field>
         {save.error && <div className="alert error">{errorText(save.error)}</div>}
+        {remove.error && <div className="alert error">{errorText(remove.error)}</div>}
       </form>
     </Modal>
   );
