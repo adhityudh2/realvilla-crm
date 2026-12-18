@@ -1,3 +1,4 @@
+import { useActivityActor } from '@/components/activity-actor';
 import { fixedOption } from '@/components/list-options';
 import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -30,7 +31,7 @@ export function TimelineTab({ object, c }: { object: ContactObject; c: ContactDe
   const { tx, formatDate } = useI18n();
   const { me } = useSession();
   const qc = useQueryClient();
-  const agentName = useAgentName();
+  const actorFor = useActivityActor();
   const base = `${OBJECTS[object].api}/${c.id}`;
   const key = ['contact', object, c.id, 'timeline'];
   const list = useQuery({ queryKey: key, queryFn: () => api.get<Activity[]>(`${base}/timeline`) });
@@ -73,22 +74,25 @@ export function TimelineTab({ object, c }: { object: ContactObject; c: ContactDe
       )}
       {list.isLoading ? <Loading /> : (
         <ul className="timeline">
-          {list.data?.map((a) => (
-            <li key={a.id}>
-              <span className="dot">{label(a.type).slice(0, 2).toUpperCase()}</span>
-              <div>
-                <div className="row small">
-                  <strong>{label(a.type)}</strong>
-                  <span className="muted">{formatDate(a.occurredAt, true)}{a.userId ? ` · ${agentName(a.userId) || tx('Former user', 'Usuario anterior')}` : ''}</span>
-                  <span className="spacer" />
-                  {manual.includes(a.type) && (a.userId === me?.user.id || me?.role.key === 'super_admin') && c.permissions.edit && (
-                    <button className="btn ghost small" onClick={() => remove.mutate(a.id)} aria-label={tx('Remove entry', 'Quitar entrada')}>✕</button>
-                  )}
+          {list.data?.map((a) => {
+            const actor = actorFor(a.userId);
+            return (
+              <li key={a.id}>
+                {actor.avatar}
+                <div>
+                  <div className="row small">
+                    <strong>{label(a.type)}</strong>
+                    <span className="muted">{formatDate(a.occurredAt, true)} · {actor.name}</span>
+                    <span className="spacer" />
+                    {manual.includes(a.type) && (a.userId === me?.user.id || me?.role.key === 'super_admin') && c.permissions.edit && (
+                      <button className="btn ghost small" onClick={() => remove.mutate(a.id)} aria-label={tx('Remove entry', 'Quitar entrada')}>✕</button>
+                    )}
+                  </div>
+                  {a.body && <div className="body">{a.body}</div>}
                 </div>
-                {a.body && <div className="body">{a.body}</div>}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
           {list.data?.length === 0 && <li className="muted">{tx('Nothing logged yet.', 'Aún no hay nada registrado.')}</li>}
         </ul>
       )}

@@ -1,3 +1,4 @@
+import { useActivityActor } from '@/components/activity-actor';
 import { StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type BuyerSearchCriteria, type ContactObject } from '@realvilla/shared';
@@ -16,7 +17,7 @@ import { wallYmd } from '../../lib/zone';
 import type { FieldMeta } from '../../types';
 import { formatPrice } from '../properties/shared';
 import { TaskModal, type TaskItem } from '../work/shared';
-import { ACTIVITY_LABELS, OBJECTS, useAgentName, useStages, waNumber, type Activity, type ContactDetail } from './shared';
+import { ACTIVITY_LABELS, OBJECTS, useStages, waNumber, type Activity, type ContactDetail } from './shared';
 
 /**
  * The pipeline as steps. Done steps are filled, the current one stands out, and stages off the main path
@@ -233,7 +234,7 @@ export function TopMatches({ buyerId, onMore }: { buyerId: string; onMore: () =>
 /** The last few timeline entries; the full timeline and the log form are on the Activity tab. */
 export function RecentActivity({ object, c, onMore }: { object: ContactObject; c: ContactDetail; onMore: () => void }) {
   const { tx, formatDate } = useI18n();
-  const agentName = useAgentName();
+  const actorFor = useActivityActor();
   const base = `${OBJECTS[object].api}/${c.id}`;
   const list = useQuery({ queryKey: ['contact', object, c.id, 'timeline'], queryFn: () => api.get<Activity[]>(`${base}/timeline`) });
   const label = (t: string) => (ACTIVITY_LABELS[t] ? tx(ACTIVITY_LABELS[t][0], ACTIVITY_LABELS[t][1]) : t.replace(/_/g, ' '));
@@ -242,18 +243,21 @@ export function RecentActivity({ object, c, onMore }: { object: ContactObject; c
     <SectionCard title={tx('Latest activity', 'Última actividad')} action={<Button variant="ghost" size="sm" onClick={onMore}>{tx('All activity', 'Toda la actividad')}</Button>}>
       {items.length ? (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {items.map((a) => (
-            <li key={a.id} className="flex gap-3">
-              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[var(--gold)]" aria-hidden />
-              <div className="min-w-0">
-                <p className="m-0 text-sm">
-                  <span className="font-medium">{label(a.type)}</span>
-                  <span className="text-xs text-muted-foreground tabular-nums"> · {formatDate(a.occurredAt, true)}{a.userId ? ` · ${agentName(a.userId)}` : ''}</span>
-                </p>
-                {a.body && <p className="m-0 line-clamp-2 text-sm text-muted-foreground">{a.body}</p>}
-              </div>
-            </li>
-          ))}
+          {items.map((a) => {
+            const actor = actorFor(a.userId);
+            return (
+              <li key={a.id} className="flex gap-3">
+                {actor.avatar}
+                <div className="min-w-0">
+                  <p className="m-0 text-sm">
+                    <span className="font-medium">{label(a.type)}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums"> · {formatDate(a.occurredAt, true)} · {actor.name}</span>
+                  </p>
+                  {a.body && <p className="m-0 line-clamp-2 text-sm text-muted-foreground">{a.body}</p>}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="m-0 text-sm text-muted-foreground">{list.isLoading ? ' ' : tx('Nothing logged yet.', 'Aún no hay nada registrado.')}</p>

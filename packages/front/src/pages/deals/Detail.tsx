@@ -1,3 +1,4 @@
+import { useActivityActor } from '@/components/activity-actor';
 import { SPLIT_ROLE_ICON, listIcon } from '@/components/list-options';
 import { StatusIcon } from '@/components/status-options';
 import { ArrowRightIcon, ChevronDownIcon, PencilIcon, Trash2Icon } from 'lucide-react';
@@ -648,7 +649,7 @@ function CommissionCard({ d, draft, setDraft }: { d: DealDetail; draft: Draft; s
 
 function DealTimeline({ id }: { id: string }) {
   const { tx, pick, formatDate } = useI18n();
-  const directory = useDirectory();
+  const actorFor = useActivityActor();
   const list = useQuery({ queryKey: ['deal', id, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${id}/activity`) });
   const label = (t: string) => (ACTIVITY_LABELS[t] ? tx(ACTIVITY_LABELS[t][0], ACTIVITY_LABELS[t][1]) : t.replace(/_/g, ' '));
   const meta = useLabels();
@@ -659,12 +660,8 @@ function DealTimeline({ id }: { id: string }) {
   };
   const shown = (name: string, v: unknown) => {
     if (v === null || v === undefined || v === '') return '—';
-    if (name === 'responsibleUserId' || name === 'sellingAgentId') return who(String(v));
+    if (name === 'responsibleUserId' || name === 'sellingAgentId') return actorFor(String(v)).name;
     return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? formatDate(String(v)) : String(v);
-  };
-  const who = (uid: string | null) => {
-    const u = directory.data?.find((x) => x.id === uid);
-    return u ? `${u.firstName} ${u.lastName}`.trim() : '';
   };
   const stages = useDealStages();
   const stageName = (k: unknown) => {
@@ -674,31 +671,34 @@ function DealTimeline({ id }: { id: string }) {
   if (list.isLoading) return <Loading />;
   return (
     <ul className="timeline">
-      {list.data?.map((a) => (
-        <li key={a.id}>
-          <span className="dot">{label(a.type).slice(0, 2).toUpperCase()}</span>
-          <div>
-            <div className="row small">
-              <strong>{label(a.type)}</strong>
-              <span className="muted">{formatDate(a.occurredAt, true)}{a.userId ? ` · ${who(a.userId)}` : ''}</span>
+      {list.data?.map((a) => {
+        const actor = actorFor(a.userId);
+        return (
+          <li key={a.id}>
+            {actor.avatar}
+            <div>
+              <div className="row small">
+                <strong>{label(a.type)}</strong>
+                <span className="muted">{formatDate(a.occurredAt, true)} · {actor.name}</span>
+              </div>
+              {a.type === 'stage_changed' ? (
+                <div className="body">{stageName(a.meta.from)} → {stageName(a.meta.to)}{a.body ? `. ${a.body}` : ''}</div>
+              ) : a.type === 'updated' ? (
+                <ul className="body" style={{ margin: 0, paddingLeft: 16 }}>
+                  {((a.meta.changes as { field: string; from?: unknown; to?: unknown }[]) ?? []).map((c, i) => (
+                    <li key={i}>
+                      {fieldLabel(c.field)}
+                      {'to' in c ? `: ${shown(c.field, c.from)} → ${shown(c.field, c.to)}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                a.body && <div className="body">{a.body}</div>
+              )}
             </div>
-            {a.type === 'stage_changed' ? (
-              <div className="body">{stageName(a.meta.from)} → {stageName(a.meta.to)}{a.body ? `. ${a.body}` : ''}</div>
-            ) : a.type === 'updated' ? (
-              <ul className="body" style={{ margin: 0, paddingLeft: 16 }}>
-                {((a.meta.changes as { field: string; from?: unknown; to?: unknown }[]) ?? []).map((c, i) => (
-                  <li key={i}>
-                    {fieldLabel(c.field)}
-                    {'to' in c ? `: ${shown(c.field, c.from)} → ${shown(c.field, c.to)}` : ''}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              a.body && <div className="body">{a.body}</div>
-            )}
-          </div>
-        </li>
-      ))}
+          </li>
+        );
+      })}
       {list.data?.length === 0 && <li className="muted">{tx('Nothing yet.', 'Aún nada.')}</li>}
     </ul>
   );
