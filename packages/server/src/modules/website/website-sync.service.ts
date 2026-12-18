@@ -1,3 +1,4 @@
+import { reviewRemoval, removeAttribute } from './attribute-removal';
 import type { SyncProblem } from '@realvilla/shared';
 import {
   BadRequestException,
@@ -313,6 +314,15 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     return rows.map((r) => ({ ...r, mappedTo: mapped.get(r.sanityId) ?? null }));
   }
 
+  async reviewAttributeRemoval(id: string) {
+    return (await reviewRemoval(this.db.manager, this.sanity, await this.getSettings(), id)).review;
+  }
+
+  async deleteAttribute(id: string, revision: string, userId: string) {
+    const settings = await this.getSettings();
+    return this.db.transaction((tx) => removeAttribute(tx, this.sanity, settings, id, revision, userId));
+  }
+
   /** The website's attribute groups (Details, Features...), for the form that adds an attribute. Read only. */
   async attributeCategories() {
     this.requireConfigured();
@@ -579,6 +589,8 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
       if (k === 'reference') continue; // the CRM's code wins
       (incoming as any)[k] = mapped[k];
     }
+    // A listing without a Plot mapping cannot overwrite the CRM-only measurement.
+    if (!ctx.attributeMap.plotArea) delete incoming.plotArea;
     // Keep the CRM status when the website cannot express it (draft, pending, withdrawn).
     if (!published || WEBSITE_PLACEMENT[existing.status]?.mode !== 'publish') delete incoming.status;
     // Keep the Spanish or English text when the other language document is missing.

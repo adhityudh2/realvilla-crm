@@ -25,6 +25,10 @@ export class FakeSanity implements SanityApi {
   async query<T>(groq: string, params: Record<string, any> = {}): Promise<T> {
     const q = groq.replace(/\s+/g, ' ');
     const published = (d: SanityDoc) => !d._id.startsWith('drafts.');
+    if (q.includes('_id == $draft || references($id)')) {
+      return this.all().filter((d) => d._id === params.id || d._id === params.draft ||
+        d.meta?.some((m: any) => m.metaKey?._ref === params.id)) as T;
+    }
     if (q.includes('"categories":')) {
       const cats = this.all('propertyCategory').filter(published);
       const metaCats = this.all('propertyMetaCategory');

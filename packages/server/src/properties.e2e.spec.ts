@@ -10,7 +10,7 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
 import { SettingsService } from './modules/settings/settings.service';
-import { Role, User } from './entities';
+import { Buyer, Role, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { FakeSanity } from './modules/website/fake-sanity';
 import { textToBlocks } from './modules/website/portable-text';
@@ -375,5 +375,61 @@ describe('Phase 1: properties and website sync', () => {
     const ro = await as('admin').post('/api/website/attributes', { labelEn: 'Lift', labelEs: 'Ascensor', valueType: 'boolean' }).expect(503);
     expect(ro.body.code).toBe('WEBSITE_READ_ONLY');
     sanity.canWrite = true;
+  });
+
+  it('reviews custom attribute use, rejects stale reviews and removes only the confirmed values', async () => {
+    const api = '/api/website/attributes';
+    const created = await as('admin').post(api, { labelEn: 'Testing', labelEs: 'Prueba', valueType: 'boolean' }).expect(201);
+    const id = created.body.sanityId;
+    const url = api + '/' + id;
+    await as('agent').get(url + '/removal').expect(403);
+    await as('admin').get(api + '/meta-beds/removal').expect(403);
+    const initial = await as('admin').get(url + '/removal').expect(200);
+    expect(initial.body.properties).toEqual([]);
+    const keep = { metaId: 'meta-pool', boolean: true };
+    const attrs = [keep, { metaId: id, boolean: false }];
+    const p = (await as('admin').post('/api/properties', { titleEn: '[TEST] Coast', attributes: attrs, latitude: 28.123456, longitude: -16.654321 }).expect(201)).body;
+    const path = '/api/properties/' + p.id;
+    const buyer = await db.getRepository(Buyer).save({
+      stage: 'new', firstName: 'Example', searchCriteria: {
+        attributes: { [id]: { importance: 'required' }, 'meta-pool': { importance: 'preferred' } },
+      },
+    });
+    const retained = { metaKey: { _ref: 'meta-pool' }, booleanValue: true };
+    sanity.seed({ _id: 'drafts.crm-test-en', _type: 'property', title: '[TEST] Coast', propertyCode: p.reference,
+      meta: [retained, { metaKey: { _ref: id }, booleanValue: false }] });
+    await as('admin').post(url + '/remove', { revision: initial.body.revision }).expect(409);
+    const { body } = await as('admin').get(url + '/removal').expect(200);
+    expect(body.properties).toEqual([expect.objectContaining({ reference: p.reference })]);
+    expect(body.websiteDocuments).toBe(1);
+    expect(body.buyerSearches).toBe(1);
+    const confirm = { revision: body.revision };
+    await as('agent').post(url + '/remove', confirm).expect(403);
+    await as('admin').post(url + '/remove', {}).expect(400);
+    expect((await as('admin').get(path)).body.attributes).toHaveLength(2);
+    const failure = jest.spyOn(sanity, 'mutate').mockRejectedValueOnce(new Error('Sanity unavailable'));
+    await expect(sync.deleteAttribute(id, body.revision, userId.admin)).rejects.toThrow('Sanity unavailable');
+    failure.mockRestore();
+    expect((await as('admin').get(path)).body.attributes).toHaveLength(2);
+    await as('admin').post(url + '/remove', confirm).expect(200);
+    const after = await db.getRepository(Buyer).findOneByOrFail({ id: buyer.id });
+    expect(after.searchCriteria?.attributes).toEqual({ 'meta-pool': { importance: 'preferred' } });
+    expect(sanity.docs.has(id)).toBe(false);
+    expect(sanity.docs.get('drafts.crm-test-en')!.meta).toEqual([retained]);
+    expect((await as('admin').get(path)).body).toMatchObject({ latitude: 28.123456, longitude: -16.654321, attributes: [keep] });
+    await as('admin').patch(path, { attributes: attrs }).expect(409);
+    await sync.refreshCatalog(null);
+    expect((await as('admin').get(api)).body.some((a: any) => a.sanityId === id)).toBe(false);
+  });
+
+  it('reviews Plot including zero, clears its values and prevents stale forms restoring it', async () => {
+    const url = '/api/website/attributes/plotArea';
+    const p = (await as('admin').post('/api/properties', { titleEn: 'Plot test', plotArea: 0, builtArea: 108 }).expect(201)).body;
+    const review = (await as('admin').get(url + '/removal').expect(200)).body;
+    expect(review.properties.some((r: any) => r.reference === p.reference)).toBe(true);
+    await as('admin').post(url + '/remove', { revision: review.revision }).expect(200);
+    expect((await as('admin').get('/api/properties/' + p.id)).body).toMatchObject({ plotArea: null, builtArea: 108 });
+    await as('admin').patch('/api/properties/' + p.id, { plotArea: 20 }).expect(409);
+    await as('admin').get(url + '/removal').expect(403);
   });
 });

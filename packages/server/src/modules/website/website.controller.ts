@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Post, Put, Req, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, Req, UnauthorizedException } from '@nestjs/common';
 import { MAPPED_CHARACTERISTICS } from '@realvilla/shared';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -53,6 +53,23 @@ export class WebsiteController {
   @Post('attributes')
   createAttribute(@Auth() auth: AuthState, @Body(new ZodPipe(attributeSchema)) body: z.infer<typeof attributeSchema>) {
     return this.sync.createAttribute(body, auth.user.id);
+  }
+
+  @RequireFlags('settings.manage')
+  @Get('attributes/:id/removal')
+  reviewRemoval(@Param('id') id: string) {
+    return this.sync.reviewAttributeRemoval(id);
+  }
+
+  @RequireFlags('settings.manage')
+  @Post('attributes/:id/remove')
+  @HttpCode(200)
+  removeAttribute(
+    @Auth() auth: AuthState,
+    @Param('id') id: string,
+    @Body(new ZodPipe(z.object({ revision: z.string().regex(/^[0-9a-f]{64}$/) }))) body: { revision: string },
+  ) {
+    return this.sync.deleteAttribute(id, body.revision, auth.user.id);
   }
 
   @RequireFlags('settings.manage')

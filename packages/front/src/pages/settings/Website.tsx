@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MAPPED_CHARACTERISTICS, type MappedCharacteristic, type WebsiteSettings } from '@realvilla/shared';
+import { MAPPED_CHARACTERISTICS, type AttributeRemovalReview, type MappedCharacteristic, type WebsiteSettings } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
@@ -24,7 +24,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
     </div>
   );
 }
-import { useWebsiteAttributes, useWebsiteSettings, useWebsiteStatus } from '../properties/shared';
+import { useMeta, useWebsiteAttributes, useWebsiteSettings, useWebsiteStatus } from '../properties/shared';
 
 const CHAR_LABELS: Record<MappedCharacteristic, [string, string]> = {
   bedrooms: ['Bedrooms', 'Dormitorios'],
@@ -34,11 +34,76 @@ const CHAR_LABELS: Record<MappedCharacteristic, [string, string]> = {
   plotArea: ['Plot', 'Parcela'],
 };
 
-/** Active attributes by category, standard fields already linked to one of them included. */
-function attributeGroups<T extends { isActive: boolean; displayOrder: number }>(list: T[], category: (a: T) => string) {
-  const out = new Map<string, T[]>();
-  for (const a of [...list].filter((x) => x.isActive).sort((x, y) => x.displayOrder - y.displayOrder)) out.set(category(a), [...(out.get(category(a)) ?? []), a]);
-  return out;
+interface AttributeItem {
+  id: string;
+  label: string;
+  removable: boolean;
+}
+
+function RemovalModal({ item, onClose }: { item: AttributeItem; onClose: () => void }) {
+  const { tx, pick, count } = useI18n();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const path = '/website/attributes/' + encodeURIComponent(item.id);
+  const review = useQuery({
+    queryKey: ['website', 'removal', item.id],
+    queryFn: () => api.get<AttributeRemovalReview>(path + '/removal'),
+    retry: false, gcTime: 0, refetchOnWindowFocus: false,
+  });
+  const result = review.data;
+  const deletion = useMutation({
+    mutationFn: (revision: string) => api.post(path + '/remove', { revision }),
+    onSuccess: () => {
+      onClose();
+      for (const key of ['property', 'properties', 'metadata', 'buyer', 'buyers', 'matches', 'website']) {
+        void qc.invalidateQueries({ queryKey: [key], predicate: (q) => q.queryKey[1] !== 'removal' });
+      }
+      toast(tx('Attribute deleted', 'Atributo eliminado'));
+    },
+  });
+  return (
+    <Modal
+      title={tx(`Delete ${item.label}?`, `¿Eliminar ${item.label}?`)}
+      description={tx('Review the affected properties before confirming.', 'Revisa los inmuebles afectados antes de confirmar.')}
+      onClose={() => { if (!deletion.isPending) onClose(); }}
+      footer={<>
+        <Button variant="outline" disabled={deletion.isPending} onClick={onClose}>{tx('Cancel', 'Cancelar')}</Button>
+        <Button variant="destructive" disabled={!result || review.isFetching || review.isError || deletion.isPending || deletion.isError}
+          onClick={() => result && deletion.mutate(result.revision)}>
+          {deletion.isPending ? tx('Deleting…', 'Eliminando…') : tx('Delete attribute', 'Eliminar atributo')}
+        </Button>
+      </>}
+    >
+      {review.isLoading && <Loading />}
+      <ErrorAlert error={review.error ?? deletion.error} />
+      {result && (
+        <div className="flex flex-col gap-3 text-sm">
+          <Alert variant="destructive">
+            <AlertTriangleIcon />
+            <AlertDescription>
+              {tx('This permanently removes the attribute and its saved values from every property listed below. The properties themselves will remain.',
+                'El atributo y sus valores se eliminarán definitivamente de todos los inmuebles indicados. Los inmuebles se conservarán.')}
+              {item.id !== 'plotArea' && <p>{tx(
+                `It also deletes the attribute from Sanity and removes it from ${result.websiteDocuments} website documents (including drafts) and ${result.buyerSearches} buyer searches.`,
+                `También se eliminará el atributo de Sanity, de ${result.websiteDocuments} documentos web (incluidos borradores) y de ${result.buyerSearches} búsquedas de compradores.`,
+              )}</p>}
+            </AlertDescription>
+          </Alert>
+          <strong>{count(result.properties.length, ['property', 'properties'], ['inmueble', 'inmuebles'])}</strong>
+          {result.properties.length === 0 ? <p>{tx('No property uses this attribute.', 'Ningún inmueble utiliza este atributo.')}</p> : (
+            <ul className="max-h-60 divide-y overflow-y-auto rounded-md border">
+              {result.properties.map((p) => (
+                <li key={p.reference} className="flex gap-3 px-3 py-2">
+                  <span className="shrink-0 font-medium">{p.reference}</span>
+                  <span className="min-w-0 break-words">{pick(p.titleEn, p.titleEs) || tx('Untitled', 'Sin título')}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
 }
 
 interface ImportSummary {
@@ -110,7 +175,7 @@ function NewAttributeModal({ onClose }: { onClose: () => void }) {
             <SelectField
               value={form.categoryId}
               onChange={(categoryId) => setForm({ ...form, categoryId })}
-              emptyLabel={tx('No group', 'Sin grupo')}
+              emptyLabel="CRM Custom"
               options={(categories.data ?? []).map((c) => ({ value: c.id, label: pick(c.labelEn, c.labelEs) }))}
             />
           </Field>
@@ -153,6 +218,8 @@ export function WebsitePage() {
   const status = useWebsiteStatus();
   const settings = useWebsiteSettings();
   const attributes = useWebsiteAttributes();
+  const metadata = useMeta();
+  const [removing, setRemoving] = useState<AttributeItem | null>(null);
   const [form, setForm] = useState<WebsiteSettings | null>(null);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [addingAttribute, setAddingAttribute] = useState(false);
@@ -202,6 +269,24 @@ export function WebsitePage() {
     'test-only': tx('Test only: the CRM writes only listings whose English title starts with [TEST].', 'Solo pruebas: el CRM solo escribe anuncios cuyo título en inglés empieza por [TEST].'),
     on: tx('On: the CRM writes every listing.', 'Activado: el CRM escribe todos los anuncios.'),
   }[s.writes];
+
+  const groups = new Map<string, AttributeItem[]>();
+  const customGroup = 'CRM Custom';
+  const add = (group: string, item: AttributeItem) => groups.set(group, [...(groups.get(group) ?? []), item]);
+  const active = (attributes.data ?? []).filter((a) => a.isActive).sort((a, b) => a.displayOrder - b.displayOrder);
+  for (const a of active) {
+    const category = pick(a.categoryEn, a.categoryEs);
+    add(category || customGroup, {
+      id: a.sanityId,
+      label: pick(a.labelEn, a.labelEs) + (a.unit ? ` (${a.unit.trim()})` : ''),
+      removable: !category && !a.mappedTo && a.sanityId.startsWith('crm-meta-'),
+    });
+  }
+  for (const field of MAPPED_CHARACTERISTICS) {
+    if (active.some((a) => a.mappedTo === field)) continue;
+    if (!metadata.data?.fields.some((f) => f.objectKey === 'property' && f.name === field && f.isActive)) continue;
+    add(customGroup, { id: field, label: tx(...CHAR_LABELS[field]), removable: field === 'plotArea' });
+  }
 
   const dirty = JSON.stringify(form) !== JSON.stringify(settings.data);
   return (
@@ -317,35 +402,35 @@ export function WebsitePage() {
           ) : undefined
         }
         description={tx(
-          'One list of attributes for the whole CRM, read from the website. Each attribute you fill on a property shows on its website listing and counts when matching buyers. Bedrooms, bathrooms and areas are attributes too: the CRM keeps them as numbers so buyers can ask for a range, and links them to the website by name on its own.',
-          'Una sola lista de atributos para todo el CRM, leída de la web. Cada atributo que rellenas en un inmueble se muestra en su anuncio de la web y cuenta al emparejar compradores. Dormitorios, baños y superficies también son atributos: el CRM los guarda como números para que los compradores pidan un rango, y los enlaza solo con la web por su nombre.',
+          'Website attributes appear on listings. CRM Custom groups unclassified attributes and CRM fields without a website match. Use the trash icon to review affected properties before deleting an attribute.',
+          'Los atributos de la web aparecen en los anuncios. CRM Custom agrupa atributos sin categoría y campos del CRM sin equivalente en la web. Usa la papelera para revisar los inmuebles afectados antes de eliminar un atributo.',
         )}
       >
-        {attributes.isLoading ? (
+        {attributes.isLoading || metadata.isLoading ? (
           <Loading />
-        ) : !(attributes.data ?? []).length ? (
-          <p className="m-0 text-sm text-muted-foreground">
-            {tx('The list has not been read from the website yet. Use Reload types and attributes above.', 'Aún no se ha leído la lista de la web. Usa Recargar tipos y atributos, arriba.')}
-          </p>
+        ) : attributes.error || metadata.error ? (
+          <ErrorAlert error={attributes.error ?? metadata.error} />
         ) : (
           <div className="flex flex-col gap-3">
+            {!active.length && <p>{tx('Reload types and attributes to load the website catalog.', 'Recarga tipos y atributos para cargar el catálogo de la web.')}</p>}
             <p className="m-0 text-sm">
-              {count(
-                (attributes.data ?? []).filter((a) => a.isActive).length + MAPPED_CHARACTERISTICS.filter((k) => !(attributes.data ?? []).some((a) => a.mappedTo === k)).length,
-                ['attribute', 'attributes'],
-                ['atributo', 'atributos'],
-              )}
+              {count([...groups.values()].flat().length, ['attribute', 'attributes'], ['atributo', 'atributos'])}
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {[...attributeGroups(attributes.data ?? [], (a) => pick(a.categoryEn, a.categoryEs) || tx('Other', 'Otros'))].map(([cat, list]) => (
+              {[...groups].map(([cat, list]) => (
                 <div key={cat} className="rounded-lg border px-3 py-2.5">
                   <div className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">{cat}</div>
                   <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                    {list.map((a) => (
-                      <li key={a.sanityId}>
-                        <Badge variant="secondary" className="font-normal">
-                          {pick(a.labelEn, a.labelEs)}
-                          {a.unit ? ` (${a.unit.trim()})` : ''}
+                    {list.map((item) => (
+                      <li key={item.id} className="max-w-full">
+                        <Badge variant="secondary" className="max-w-full whitespace-normal font-normal">
+                          <span className="min-w-0 break-words">{item.label}</span>
+                          {item.removable && (
+                            <button type="button" className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2"
+                              aria-label={tx(`Review deletion of ${item.label}`, `Revisar eliminación de ${item.label}`)} onClick={() => setRemoving(item)}>
+                              <Trash2Icon className="size-3.5" />
+                            </button>
+                          )}
                         </Badge>
                       </li>
                     ))}
@@ -353,15 +438,6 @@ export function WebsitePage() {
                 </div>
               ))}
             </div>
-            {MAPPED_CHARACTERISTICS.some((k) => !(attributes.data ?? []).some((a) => a.mappedTo === k)) && (
-              <p className="m-0 text-xs text-muted-foreground">
-                {tx('Only in the CRM, because the website has no attribute for it yet: ', 'Solo en el CRM, porque la web aún no tiene este atributo: ')}
-                {MAPPED_CHARACTERISTICS.filter((k) => !(attributes.data ?? []).some((a) => a.mappedTo === k))
-                  .map((k) => tx(CHAR_LABELS[k][0], CHAR_LABELS[k][1]))
-                  .join(', ')}
-                {tx('. It still counts when matching buyers.', '. Sigue contando al emparejar compradores.')}
-              </p>
-            )}
             <p className="m-0 text-xs text-muted-foreground">
               {s.configured && s.canWrite
                 ? tx(
@@ -414,6 +490,7 @@ export function WebsitePage() {
         </SettingsSection>
       )}
       <SaveBar show={dirty} onDiscard={() => setForm(settings.data!)} onSave={() => save.mutate()} pending={save.isPending} saveLabel={tx('Save', 'Guardar')} error={save.error ? <ErrorAlert error={save.error} /> : null} />
+      {removing && <RemovalModal item={removing} onClose={() => setRemoving(null)} />}
       {addingAttribute && <NewAttributeModal onClose={() => setAddingAttribute(false)} />}
       {confirmPurge && (
         <Modal

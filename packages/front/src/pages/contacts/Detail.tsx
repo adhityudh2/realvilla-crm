@@ -660,11 +660,11 @@ function AttributeCriteria({ value, onChange, disabled }: { value: BuyerSearchCr
   const groups = useMemo(() => {
     const byCat = new Map<string, WebsiteAttribute[]>();
     for (const a of list) {
-      const cat = (locale === 'es' ? a.categoryEs : a.categoryEn) || tx('Other', 'Otros');
+      const cat = (locale === 'es' ? a.categoryEs : a.categoryEn) || 'CRM Custom';
       byCat.set(cat, [...(byCat.get(cat) ?? []), a]);
     }
     return [...byCat.entries()];
-  }, [list, locale, tx]);
+  }, [list, locale]);
   const put = (id: string, want: AttributeCriterion | null) => {
     const attributes = { ...wants };
     if (want) attributes[id] = want;

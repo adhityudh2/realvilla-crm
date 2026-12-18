@@ -72,12 +72,17 @@ const TABS = [
   { key: 'history', groups: [] as string[], en: 'History', es: 'Historial' },
 ] as const;
 
-function AttributesEditor({ value, onChange, disabled }: { value: PropertyAttributeValue[]; onChange: (v: PropertyAttributeValue[]) => void; disabled: boolean }) {
+function AttributesEditor({ value, onChange, disabled, plot }: {
+  value: PropertyAttributeValue[];
+  onChange: (v: PropertyAttributeValue[]) => void;
+  disabled: boolean;
+  plot?: { control: ReactNode; filled: boolean };
+}) {
   const { tx, pick, locale } = useI18n();
   const defs = useWebsiteAttributes();
   if (defs.isLoading) return <Loading />;
   const list = (defs.data ?? []).filter((d) => !d.mappedTo);
-  if (!list.length) {
+  if (!list.length && !plot) {
     return <p className="muted small">{tx('The website’s attribute list has not been loaded yet. An admin can load it in Settings, Website.', 'Aún no se ha cargado la lista de atributos de la web. Un administrador puede cargarla en Ajustes, Web.')}</p>;
   }
   const get = (id: string) => value.find((v) => v.metaId === id);
@@ -87,28 +92,31 @@ function AttributesEditor({ value, onChange, disabled }: { value: PropertyAttrib
   };
   const byCategory = new Map<string, WebsiteAttribute[]>();
   for (const d of list) {
-    const c = pick(d.categoryEn, d.categoryEs) || tx('Other', 'Otros');
+    const c = pick(d.categoryEn, d.categoryEs) || 'CRM Custom';
     byCategory.set(c, [...(byCategory.get(c) ?? []), d]);
   }
+  if (plot && !byCategory.has('CRM Custom')) byCategory.set('CRM Custom', []);
   const optionLabel = (o: { en: string; es: string }) => (locale === 'es' ? o.es || o.en : o.en || o.es);
   const isSet = (d: WebsiteAttribute) => !!get(d.sanityId);
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
         {tx(
-          'Each attribute you fill shows on the website listing and counts when matching buyers. Leave “—” when it does not apply.',
-          'Cada atributo que rellenas se muestra en el anuncio de la web y cuenta al emparejar compradores. Deja “—” cuando no aplica.',
+          'Attributes linked to the website appear on listings. Leave “—” when a feature does not apply.',
+          'Los atributos vinculados a la web aparecen en los anuncios. Deja “—” si no corresponde.',
         )}
       </p>
       {[...byCategory].map(([cat, defsInCat]) => {
         const flags = defsInCat.filter((d) => d.valueType === 'boolean');
         const others = defsInCat.filter((d) => d.valueType !== 'boolean');
-        const count = defsInCat.filter(isSet).length;
+        const extra = cat === 'CRM Custom' ? plot : undefined;
+        const count = defsInCat.filter(isSet).length + (extra?.filled ? 1 : 0);
+        const total = defsInCat.length + (extra ? 1 : 0);
         return (
           <section key={cat} className="overflow-hidden rounded-lg border">
             <header className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5">
               <h3 className="text-sm font-semibold">{cat}</h3>
-              <span className="text-xs text-muted-foreground tabular-nums">{tx(`${count} of ${defsInCat.length} shown`, `${count} de ${defsInCat.length} visibles`)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{tx(`${count} of ${total} filled`, `${count} de ${total} completos`)}</span>
             </header>
             {flags.length > 0 && (
               <div className="-mt-px grid sm:grid-cols-2">
@@ -123,8 +131,9 @@ function AttributesEditor({ value, onChange, disabled }: { value: PropertyAttrib
                 })}
               </div>
             )}
-            {others.length > 0 && (
+            {(others.length > 0 || extra) && (
               <div className={cn('grid gap-4 p-4 sm:grid-cols-2', flags.length > 0 && 'border-t')}>
+                {extra?.control}
                 {others.map((d) => {
                   const v = get(d.sanityId);
                   const label = pick(d.labelEn, d.labelEs);
@@ -911,6 +920,8 @@ export function PropertyDetailPage() {
   // Standard fields with no matching website attribute stay in the CRM (audit B40); say so beside the field.
   const crmOnly = (name: string) =>
     !!webAttrs.data?.length && (MAPPED_CHARACTERISTICS as readonly string[]).includes(name) && !webAttrs.data.some((a) => a.mappedTo === name);
+  const plot = !webAttrs.isLoading && !webAttrs.data?.some((a) => a.mappedTo === 'plotArea')
+    ? fieldsByGroup.get('characteristics')?.find((f) => f.name === 'plotArea') : undefined;
   const fieldHint = (f: { name: string; descriptionEn: string; descriptionEs: string }) =>
     [pick(f.descriptionEn, f.descriptionEs), crmOnly(f.name) ? tx('Counts when matching buyers. Not on the website yet: it has no attribute for this.', 'Cuenta al emparejar compradores. Aún no sale en la web: no tiene este atributo.') : '']
       .filter(Boolean)
@@ -927,7 +938,7 @@ export function PropertyDetailPage() {
       ))}
     </div>
   );
-  const renderGroup = (g: string) => (canReadGroup(g) ? <div key={g}>{renderFields(fieldsByGroup.get(g) ?? [], () => canEditGroup(g))}</div> : null);
+  const renderGroup = (g: string) => (canReadGroup(g) ? <div key={g}>{renderFields((fieldsByGroup.get(g) ?? []).filter((f) => f !== plot), () => canEditGroup(g))}</div> : null);
 
   const attributes = (('attributes' in draft ? draft.attributes : p.attributes) as PropertyAttributeValue[] | undefined) ?? [];
   const media = (('media' in draft ? draft.media : p.media) as PropertyMedia | undefined) ?? emptyMedia();
@@ -1135,7 +1146,19 @@ export function PropertyDetailPage() {
                     {s.key === 'characteristics' && (
                       <div>
                         <h3 className="mb-2 text-sm font-medium">{tx('More attributes', 'Más atributos')}</h3>
-                        <AttributesEditor value={attributes} disabled={!canEditGroup('characteristics')} onChange={(v) => setDraft((d) => ({ ...d, attributes: v }))} />
+                        <AttributesEditor
+                          value={attributes}
+                          disabled={!canEditGroup('characteristics')}
+                          onChange={(v) => setDraft((d) => ({ ...d, attributes: v }))}
+                          plot={plot && {
+                            filled: valueOf(plot) != null,
+                            control: (
+                              <Field label={pick(plot.labelEn, plot.labelEs)} hint={tx('CRM only', 'Solo en el CRM')}>
+                                <FieldInput field={plot} value={valueOf(plot)} onChange={(v) => setValue(plot, v)} disabled={!canEditGroup('characteristics')} />
+                              </Field>
+                            ),
+                          }}
+                        />
                       </div>
                     )}
                   </CardContent>

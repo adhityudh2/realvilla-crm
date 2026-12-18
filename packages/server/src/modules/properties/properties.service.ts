@@ -38,6 +38,7 @@ import {
   RecordShare,
   User,
 } from '../../entities';
+import { requireActiveAttributes } from '../website/attribute-removal';
 import { AuditService } from '../audit/audit.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -369,6 +370,10 @@ export class PropertiesService {
 
   /** Checks values against lists and field types. Throws on the first problem. */
   private async validate(input: PropertyInput, fields: FieldMetadata[]) {
+    if (input.attributes) await requireActiveAttributes(this.db.manager, input.attributes.map((a) => a.metaId));
+    if (input.plotArea != null && !fields.some((f) => f.name === 'plotArea' && f.isActive)) {
+      throw new ConflictException('An attribute was removed. Reload the property before saving.');
+    }
     const lists = await this.lists.find({ relations: { items: true } });
     const listKeys = (key: string) => new Set((lists.find((l) => l.key === key)?.items ?? []).map((i) => i.key));
     for (const f of fields) {

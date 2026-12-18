@@ -1,3 +1,4 @@
+import { requireActiveAttributes } from '../website/attribute-removal';
 import {
   BadRequestException,
   ConflictException,
@@ -513,6 +514,10 @@ export class ContactsService {
   // ---------- writing ----------
 
   async validate(object: ContactObject, input: ContactInput, fields: FieldMetadata[]) {
+    if (object === 'buyer' && input.searchCriteria) {
+      const criteria = input.searchCriteria as { attributes?: Record<string, unknown> };
+      await requireActiveAttributes(this.db.manager, Object.keys(criteria.attributes ?? {}));
+    }
     const lists = await this.db.getRepository(OptionList).find({ relations: { items: true } });
     const listKeys = (key: string) => new Set((lists.find((l) => l.key === key)?.items ?? []).map((i) => i.key));
     for (const f of fields) {

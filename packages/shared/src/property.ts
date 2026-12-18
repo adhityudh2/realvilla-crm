@@ -184,3 +184,10 @@ export const CHARACTERISTIC_HINTS: Record<MappedCharacteristic, RegExp> = {
   usableArea: /(usable|útil|util|living area|interior)/i,
   plotArea: /(plot|parcela|land|terreno|solar)/i,
 };
+
+export interface AttributeRemovalReview {
+  revision: string;
+  properties: { reference: string; titleEn: string; titleEs: string }[];
+  websiteDocuments: number;
+  buyerSearches: number;
+}
