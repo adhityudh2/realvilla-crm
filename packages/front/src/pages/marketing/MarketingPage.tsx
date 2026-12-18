@@ -18,6 +18,8 @@ import {
   TEMPLATE_LAYOUTS,
   TEMPLATE_THEMES,
   THEME_HEADLINES,
+  TEXT_CASES,
+  TEXT_CASE_LABELS,
   type BrandKit,
   type MarketingFormat,
   type TemplateKind,
@@ -25,6 +27,7 @@ import {
   type TemplateOptions,
   type TemplateScope,
   type TemplateTheme,
+  type TextCase,
 } from '@realvilla/shared';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -34,7 +37,7 @@ import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { BrandMark, fontStack, installBrandFonts } from './brand';
 import { AssetLibrary } from './Library';
-import { RecordPicker } from '../work/shared';
+import { RecordPicker, type PickResult } from '../work/shared';
 import { MARKETING_SETTINGS_KEY, TEMPLATES_KEY, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
 import type { StudioSettings, TemplateView } from './types';
 
@@ -154,6 +157,14 @@ function TemplateEditor({ start, canAgency, onClose }: { start: TemplateView | n
             ))}
           </div>
           {!d.options.showEnergy && <small className="muted">{tx('Spanish rules generally ask for the energy rating in property adverts.', 'La normativa suele exigir el certificado energético en los anuncios de inmuebles.')}</small>}
+        </div>
+        <div className="grid2">
+          <Field label={tx('Title letters', 'Letras del título')}>
+            <SelectField value={d.options.titleCase} onChange={(v) => set('options', { ...d.options, titleCase: v as TextCase })} options={TEXT_CASES.map((c) => ({ value: c, label: pick(TEXT_CASE_LABELS[c].en, TEXT_CASE_LABELS[c].es) }))} />
+          </Field>
+          <Field label={tx('Headline letters', 'Letras del titular')}>
+            <SelectField value={d.options.headlineCase} onChange={(v) => set('options', { ...d.options, headlineCase: v as TextCase })} options={TEXT_CASES.map((c) => ({ value: c, label: pick(TEXT_CASE_LABELS[c].en, TEXT_CASE_LABELS[c].es) }))} />
+          </Field>
         </div>
         <div className="grid2">
           <Field label={tx('Own headline, Spanish', 'Titular propio, español')}>
@@ -391,7 +402,7 @@ const TABS = [
 /** Asks which property and what to make, then opens the studio (audit, "Marketing"). */
 function CreatePicker({ onPick, onClose }: { onPick: (propertyId: string, kind: TemplateKind) => void; onClose: () => void }) {
   const { tx, pick } = useI18n();
-  const [property, setProperty] = useState<{ id: string; name: string } | null>(null);
+  const [property, setProperty] = useState<PickResult | null>(null);
   const [kind, setKind] = useState<TemplateKind>('social');
   return (
     <Modal
@@ -406,14 +417,7 @@ function CreatePicker({ onPick, onClose }: { onPick: (propertyId: string, kind: 
     >
       <div className="stack">
         <Field label={tx('Which property', 'Qué inmueble')}>
-          {property ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-              <span className="truncate font-medium">{property.name}</span>
-              <Button size="sm" variant="ghost" onClick={() => setProperty(null)}>{tx('Change', 'Cambiar')}</Button>
-            </div>
-          ) : (
-            <RecordPicker object="property" onPick={(r) => setProperty({ id: r.id, name: r.name })} placeholder={tx('Reference or title', 'Referencia o título')} />
-          )}
+          <RecordPicker object="property" value={property} onPick={setProperty} onClear={() => setProperty(null)} placeholder={tx('Reference or title', 'Referencia o título')} />
         </Field>
         <Field label={tx('What to make', 'Qué crear')}>
           <ToggleGroup type="single" variant="outline" value={kind} onValueChange={(v) => v && setKind(v as TemplateKind)} className="flex-wrap">

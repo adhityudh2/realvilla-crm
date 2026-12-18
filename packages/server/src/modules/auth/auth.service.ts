@@ -244,9 +244,9 @@ export class AuthService {
       { id: user.id },
       { emailCodeHash: this.emailCodeHash(user.id, code), emailCodeExpiresAt: new Date(now.getTime() + EMAIL_CODE_MINUTES * 60_000), emailCodeSentAt: now, emailCodeAttempts: 0 },
     );
-    // Demo people on a throwaway demo database have addresses on the reserved .test domain, which no
+    // Demo people on a throwaway demo database (never production) have addresses on the reserved .test domain, which no
     // mail can reach. There the code is handed back so the sign-in screen can show it.
-    if (env.DEMO_DATABASE === '1' && /@[^@]+\.test$/i.test(user.email)) return { demoCode: code };
+    if (env.DEMO_DATABASE === '1' && process.env.VERCEL_ENV !== 'production' && /@[^@]+\.test$/i.test(user.email)) return { demoCode: code };
     const es = user.locale === 'es';
     const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
     const sent = await this.mail.send({

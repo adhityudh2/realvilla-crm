@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown, UnauthorizedException } from '@nestjs/common';
+import { orderByExpression, parseSort } from '../../common/sort';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   AgencySettings,
@@ -171,6 +172,52 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
       });
     }
     return this.summary(sub);
+  }
+
+  /**
+   * Someone the CRM does not know wrote on WhatsApp: they become a new buyer lead, given out by the assignment
+   * rule like a website lead, and the agent (or the managers) hear about it.
+   */
+  async whatsappLead(number: string, profileName: string | null): Promise<{ objectKey: 'buyer'; id: string; responsibleUserId: string | null }> {
+    const agency = await this.settings.getAgency();
+    const phone = `+${number}`;
+    const record = await this.db.transaction(async (tx) => {
+      const first = await tx
+        .getRepository(PipelineStage)
+        .createQueryBuilder('s')
+        .innerJoin('s.pipeline', 'p')
+        .where('p.objectKey = :o AND s.isActive = true', { o: 'buyer' })
+        .orderBy('s.position')
+        .getOne();
+      const responsibleUserId = await this.assign(tx, agency, { property: null, municipality: null });
+      const { firstName, lastName } = splitName((profileName ?? '').trim());
+      const r = await this.contacts.insert(
+        'buyer',
+        {
+          stage: first?.key ?? 'new_lead',
+          firstName: firstName || phone,
+          lastName,
+          phone,
+          whatsapp: phone,
+          leadSource: 'whatsapp',
+          notes: '',
+          responsibleUserId,
+          firstContactAt: new Date().toISOString().slice(0, 10),
+        } as any,
+        null,
+        tx,
+      );
+      await this.contacts.addActivity(tx, 'buyer', r.id, 'created', null, '', { leadSource: 'whatsapp' });
+      return r;
+    });
+    const who = record.responsibleUserId ? [record.responsibleUserId] : await this.notifications.managers();
+    await this.notifications.notify(who, {
+      type: 'new_lead',
+      title: { en: `New lead: ${displayName(record)} (WhatsApp)`, es: `Nuevo lead: ${displayName(record)} (WhatsApp)` },
+      objectKey: 'buyer',
+      recordId: record.id,
+    });
+    return { objectKey: 'buyer', id: record.id, responsibleUserId: record.responsibleUserId };
   }
 
   private summary(s: WebsiteSubmission) {
@@ -539,9 +586,24 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
   // ---------- inbox ----------
 
   /** The website forms received, for managers (and agents, for their own leads). */
-  async submissions(auth: AuthState, q: { status?: string; form?: string; page?: number }) {
+  async submissions(auth: AuthState, q: { status?: string; form?: string; sort?: string; page?: number }) {
     const ctx = auth.access;
-    const qb = this.db.getRepository(WebsiteSubmission).createQueryBuilder('s').orderBy('s.received_at', 'DESC');
+    const qb = this.db.getRepository(WebsiteSubmission).createQueryBuilder('s');
+    const column = parseSort(q.sort, ['from', 'result', 'form', 'agent', 'received'] as const);
+    if (column)
+      orderByExpression(
+        qb,
+        {
+          from: `LOWER(s.payload->>'name')`,
+          result: 's.status',
+          form: 's.form',
+          agent: `(SELECT LOWER(u.first_name || ' ' || u.last_name) FROM "user" u WHERE u.id = s.assigned_user_id)`,
+          received: 's.received_at',
+        }[column.key],
+        column.dir,
+        's.id',
+      );
+    else qb.orderBy('s.received_at', 'DESC');
     const everything = ctx.role.key === SUPER_ADMIN_ROLE_KEY || ctx.role.key === 'manager' || (ctx.role.objects.buyer?.view === 'all' && ctx.role.objects.owner?.view === 'all');
     if (!everything) {
       if (!canDoAny(ctx, 'buyer', 'view') && !canDoAny(ctx, 'owner', 'view')) return { items: [], total: 0, page: 1, pageSize: 50 };

@@ -1,11 +1,12 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { RowCheck } from '@/components/ui/checkbox';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
+import { ariaSort, SortButton, useSort, type SortState, type SortValue } from './sort';
 
 export interface Column<T> {
   key: string;
@@ -20,6 +21,11 @@ export interface Column<T> {
    * title, a line under it, or nothing. Columns without a value are left out on phones.
    */
   mobile?: 'title' | 'badge' | 'line' | 'meta';
+  /**
+   * Makes the heading sort the table. Rows held in the browser give the value to sort by; a list paged by the
+   * server gives `true` and sorts through DataList's `sort` and `onSort`, by the column's key.
+   */
+  sort?: ((row: T) => SortValue) | true;
 }
 
 /** Ticking rows for bulk actions. Rows that can't be changed by this person can be left out with `canSelect`. */
@@ -46,6 +52,8 @@ export function DataList<T>({
   footer,
   className,
   selection,
+  sort: serverSort,
+  onSort: onServerSort,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -57,8 +65,18 @@ export function DataList<T>({
   footer?: ReactNode;
   className?: string;
   selection?: Selection<T>;
+  /** For lists the server sorts and pages: the current sort, and what to do when a heading is clicked. */
+  sort?: SortState | null;
+  onSort?: (key: string) => void;
 }) {
   const mobile = useIsMobile();
+  const getters = Object.fromEntries(columns.flatMap((c) => (typeof c.sort === 'function' ? [[c.key, c.sort]] : []))) as Record<string, (row: T) => SortValue>;
+  const local = useSort(rows, getters);
+  const server = !!onServerSort;
+  const sort = server ? (serverSort ?? null) : local.sort;
+  const onSort = server ? onServerSort! : local.onSort;
+  if (!server) rows = local.sorted;
+  const sortable = (c: Column<T>) => (server ? c.sort === true : typeof c.sort === 'function');
   const navigate = useNavigate();
   const selectable = selection ? rows.filter((r) => selection.canSelect?.(r) ?? true) : [];
   const allOn = !!selection && selectable.length > 0 && selectable.every((r) => selection.selected.has(rowKey(r)));
@@ -78,12 +96,7 @@ export function DataList<T>({
   };
   const box = (r: T) =>
     selection && (selection.canSelect?.(r) ?? true) ? (
-      <Checkbox
-        checked={selection.selected.has(rowKey(r))}
-        onCheckedChange={(v) => toggle(r, v === true)}
-        aria-label={selection.rowLabel(r)}
-        onClick={(e) => e.stopPropagation()}
-      />
+      <RowCheck checked={selection.selected.has(rowKey(r))} onChange={(on) => toggle(r, on)} label={selection.rowLabel(r)} />
     ) : null;
   if (mobile) {
     const title = columns.filter((c) => c.mobile === 'title');
@@ -120,7 +133,7 @@ export function DataList<T>({
             );
             return (
               <li key={rowKey(r)} className={cn(selection && 'flex items-start', rowClassName?.(r))}>
-                {selection && <div className="flex w-10 shrink-0 justify-end pt-3.5">{box(r)}</div>}
+                {selection && <div className="flex w-12 shrink-0 justify-end pt-1.5 pl-1">{box(r)}</div>}
                 {to ? (
                   <Link to={to} className={cn('flex min-w-0 flex-1 gap-2 py-3 pr-4 text-inherit no-underline active:bg-muted', selection ? 'pl-3' : 'pl-4')}>
                     {body}
@@ -147,13 +160,17 @@ export function DataList<T>({
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             {selection && (
-              <TableHead className="w-10 pl-4">
-                <Checkbox checked={allOn ? true : someOn ? 'indeterminate' : false} onCheckedChange={(v) => toggleAll(v === true)} aria-label={selection.allLabel} disabled={!selectable.length} />
+              <TableHead className="w-14 py-0 pr-0 pl-2">
+                <RowCheck checked={allOn ? true : someOn ? 'indeterminate' : false} onChange={toggleAll} label={selection.allLabel} disabled={!selectable.length} />
               </TableHead>
             )}
             {columns.map((c) => (
-              <TableHead key={c.key} className={cn('h-10 px-3 text-xs font-medium text-muted-foreground first:pl-4 last:pr-4', c.align === 'right' && 'text-right', hide(c), c.className)}>
-                {c.header}
+              <TableHead
+                key={c.key}
+                aria-sort={sortable(c) ? ariaSort(sort, c.key) : undefined}
+                className={cn('h-11 px-3 text-xs font-medium text-muted-foreground first:pl-4 last:pr-4', c.align === 'right' && 'text-right', hide(c), c.className)}
+              >
+                {sortable(c) && c.header ? <SortButton label={c.header} sortKey={c.key} sort={sort} onSort={onSort} align={c.align} /> : c.header}
               </TableHead>
             ))}
           </TableRow>
@@ -176,7 +193,7 @@ export function DataList<T>({
                   else navigate(to);
                 }}
               >
-                {selection && <TableCell className="w-10 py-2.5 pl-4">{box(r)}</TableCell>}
+                {selection && <TableCell className="w-14 py-0 pr-0 pl-2">{box(r)}</TableCell>}
                 {columns.map((c) => (
                   <TableCell key={c.key} className={cn('px-3 py-2.5 first:pl-4 last:pr-4', c.align === 'right' && 'text-right tabular-nums', hide(c), c.className)}>
                     {c.cell(r)}

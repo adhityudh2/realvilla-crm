@@ -63,7 +63,7 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     await signIn('agent2', 'agent');
 
     const props = db.getRepository(Property);
-    const base = { operation: 'sale', propertyType: 'villa', municipality: 'Marbella', responsibleUserId: userId.agent };
+    const base = { operation: 'sale', propertyType: 'villa', municipality: 'adeje', responsibleUserId: userId.agent };
     villa = await props.save(props.create({ ...base, reference: 'RV0001', status: 'available', price: 1_250_000, titleEn: 'Sea view villa & pool', titleEs: 'Villa con vistas', bedrooms: 4, bathrooms: 3, builtArea: 320, streetAddress: 'Calle Mar 1', cadastralReference: '1234567AB', media: { cover: { key: 'c', assetId: 'image-abc123-1200x800-jpg' }, groups: [] } } as any) as any);
     flat = await props.save(props.create({ ...base, reference: 'RV0002', status: 'available', price: 300_000, titleEn: 'Flat', responsibleUserId: userId.agent2 } as any) as any);
     draft = await props.save(props.create({ ...base, reference: 'RV0003', status: 'draft', price: 400_000, titleEn: 'Not ready' } as any) as any);
@@ -98,9 +98,13 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     const cleared = await as('admin').put('/api/integrations/esignature', { secrets: { apiKey: '' } }).expect(200);
     expect(cleared.body.configured).toBe(false);
 
-    // A placeholder key never counts, so it can't be switched on (audit B42).
+    // A sample key is refused and never saved (audit B42), in a setting and in a secret.
     const fake = await as('admin').put('/api/integrations/meta', { enabled: true, config: { pageId: '123', instagramAccountId: '456' }, secrets: { pageAccessToken: 'demo-placeholder' } }).expect(400);
-    expect(fake.body.code).toBe('INTEGRATION_INCOMPLETE');
+    expect(fake.body.code).toBe('SAMPLE_KEY');
+    expect((await as('admin').put('/api/integrations/meta', { config: { pageId: 'changeme' } }).expect(400)).body.code).toBe('SAMPLE_KEY');
+    const metaView = (await as('admin').get('/api/integrations').expect(200)).body.find((i: any) => i.key === 'meta');
+    expect(metaView.secretsSet).not.toContain('pageAccessToken');
+    expect(metaView.config.pageId ?? '').not.toBe('changeme');
     // A failed connection test hides the integration's buttons until a test passes.
     await as('admin').put('/api/integrations/google_calendar', { enabled: true, config: { clientId: 'not-a-google-id' }, secrets: { clientSecret: 'abc123secret' } }).expect(200);
     expect((await as('agent').get('/api/integrations/available').expect(200)).body.calendars).toContain('google');
@@ -130,7 +134,7 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
 
     // Feeds are closed until the admin switches them on.
     await http().get('/api/feeds/idealista.xml?key=x').expect(404);
-    const on = await as('admin').put('/api/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa'], province: 'Málaga' } }).expect(200);
+    const on = await as('admin').put('/api/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa'] } }).expect(200);
     const feed = on.body.info.feeds.find((f: any) => f.portal === 'idealista');
     const key = new URL(feed.url).searchParams.get('key')!;
     expect(key.length).toBeGreaterThan(20);
@@ -143,7 +147,8 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     expect(xml.headers['content-type']).toContain('application/xml');
     expect(xml.text).toContain('<ref>RV0001</ref>');
     expect(xml.text).toContain('<price>1250000</price>');
-    expect(xml.text).toContain('<province>Málaga</province>');
+    // The province comes from the municipality, so nobody has to type it.
+    expect(xml.text).toContain('<town>Adeje</town><province>Santa Cruz de Tenerife</province>');
     expect(xml.text).toContain('Sea view villa &amp; pool');
     expect(xml.text).toContain('https://cdn.sanity.io/images/');
     // Drafts and listings not chosen for the portal stay out.

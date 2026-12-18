@@ -8,7 +8,22 @@ import { WebsiteSyncService } from './website-sync.service';
 
 const settingsSchema = z.object({
   attributeMap: z.object(Object.fromEntries(MAPPED_CHARACTERISTICS.map((k) => [k, z.string().max(120).nullable().optional()]))),
+  attributeMapManual: z.array(z.enum(MAPPED_CHARACTERISTICS)).optional(),
   acceptStudioChanges: z.boolean(),
+});
+
+const label = z.string().trim().min(1).max(80);
+const attributeSchema = z.object({
+  labelEn: label,
+  labelEs: label,
+  shortLabelEn: z.string().trim().max(40).optional(),
+  shortLabelEs: z.string().trim().max(40).optional(),
+  valueType: z.enum(['number', 'boolean', 'select', 'string']),
+  options: z.array(z.object({ en: z.string().trim().max(80), es: z.string().trim().max(80) })).max(60).optional(),
+  isMultiSelect: z.boolean().optional(),
+  unitEn: z.string().trim().max(20).optional(),
+  unitEs: z.string().trim().max(20).optional(),
+  categoryId: z.string().max(120).nullable().optional(),
 });
 
 @Controller('website')
@@ -24,6 +39,20 @@ export class WebsiteController {
   @Get('attributes')
   attributes() {
     return this.sync.listAttributes();
+  }
+
+  /** The website's attribute groups, for adding an attribute. */
+  @RequireFlags('settings.manage')
+  @Get('attribute-categories')
+  attributeCategories() {
+    return this.sync.attributeCategories();
+  }
+
+  /** Adds an attribute on the website (Sanity) and copies the catalog again. */
+  @RequireFlags('settings.manage')
+  @Post('attributes')
+  createAttribute(@Auth() auth: AuthState, @Body(new ZodPipe(attributeSchema)) body: z.infer<typeof attributeSchema>) {
+    return this.sync.createAttribute(body, auth.user.id);
   }
 
   @RequireFlags('settings.manage')

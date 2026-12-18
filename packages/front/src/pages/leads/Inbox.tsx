@@ -1,3 +1,4 @@
+import { nextSort, sortParam, type SortState } from '@/components/sort';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
 import { useState } from 'react';
@@ -53,8 +54,9 @@ export function LeadsInboxPage() {
   const [status, setStatus] = useState('');
   const [form, setForm] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const query = new URLSearchParams({ ...(status ? { status } : {}), ...(form ? { form } : {}), page: String(page) }).toString();
+  const query = new URLSearchParams({ ...(status ? { status } : {}), ...(form ? { form } : {}), ...(sort ? { sort: sortParam(sort) } : {}), page: String(page) }).toString();
   const list = useQuery({
     queryKey: ['leads', 'submissions', query],
     queryFn: () => api.get<{ items: SubmissionRow[]; total: number; pageSize: number }>(`/leads/submissions?${query}`),
@@ -68,6 +70,7 @@ export function LeadsInboxPage() {
       key: 'from',
       header: tx('From', 'De'),
       mobile: 'title',
+      sort: true,
       cell: (s) => (
         <div className="min-w-0">
           <div className="font-medium">{s.recordName ?? s.name}</div>
@@ -75,16 +78,17 @@ export function LeadsInboxPage() {
         </div>
       ),
     },
-    { key: 'result', header: tx('Result', 'Resultado'), mobile: 'badge', cell: (s) => <Badge variant={STATUS[s.status]?.[2] ?? 'muted'}>{pair(STATUS, s.status)}</Badge> },
+    { key: 'result', header: tx('Result', 'Resultado'), mobile: 'badge', sort: true, cell: (s) => <Badge variant={STATUS[s.status]?.[2] ?? 'muted'}>{pair(STATUS, s.status)}</Badge> },
     {
       key: 'form',
       header: tx('Form', 'Formulario'),
       mobile: 'line',
+      sort: true,
       className: 'text-[13px]',
       cell: (s) => `${pair(FORM_LABELS, s.form)}${s.files > 0 ? ` · ${count(s.files, ['file', 'files'], ['archivo', 'archivos'])}` : ''}`,
     },
-    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (s) => agentName(s.assignedUserId) || '—' },
-    { key: 'received', header: tx('Received', 'Recibido'), mobile: 'meta', className: 'whitespace-nowrap text-[13px] text-muted-foreground tabular-nums', cell: (s) => formatDate(s.receivedAt, true) },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', sort: true, className: 'text-[13px]', cell: (s) => agentName(s.assignedUserId) || '—' },
+    { key: 'received', header: tx('Received', 'Recibido'), mobile: 'meta', sort: true, className: 'whitespace-nowrap text-[13px] text-muted-foreground tabular-nums', cell: (s) => formatDate(s.receivedAt, true) },
   ];
   return (
     <div className="page">
@@ -117,6 +121,8 @@ export function LeadsInboxPage() {
           columns={columns}
           rowKey={(s) => s.id}
           onOpen={(s) => setOpen(s.id)}
+          sort={sort}
+          onSort={(key) => (setSort(nextSort(sort, key, key === 'received' ? 'desc' : 'asc')), setPage(1))}
           footer={<Pager page={page} pages={pages} onPage={setPage} label={(p, n) => tx(`Page ${p} of ${n}`, `Página ${p} de ${n}`)} />}
         />
       ) : (

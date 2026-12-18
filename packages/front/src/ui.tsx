@@ -15,6 +15,7 @@ import {
   UserRound,
   UsersRound,
   type LucideIcon,
+  MessageCircle,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast as sonner } from 'sonner';
@@ -218,10 +219,25 @@ const show = (text: string, error = false, action?: { label: string; onClick: ()
     : sonner.success(text, action ? { duration: 8000, action: { label: action.label, onClick: action.onClick } } : undefined);
 export const useToast = () => show;
 
+/** Set when someone picks a language on a page shown before signing in. */
+export const PICKED_LOCALE_KEY = 'rv_locale_picked';
+
 export function LangSwitch({ className }: { className?: string }) {
   const { locale, setLocale } = useI18n();
   return (
-    <ToggleGroup type="single" variant="outline" size="sm" value={locale} onValueChange={(v) => v && setLocale(v as 'es' | 'en')} className={className}>
+    <ToggleGroup
+      type="single"
+      variant="outline"
+      size="sm"
+      value={locale}
+      onValueChange={(v) => {
+        if (!v) return;
+        setLocale(v as 'es' | 'en');
+        // Picked before signing in: the account takes this language at sign-in, so the app matches the login page.
+        sessionStorage.setItem(PICKED_LOCALE_KEY, v);
+      }}
+      className={className}
+    >
       <ToggleGroupItem value="es" aria-label="Español">ES</ToggleGroupItem>
       <ToggleGroupItem value="en" aria-label="English">EN</ToggleGroupItem>
     </ToggleGroup>
@@ -267,6 +283,7 @@ const ICONS: Record<string, LucideIcon> = {
   menu: Menu,
   bell: Bell,
   leads: Inbox,
+  whatsapp: MessageCircle,
   logout: LogOut,
 };
 export function Icon({ name, className }: { name: string; className?: string }) {

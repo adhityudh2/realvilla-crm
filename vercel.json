@@ -5,10 +5,25 @@
   "buildCommand": "bash scripts/vercel-build.sh",
   "outputDirectory": "packages/front/dist",
   "functions": {
-    "api/index.js": { "includeFiles": "packages/server/dist/**", "maxDuration": 30 }
+    "api/index.js": {
+      "includeFiles": "packages/server/dist/**",
+      "maxDuration": 30
+    }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api/index.js" },
-    { "source": "/:path((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/:path((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/jobs/cron",
+      "schedule": "0 6 * * *"
+    }
   ]
 }

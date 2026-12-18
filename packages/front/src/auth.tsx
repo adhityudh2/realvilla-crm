@@ -1,3 +1,4 @@
+import { PICKED_LOCALE_KEY } from './ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { canDoAny, hasFlag, scopeOf, type AccessContext, type Action, type ObjectKey, type PermissionFlag, type Scope } from '@realvilla/shared';
 import { createContext, useContext, useEffect, type ReactNode } from 'react';
@@ -37,7 +38,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
   const me = q.data ?? null;
   useEffect(() => {
-    if (me && me.user.locale !== locale) setLocale(me.user.locale);
+    if (!me) return;
+    const picked = sessionStorage.getItem(PICKED_LOCALE_KEY);
+    sessionStorage.removeItem(PICKED_LOCALE_KEY);
+    if (me.user.locale === locale) return;
+    if (picked === locale) {
+      // The language picked on the sign-in page wins and is saved to the account, so both stay the same.
+      void api.patch('/me', { locale }).then(() => qc.invalidateQueries({ queryKey: ME_KEY }), () => undefined);
+      return;
+    }
+    setLocale(me.user.locale);
     // Only follow the user's saved language when they sign in or change it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.user.locale]);

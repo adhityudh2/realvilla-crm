@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { orderByExpression, parseSort } from '../../common/sort';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import {
   PORTAL_KEYS,
@@ -77,6 +78,8 @@ export type PropertyInput = Partial<Pick<Property, EditableColumn>> & {
   custom?: Record<string, unknown>;
 };
 
+const PROPERTY_SORT_COLUMNS = ['title', 'details', 'status', 'price', 'agent', 'updated'] as const;
+
 export interface ListQuery {
   q?: string;
   status?: string[];
@@ -87,7 +90,8 @@ export interface ListQuery {
   minPrice?: number;
   maxPrice?: number;
   website?: 'published' | 'not_published' | 'error' | 'unsent';
-  sort?: 'updated' | 'reference' | 'price_asc' | 'price_desc';
+  /** updated, reference, price_asc, price_desc, or a column and direction such as `price:asc`. */
+  sort?: string;
   page?: number;
   pageSize?: number;
 }
@@ -221,19 +225,31 @@ export class PropertiesService {
     if (q.website === 'error') qb.andWhere(`p.syncStatus = 'error'`);
     if (q.website === 'unsent') qb.andWhere(`p.syncStatus = 'unsent'`);
 
-    switch (q.sort) {
-      case 'reference':
-        qb.orderBy('p.reference', 'DESC');
-        break;
-      case 'price_asc':
-        qb.orderBy('p.price', 'ASC', 'NULLS LAST');
-        break;
-      case 'price_desc':
-        qb.orderBy('p.price', 'DESC', 'NULLS LAST');
-        break;
-      default:
-        qb.orderBy('p.updatedAt', 'DESC');
-    }
+    const column = parseSort(q.sort, PROPERTY_SORT_COLUMNS);
+    if (column) {
+      const expr = {
+        title: 'p.reference',
+        details: 'p.bedrooms',
+        status: 'p.status',
+        price: 'p.price',
+        agent: `(SELECT LOWER(u.first_name || ' ' || u.last_name) FROM "user" u WHERE u.id = p.responsible_user_id)`,
+        updated: 'p.updated_at',
+      }[column.key];
+      orderByExpression(qb, expr, column.dir, 'p.id');
+    } else
+      switch (q.sort) {
+        case 'reference':
+          qb.orderBy('p.reference', 'DESC');
+          break;
+        case 'price_asc':
+          qb.orderBy('p.price', 'ASC', 'NULLS LAST');
+          break;
+        case 'price_desc':
+          qb.orderBy('p.price', 'DESC', 'NULLS LAST');
+          break;
+        default:
+          qb.orderBy('p.updatedAt', 'DESC');
+      }
     const pageSize = Math.min(Math.max(q.pageSize ?? 50, 1), 200);
     const page = Math.max(q.page ?? 1, 1);
     qb.skip((page - 1) * pageSize).take(pageSize);

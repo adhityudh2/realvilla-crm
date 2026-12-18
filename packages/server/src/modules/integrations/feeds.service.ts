@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { allImages, municipalityName, PORTAL_KEYS, sanityImageUrl, websitePath } from '@realvilla/shared';
+import { allImages, municipalityName, municipalityProvince, PORTAL_KEYS, sanityImageUrl, websitePath } from '@realvilla/shared';
 import { DataSource, In } from 'typeorm';
 import { safeEqual } from '../../common/crypto';
 import { env, websiteBase } from '../../config/env';
@@ -41,8 +41,6 @@ export class FeedsService {
     if (!(PORTAL_KEYS as string[]).includes(portal) || !portals.includes(portal) || !secrets.feedToken || !key || !safeEqual(key, secrets.feedToken)) {
       throw new NotFoundException({ code: 'NOT_FOUND', message: 'No feed here.' });
     }
-    const active = await this.integrations.active('portal_feeds');
-    const province = String(active?.config.province ?? '');
     const props = await this.db
       .getRepository(Property)
       .createQueryBuilder('p')
@@ -78,7 +76,7 @@ export class FeedsService {
         '<part_ownership>0</part_ownership><leasehold>0</leasehold><new_build>0</new_build>',
         tag('type', typeLabel(p.propertyType)),
         tag('town', municipalityName(p.municipality)),
-        tag('province', province),
+        tag('province', municipalityProvince(p.municipality)),
         tag('location_detail', p.complexName),
         tag('beds', int(p.bedrooms)),
         tag('baths', int(p.bathrooms)),

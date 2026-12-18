@@ -1,3 +1,4 @@
+import { ariaSort, nextSort, SortButton, sortParam, type SortState } from '@/components/sort';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { api } from '../../api';
@@ -18,12 +19,15 @@ export function AuditPage() {
   const [userId, setUserId] = useState('');
   const [action, setAction] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortState | null>(null);
+  const onSort = (key: string) => (setSort(nextSort(sort, key, key === 'when' ? 'desc' : 'asc')), setPage(1));
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<User[]>('/users') });
   const params = new URLSearchParams({ page: String(page), pageSize: '50' });
   if (userId) params.set('userId', userId);
   if (action) params.set('action', action);
+  if (sort) params.set('sort', sortParam(sort));
   const q = useQuery({
-    queryKey: ['audit', page, userId, action],
+    queryKey: ['audit', page, userId, action, sortParam(sort)],
     queryFn: () => api.get<{ items: AuditEntry[]; total: number }>(`/audit?${params}`),
     placeholderData: (prev) => prev,
   });
@@ -57,9 +61,9 @@ export function AuditPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">{tx('When', 'Cuándo')}</TableHead>
-                <TableHead>{tx('Who', 'Quién')}</TableHead>
-                <TableHead>{tx('What', 'Qué')}</TableHead>
+                <TableHead className="pl-4" aria-sort={ariaSort(sort, 'when')}><SortButton label={tx('When', 'Cuándo')} sortKey="when" sort={sort} onSort={onSort} /></TableHead>
+                <TableHead aria-sort={ariaSort(sort, 'who')}><SortButton label={tx('Who', 'Quién')} sortKey="who" sort={sort} onSort={onSort} /></TableHead>
+                <TableHead aria-sort={ariaSort(sort, 'what')}><SortButton label={tx('What', 'Qué')} sortKey="what" sort={sort} onSort={onSort} /></TableHead>
                 <TableHead className="pr-4 max-md:hidden">IP</TableHead>
               </TableRow>
             </TableHeader>

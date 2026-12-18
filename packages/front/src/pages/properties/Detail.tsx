@@ -93,7 +93,10 @@ function AttributesEditor({ value, onChange, disabled }: { value: PropertyAttrib
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
-        {tx('Only attributes with a value show on the website. Leave the rest on “—”.', 'Solo los atributos con valor se muestran en la web. Deja el resto en “—”.')}
+        {tx(
+          'Each attribute you fill shows on the website listing and counts when matching buyers. Leave “—” when it does not apply.',
+          'Cada atributo que rellenas se muestra en el anuncio de la web y cuenta al emparejar compradores. Deja “—” cuando no aplica.',
+        )}
       </p>
       {[...byCategory].map(([cat, defsInCat]) => {
         const flags = defsInCat.filter((d) => d.valueType === 'boolean');
@@ -685,7 +688,7 @@ export function PropertyDetailPage() {
   const crmOnly = (name: string) =>
     !!webAttrs.data?.length && (MAPPED_CHARACTERISTICS as readonly string[]).includes(name) && !webAttrs.data.some((a) => a.mappedTo === name);
   const fieldHint = (f: { name: string; descriptionEn: string; descriptionEs: string }) =>
-    [pick(f.descriptionEn, f.descriptionEs), crmOnly(f.name) ? tx('Only in the CRM: the website has no field for this yet.', 'Solo en el CRM: la web aún no tiene este dato.') : '']
+    [pick(f.descriptionEn, f.descriptionEs), crmOnly(f.name) ? tx('Counts when matching buyers. Not on the website yet: it has no attribute for this.', 'Cuenta al emparejar compradores. Aún no sale en la web: no tiene este atributo.') : '']
       .filter(Boolean)
       .join(' ') || undefined;
 
@@ -903,7 +906,7 @@ export function PropertyDetailPage() {
                     )}
                     {s.key === 'characteristics' && (
                       <div>
-                        <h3 className="mb-2 text-sm font-medium">{tx('Website attributes', 'Atributos de la web')}</h3>
+                        <h3 className="mb-2 text-sm font-medium">{tx('More attributes', 'Más atributos')}</h3>
                         <AttributesEditor value={attributes} disabled={!canEditGroup('characteristics')} onChange={(v) => setDraft((d) => ({ ...d, attributes: v }))} />
                       </div>
                     )}

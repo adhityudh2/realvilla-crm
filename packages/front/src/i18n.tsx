@@ -66,7 +66,12 @@ const STORAGE_KEY = 'rv_locale';
 const initial = (): Locale => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved === 'en' || saved === 'es') return saved;
-  // The agency works in Spanish; English is a choice each person makes in their profile menu.
+  // Nothing saved on this browser yet (a new device or a new address): follow the browser's own language when it is
+  // English or Spanish, so the sign-in page reads like the app will. The agency works in Spanish otherwise.
+  for (const l of navigator.languages ?? [navigator.language]) {
+    const base = l?.slice(0, 2).toLowerCase();
+    if (base === 'en' || base === 'es') return base;
+  }
   return 'es';
 };
 
@@ -100,11 +105,15 @@ const ERRORS_ES: Record<string, string> = {
   PROPERTY_ON_WEBSITE: 'Este inmueble ya ha estado en la web. Retíralo en lugar de eliminarlo.',
   WEBSITE_NOT_CONFIGURED: 'La conexión con la web aún no está configurada.',
   WEBSITE_READ_ONLY: 'El CRM puede leer la web pero aún no puede escribir en ella.',
+  ATTRIBUTE_EXISTS: 'Ya hay un atributo con este nombre.',
+  OPTIONS_REQUIRED: 'Un atributo de lista necesita al menos una opción.',
+  UNKNOWN_CATEGORY: 'Ese grupo de atributos no está en la web.',
   BAD_FILE: 'Este archivo no se puede usar. Revisa el tipo y el tamaño (fotos JPG, PNG o WebP; hojas Excel .xlsx o CSV).',
   DUPLICATE: 'Ya hay alguien con este teléfono o email en el CRM.',
   DUPLICATE_OWNED: 'Esta persona ya está registrada por otro agente.',
   DUPLICATE_SHARED: 'Esta persona ya está registrada. Puedes unirte como colaborador.',
   REASON_REQUIRED: 'Indica el motivo antes de pasar a esta etapa.',
+  STAGE_FOLLOWS_DEAL: 'Esta etapa sigue a la operación. Abre una operación con una oferta y la ficha avanzará con ella.',
   ALREADY_SAVED: 'Este anuncio ya está guardado para el comprador.',
   ALREADY_LINKED: 'Este propietario ya está vinculado al inmueble.',
   ALREADY_IMPORTED: 'Este archivo ya se importó. Súbelo de nuevo para volver a importarlo.',
@@ -121,6 +130,7 @@ const ERRORS_ES: Record<string, string> = {
   COLLABORATION_OFF: 'La agencia no acepta solicitudes de colaboración. Pregunta a un responsable.',
   CSRF: 'La sesión ha caducado. Recarga la página e inténtalo de nuevo.',
   GROUP_NOT_FOUND: 'No se ha encontrado el grupo de campos.',
+  SAMPLE_KEY: 'Parece un valor de ejemplo, no una clave real. Pega la clave de la cuenta del proveedor.',
   INTEGRATION_INCOMPLETE: 'Rellena todos los campos obligatorios antes de activarla.',
   INTEGRATION_OFF: 'Un administrador tiene que activar esta integración en Ajustes, Integraciones.',
   LEADS_CLOSED: 'La dirección de entrada de contactos no está configurada.',

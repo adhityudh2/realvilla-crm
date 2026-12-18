@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { INTEGRATIONS, PORTALS, fieldApplies, type IntegrationDefinition, type IntegrationView } from '@realvilla/shared';
+import { INTEGRATIONS, INTEGRATION_STEPS, PORTALS, fieldApplies, type IntegrationDefinition, type IntegrationView } from '@realvilla/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
@@ -30,8 +30,8 @@ export function IntegrationsPage() {
       <SettingsHeader
         title={tx('Integrations', 'Integraciones')}
         description={tx(
-          `${on} of ${INTEGRATIONS.length} switched on. Keys and passwords are kept encrypted and never shown again after saving; to change one, type the new value.`,
-          `${on} de ${INTEGRATIONS.length} activadas. Las claves y contraseñas se guardan cifradas y no se vuelven a mostrar; para cambiar una, escribe el valor nuevo.`,
+          `${on} of ${INTEGRATIONS.length} switched on. Every key is entered here, from each provider's own account, by someone who manages settings. Keys are kept encrypted and never shown again after saving; to change one, type the new value. Sample values are refused.`,
+          `${on} de ${INTEGRATIONS.length} activadas. Cada clave se introduce aquí, desde la cuenta de cada proveedor, por alguien que gestiona los ajustes. Las claves se guardan cifradas y no se vuelven a mostrar; para cambiar una, escribe el valor nuevo. Los valores de ejemplo se rechazan.`,
         )}
       />
       <ErrorAlert error={q.error} />
@@ -147,6 +147,14 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           <span className="font-medium text-foreground">{tx('Needs: ', 'Necesita: ')}</span>
           {pick(def.needs.en, def.needs.es)}
         </p>
+        <details className="group rounded-md border bg-muted/30 px-3 py-2 text-sm" open={!view.configured || undefined}>
+          <summary className="cursor-pointer font-medium select-none">{tx('How to set it up', 'Cómo configurarla')}</summary>
+          <ol className="mt-2 mb-1 flex list-decimal flex-col gap-1.5 pl-5 text-muted-foreground">
+            {INTEGRATION_STEPS[def.key].map((step, i) => (
+              <li key={i}>{pick(step.en, step.es)}</li>
+            ))}
+          </ol>
+        </details>
         {view.lastError && (
           <Alert variant="destructive">
             <AlertTriangleIcon />
@@ -300,8 +308,8 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           <Extra
             title={tx('Replies and delivery', 'Respuestas y entregas')}
             description={tx(
-              'In the Meta app, under WhatsApp, Configuration, set this callback address and verify token, and subscribe to "messages". Replies then show on the contact’s timeline, and a reply of STOP or BAJA ends automatic messages to them.',
-              'En la app de Meta, en WhatsApp, Configuración, pon esta dirección de callback y este token de verificación, y suscríbete a "messages". Las respuestas aparecen en el historial del contacto, y quien responda STOP o BAJA deja de recibir mensajes automáticos.',
+              'In the Meta app, under WhatsApp, Configuration, set this callback address and verify token, and subscribe to "messages". Every message then shows in the CRM under WhatsApp, where the team reads and answers it, and on the contact’s timeline. A reply of STOP or BAJA ends automatic messages to them. Once the number is on the API, the WhatsApp app on the phone no longer opens it, so the CRM is where the chats live.',
+              'En la app de Meta, en WhatsApp, Configuración, pon esta dirección de callback y este token de verificación, y suscríbete a "messages". Así cada mensaje aparece en el CRM, en WhatsApp, donde el equipo lo lee y responde, y en el historial del contacto. Quien responda STOP o BAJA deja de recibir mensajes automáticos. Cuando el número pasa a la API, la app de WhatsApp del móvil ya no lo abre, así que las conversaciones están en el CRM.',
             )}
           >
             <CopyRow label={tx('Callback address', 'Dirección de callback')} value={view.info.webhookUrl} />

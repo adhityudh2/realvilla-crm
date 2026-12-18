@@ -44,6 +44,12 @@ export class IntegrationsService {
     }
   }
 
+  /** Only real keys are kept: a sample value such as "demo-placeholder" is refused, never saved. */
+  private refuseSample(label: string, v: string) {
+    if (looksLikePlaceholder(v))
+      throw new BadRequestException({ code: 'SAMPLE_KEY', message: `${label}: this looks like a sample value, not a real key. Paste the one from the provider's account.`, field: label });
+  }
+
   private configured(r: Integration, secrets: Secrets): boolean {
     const def = integrationDefinition(r.key)!;
     // A placeholder such as "demo-placeholder" is not a key, so it never makes an integration usable.
@@ -71,8 +77,9 @@ export class IntegrationsService {
       key: r.key as IntegrationKey,
       enabled: r.enabled,
       configured: this.configured(r, secrets),
-      config: r.config,
-      secretsSet: Object.keys(secrets).filter((k) => !OWN_TOKENS.includes(k) && !!secrets[k]),
+      // A sample value saved before they were refused shows as empty, so nobody takes it for a real key.
+      config: Object.fromEntries(Object.entries(r.config).map(([k, v]) => [k, typeof v === 'string' && looksLikePlaceholder(v) ? '' : v])),
+      secretsSet: Object.keys(secrets).filter((k) => !OWN_TOKENS.includes(k) && !!secrets[k] && !looksLikePlaceholder(secrets[k])),
       lastRunAt: r.lastRunAt?.toISOString() ?? null,
       lastError: r.lastError,
       testedAt: r.testedAt?.toISOString() ?? null,
@@ -119,18 +126,25 @@ export class IntegrationsService {
         } else {
           const s = String(Array.isArray(v) ? v[0] ?? '' : v).trim().slice(0, 500);
           if (f.kind === 'select' && s && !f.options?.some((o) => o.key === s)) throw new BadRequestException({ code: 'VALIDATION', message: `${f.label.en}: pick one of the options.` });
+          if (f.kind !== 'select') this.refuseSample(f.label.en, s);
           next[f.key] = s;
         }
       }
       r.config = { ...r.config, ...next };
     }
     const secrets = this.readSecrets(r);
+    // Saving an integration also drops any sample value kept from before they were refused.
+    for (const k of Object.keys(secrets)) if (looksLikePlaceholder(secrets[k])) delete secrets[k];
+    for (const [k, v] of Object.entries(r.config)) if (typeof v === 'string' && looksLikePlaceholder(v)) r.config = { ...r.config, [k]: '' };
     if (input.secrets) {
       for (const f of def.fields.filter((x) => x.kind === 'secret')) {
         const v = input.secrets[f.key];
         if (v === undefined) continue;
         if (v === '') delete secrets[f.key];
-        else secrets[f.key] = v.trim().slice(0, 8000);
+        else {
+          this.refuseSample(f.label.en, v);
+          secrets[f.key] = v.trim().slice(0, 8000);
+        }
       }
     }
     if (key === 'portal_feeds' && !secrets.feedToken) secrets.feedToken = randomToken(24);
@@ -279,6 +293,6 @@ export class IntegrationsService {
       this.active('meta'),
     ]);
     const calendars: CalendarProvider[] = [...(google ? (['google'] as const) : []), ...(outlook ? (['outlook'] as const) : [])];
-    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), calendars, socialPublishing: !!meta };
+    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), whatsappInbox: !!wa, calendars, socialPublishing: !!meta };
   }
 }

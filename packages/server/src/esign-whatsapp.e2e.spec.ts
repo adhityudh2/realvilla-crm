@@ -9,7 +9,7 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
 import { SettingsService } from './modules/settings/settings.service';
-import { Buyer, CalendarEvent, Activity, Integration, Property, RecordDocument, Role, SignatureRequest, User, WhatsappMessage } from './entities';
+import { Buyer, CalendarEvent, Activity, Integration, Notification, Property, RecordDocument, Role, SignatureRequest, User, WhatsappChatMessage, WhatsappMessage } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { EsignatureService } from './modules/esignature/esignature.service';
 import type { ProviderStatus, SendInput, SignatureProvider } from './modules/esignature/providers';
@@ -164,14 +164,17 @@ describe('Phase 7: e-signature and WhatsApp Business', () => {
   });
 
   describe('WhatsApp', () => {
-    const calls: { to: string; template: string; params: string[] }[] = [];
+    const calls: { to: string; template: string; params: string[]; text?: string }[] = [];
     let fail = false;
 
     beforeAll(async () => {
       jest.spyOn(global, 'fetch').mockImplementation(async (url: any, init: any) => {
+        // A voice note: WhatsApp first gives its address, then the bytes.
+        if (String(url) === 'https://lookaside.fbsbx.com/whatsapp/media-1') return new Response(Buffer.from('OggS voice note'), { status: 200 });
         if (!String(url).startsWith('https://graph.facebook.com/')) throw new Error(`Unexpected call to ${url}`);
+        if (!init?.method || init.method === 'GET') return new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/whatsapp/media-1', mime_type: 'audio/ogg', file_size: 15 }), { status: 200 });
         const body = JSON.parse(init.body);
-        calls.push({ to: body.to, template: body.template.name, params: body.template.components[0].parameters.map((p: any) => p.text) });
+        calls.push({ to: body.to, template: body.template?.name ?? '', params: body.template?.components?.[0]?.parameters.map((p: any) => p.text) ?? [], text: body.text?.body });
         if (fail) return new Response(JSON.stringify({ error: { message: 'Template paused' } }), { status: 400 });
         return new Response(JSON.stringify({ messages: [{ id: `wamid.${calls.length}` }] }), { status: 200 });
       });
@@ -251,6 +254,94 @@ describe('Phase 7: e-signature and WhatsApp Business', () => {
       expect((await db.getRepository(Buyer).findOneByOrFail({ id: anna.id })).whatsappOptOutAt).toBeTruthy();
       const later = await as('agent').post(`/api/properties/${villa.id}/whatsapp-alert`, { buyerIds: [anna.id] }).expect(200);
       expect(later.body[0].result).toBe('opted_out');
+    });
+
+    const sign = (raw: string, secret = 'app-secret') => `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`;
+    const hook = (value: object) => {
+      const raw = JSON.stringify({ entry: [{ changes: [{ value }] }] });
+      return http().post('/api/webhooks/whatsapp').set('Content-Type', 'application/json').set('x-hub-signature-256', sign(raw)).send(raw).expect(200);
+    };
+    const nowSec = () => String(Math.floor(Date.now() / 1000));
+
+    it('keeps every message in an inbox the client’s agent reads, with voice notes, and tells the agent once', async () => {
+      await hook({ contacts: [{ wa_id: '34600333444', profile: { name: 'Ben C.' } }], messages: [{ id: 'wamid.in.1', from: '34600333444', timestamp: nowSec(), type: 'text', text: { body: 'Hola, ¿sigue disponible la villa?' } }] });
+      await hook({ messages: [{ id: 'wamid.in.2', from: '34600333444', timestamp: nowSec(), type: 'audio', audio: { id: 'media-1', mime_type: 'audio/ogg; codecs=opus' } }] });
+      // WhatsApp may send the same message again.
+      await hook({ messages: [{ id: 'wamid.in.1', from: '34600333444', timestamp: nowSec(), type: 'text', text: { body: 'Hola, ¿sigue disponible la villa?' } }] });
+
+      const list = await as('agent').get('/api/whatsapp/conversations').expect(200);
+      const ben1 = list.body.find((c: any) => c.number === '34600333444');
+      expect(ben1).toMatchObject({ profileName: 'Ben C.', unread: 2, contact: { objectKey: 'buyer', id: ben.id, name: 'Ben Cole' } });
+      expect(ben1.replyUntil).toBeTruthy();
+      expect((await as('agent').get('/api/whatsapp/unread').expect(200)).body.count).toBeGreaterThanOrEqual(1);
+      // A colleague does not read another agent's client conversations.
+      const other = await as('agent2').get('/api/whatsapp/conversations').expect(200);
+      expect(other.body.find((c: any) => c.number === '34600333444')).toBeUndefined();
+      await as('agent2').get('/api/whatsapp/conversations/34600333444').expect(404);
+
+      const notes = await db.getRepository(Notification).find({ where: { userId: userId.agent, type: 'whatsapp_message', recordId: ben.id } });
+      expect(notes).toHaveLength(1);
+
+      const thread = await as('agent').get('/api/whatsapp/conversations/34600333444').expect(200);
+      const inbound = thread.body.messages.filter((m: any) => m.direction === 'in');
+      expect(inbound.map((m: any) => m.kind)).toEqual(['text', 'audio']);
+      expect(thread.body.conversation.unread).toBe(0);
+      const voice = inbound[1];
+      expect(voice.hasFile).toBe(true);
+      const file = await as('agent').get(`/api/whatsapp/messages/${voice.id}/file`).expect(200);
+      expect(file.headers['content-type']).toContain('audio/ogg');
+      await as('agent2').get(`/api/whatsapp/messages/${voice.id}/file`).expect(404);
+      // Kept files are never at the public photo address.
+      const row = await db.getRepository(WhatsappChatMessage).findOneByOrFail({ id: voice.id });
+      await as('agent').get(`/api/media/${row.mediaFileId}`).expect(404);
+      expect((await as('agent').get('/api/whatsapp/conversations').expect(200)).body.find((c: any) => c.number === '34600333444').unread).toBe(0);
+    });
+
+    it('answers from the CRM within 24 hours, and only with the follow-up template after that', async () => {
+      const sent = await as('agent').post('/api/whatsapp/conversations/34600333444/reply', { text: 'Sí, ¿quiere verla el sábado?' }).expect(201);
+      expect(sent.body).toMatchObject({ direction: 'out', kind: 'text', status: 'sent' });
+      expect(calls.at(-1)).toMatchObject({ to: '34600333444', text: 'Sí, ¿quiere verla el sábado?' });
+      await as('agent2').post('/api/whatsapp/conversations/34600333444/reply', { text: 'Hola' }).expect(404);
+      const onTimeline = await db.getRepository(Activity).find({ where: { recordId: ben.id, type: 'whatsapp' } as any });
+      expect(onTimeline.some((a: any) => a.body.includes('Sí, ¿quiere verla el sábado?'))).toBe(true);
+
+      // Delivery updates reach the conversation too.
+      const wamid = (await db.getRepository(WhatsappChatMessage).findOneByOrFail({ id: sent.body.id })).externalId;
+      await hook({ statuses: [{ id: wamid, status: 'delivered' }] });
+      expect((await db.getRepository(WhatsappChatMessage).findOneByOrFail({ id: sent.body.id })).status).toBe('delivered');
+
+      // Two days of silence: no free text any more.
+      await db.getRepository(WhatsappChatMessage).update({ number: '34600333444', direction: 'in' }, { at: new Date(Date.now() - 2 * 86400_000) });
+      const closed = await as('agent').post('/api/whatsapp/conversations/34600333444/reply', { text: '¿Sigue interesado?' }).expect(400);
+      expect(closed.body.code).toBe('WHATSAPP_WINDOW_CLOSED');
+      const thread = await as('agent').get('/api/whatsapp/conversations/34600333444').expect(200);
+      expect(thread.body.conversation.replyUntil).toBeNull();
+      expect(thread.body.canFollowUp).toBe(false);
+      await as('agent').post('/api/whatsapp/conversations/34600333444/follow-up').expect(400);
+
+      await as('admin')
+        .put('/api/integrations/whatsapp', {
+          enabled: true,
+          config: { phoneNumberId: '123456', templateLanguage: 'es', viewingReminderTemplate: 'recordatorio_visita', reminderHours: '24', newListingTemplate: 'nuevo_inmueble', followUpTemplate: 'seguimiento' },
+        })
+        .expect(200);
+      await as('agent').post('/api/whatsapp/conversations/34600333444/follow-up').expect(201);
+      expect(calls.at(-1)).toMatchObject({ to: '34600333444', template: 'seguimiento', params: ['Ben'] });
+    });
+
+    it('makes a new lead of a number nobody has, and keeps its photos', async () => {
+      await hook({
+        contacts: [{ wa_id: '34699000111', profile: { name: 'Lucía Gómez' } }],
+        messages: [{ id: 'wamid.in.9', from: '34699000111', timestamp: nowSec(), type: 'image', image: { id: 'media-1', mime_type: 'image/jpeg', caption: 'Esta casa, ¿la tenéis?' } }],
+      });
+      const lead = await db.getRepository(Buyer).findOneByOrFail({ phoneNormalized: '+34699000111' });
+      expect(lead).toMatchObject({ firstName: 'Lucía', lastName: 'Gómez', leadSource: 'whatsapp' });
+      const admin = await as('admin').get('/api/whatsapp/conversations').expect(200);
+      expect(admin.body.find((c: any) => c.number === '34699000111')).toMatchObject({ contact: { id: lead.id }, lastMessage: { kind: 'image', body: 'Esta casa, ¿la tenéis?' } });
+      if (lead.responsibleUserId) {
+        const n = await db.getRepository(Notification).count({ where: { userId: lead.responsibleUserId, type: 'new_lead' } });
+        expect(n).toBeGreaterThanOrEqual(1);
+      }
     });
   });
 });

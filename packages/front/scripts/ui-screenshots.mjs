@@ -8,6 +8,7 @@
  * is the front end that is photographed. Needs the "playwright" package unless --data-only is given.
  */
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 
 const [sessionsFile, outDir] = process.argv.slice(2);
@@ -67,6 +68,19 @@ async function fillDemo() {
   for (const [who, values] of buyers) {
     const b = await tryCall(who, 'POST', '/contacts/buyers', { values, allowDuplicate: true });
     if (b) buyerIds[values.firstName] = b.id;
+  }
+  // Listings Ana's agent found on other portals, two of them grouped to send together.
+  if (buyerIds.Ana) {
+    const links = [];
+    for (const l of [
+      { url: 'https://www.idealista.com/inmueble/100200300/', title: 'Piso de 3 dormitorios en Adeje', price: 395000, location: 'Adeje' },
+      { url: 'https://www.fotocasa.es/es/comprar/vivienda/arona/400500/d', title: 'Dúplex con terraza', price: 410000, location: 'Arona', status: 'interested' },
+      { url: 'https://www.habitaclia.com/comprar-piso-los_cristianos-i700800.htm', title: 'Piso cerca de la playa', price: 365000, location: 'Los Cristianos' },
+    ]) {
+      const row = await tryCall('agent', 'POST', `/contacts/buyers/${buyerIds.Ana}/portal-links`, l);
+      if (row) links.push(row.id);
+    }
+    if (links.length > 1) await tryCall('agent', 'POST', `/contacts/buyers/${buyerIds.Ana}/collections`, { name: 'Opciones en el sur, dic', linkIds: links.slice(0, 2) });
   }
   // Two buyers agreed to see the agency's mortgage advisor, so the advisor's home has something in it.
   if (users.advisor) {
@@ -163,14 +177,14 @@ async function fillDemo() {
 
   // Phase 7: portal feeds switched on, with two listings chosen for portals. Nothing is sent anywhere:
   // a portal only reads the feed address once the agency gives it to them.
-  await tryCall('admin', 'PUT', '/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa', 'kyero'], province: 'Santa Cruz de Tenerife' } });
+  await tryCall('admin', 'PUT', '/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa', 'kyero'] } });
   for (const p of available.slice(0, 2)) await tryCall('agent', 'PUT', `/properties/${p.id}/portals`, { portals: ['idealista', 'kyero'] });
-  // E-signature and WhatsApp switched on with placeholder keys, only to show their buttons. Nothing is sent: the
+  // E-signature and WhatsApp switched on with values that only work in this screenshot run, only to show their buttons. Nothing is sent: the
   // screenshots stop before Send, and the viewing reminder template is left empty so no reminder runs.
   await tryCall('admin', 'PUT', '/integrations/esignature', {
     enabled: true,
-    config: { provider: 'docusign', environment: 'sandbox', integrationKey: 'demo-placeholder', userId: 'demo-placeholder', accountId: 'demo-placeholder' },
-    secrets: { privateKey: 'demo-placeholder' },
+    config: { provider: 'docusign', environment: 'sandbox', integrationKey: 'ci-screenshots-only', userId: 'ci-screenshots-only', accountId: 'ci-screenshots-only' },
+    secrets: { privateKey: 'ci-screenshots-only' },
   });
   // One made-up PDF on a buyer, so a document can be sent for signature in the screenshots.
   if (buyerIds.Ana) {
@@ -183,27 +197,71 @@ async function fillDemo() {
   }
   await tryCall('admin', 'PUT', '/integrations/whatsapp', {
     enabled: true,
-    config: { phoneNumberId: 'demo-placeholder', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble' },
-    secrets: { accessToken: 'demo-placeholder', appSecret: 'demo-placeholder' },
+    config: { phoneNumberId: 'ci-screenshots-only', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble', followUpTemplate: 'seguimiento' },
+    secrets: { accessToken: 'ci-screenshots-only', appSecret: 'ci-screenshots-only' },
   });
-  // Both calendars switched on with placeholder keys, only to show the profile card. Nobody connects in the demo.
-  await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
-  await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
-  // Instagram and Facebook switched on with placeholder keys, only to show the Publish button. The screenshot
+  // A few made-up WhatsApp messages, signed like Meta signs them, so the inbox has conversations to show.
+  {
+    const { createHmac } = await import('node:crypto');
+    const now = Math.floor(Date.now() / 1000);
+    const msg = (from, name, id, ago, text) => ({
+      contacts: [{ wa_id: from, profile: { name } }],
+      messages: [{ from, id, timestamp: String(now - ago), type: 'text', text: { body: text } }],
+    });
+    const chats = [
+      msg('34600111201', 'Ana', 'wamid.demo-1', 5400, 'Hola, he visto el ático de Los Cristianos. ¿Sigue disponible?'),
+      msg('34600111201', 'Ana', 'wamid.demo-2', 5300, '¿Se podría ver este sábado por la mañana?'),
+      msg('34600111203', 'Sofía', 'wamid.demo-3', 90000, 'Gracias por las opciones, las miro con calma.'),
+      msg('34611222333', 'Lucía Gómez', 'wamid.demo-4', 600, 'Buenas, busco un piso de 2 habitaciones en Adeje para alquilar.'),
+    ];
+    for (const value of chats) {
+      const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', ...value } }] }] });
+      const sig = `sha256=${createHmac('sha256', 'ci-screenshots-only').update(raw).digest('hex')}`;
+      const res = await fetch(API + '/webhooks/whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sig }, body: raw });
+      if (!res.ok) console.warn(`  skipped: WhatsApp message ${res.status}`);
+    }
+  }
+  // Both calendars switched on with values that only work in this screenshot run, only to show the profile card. Nobody connects in the demo.
+  await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'ci-screenshots-only' }, secrets: { clientSecret: 'ci-screenshots-only' } });
+  await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'ci-screenshots-only' }, secrets: { clientSecret: 'ci-screenshots-only' } });
+  // Instagram and Facebook switched on with values that only work in this screenshot run, only to show the Publish button. The screenshot
   // stops before Publish, so nothing is sent to Meta.
-  await tryCall('admin', 'PUT', '/integrations/meta', { enabled: true, config: { pageId: 'demo-placeholder', instagramAccountId: 'demo-placeholder' }, secrets: { pageAccessToken: 'demo-placeholder' } });
+  await tryCall('admin', 'PUT', '/integrations/meta', { enabled: true, config: { pageId: 'ci-screenshots-only', instagramAccountId: 'ci-screenshots-only' }, secrets: { pageAccessToken: 'ci-screenshots-only' } });
 
   return { props, available, buyerIds, ownerIds, dealIds };
 }
 
+/** The JPEG pictures inside a PDF made by jsPDF, one per page. */
+function pdfPageImages(buf) {
+  const text = buf.toString('latin1');
+  const out = [];
+  const re = /\/Filter\s*(\[[^\]]*\]|\/\w+)[^]*?stream\r?\n/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length;
+    const end = text.indexOf('endstream', start);
+    if (end < 0) break;
+    if (!/DCTDecode/.test(m[1])) continue;
+    let data = buf.subarray(start, end);
+    if (/FlateDecode/.test(m[1])) data = zlib.inflateSync(data);
+    out.push(Buffer.from(data));
+  }
+  return out;
+}
+
 async function shoot(data) {
-  const { chromium } = await import('playwright');
+  const { chromium, webkit } = await import('playwright');
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
+  // Safari's engine, for checks that behave differently there. Only when it is installed.
+  let safari = null;
+  const safariBrowser = async () => (safari ??= await webkit.launch().catch((e) => (console.warn(`  no WebKit: ${e.message}`), false)));
   const host = new URL(APP).hostname;
   const shots = [];
-  const run = async (who, name, url, { full = false, action, mobile = false, theme = 'light' } = {}) => {
-    const context = await browser.newContext({
+  const run = async (who, name, url, { full = false, action, before, mobile = false, theme = 'light', engine = 'chromium' } = {}) => {
+    const b = engine === 'webkit' ? await safariBrowser() : browser;
+    if (!b) return;
+    const context = await b.newContext({
       viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       deviceScaleFactor: mobile ? 2 : 1,
       isMobile: mobile,
@@ -221,6 +279,7 @@ async function shoot(data) {
     }, theme);
     const page = await context.newPage();
     try {
+      if (before) await before(page);
       await page.goto(APP + url, { waitUntil: 'networkidle', timeout: 30_000 });
       if (action) await action(page);
       await page.waitForTimeout(700);
@@ -256,6 +315,31 @@ async function shoot(data) {
   await run('admin', 'settings-roles', '/settings/roles', { full: true });
   await run('admin', 'settings-pipelines', '/settings/pipelines', { full: true });
   await run('admin', 'settings-website', '/settings/website', { full: true });
+  // The form for a new attribute. This run has no Sanity token, so the browser is told the CRM may write and is
+  // given the website's groups; nothing is sent, the form is only opened.
+  await run('admin', 'settings-website-new-attribute', '/settings/website', {
+    before: async (page) => {
+      await page.route('**/api/website/status', async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, json: { ...(await res.json()), canWrite: true } });
+      });
+      await page.route('**/api/website/attribute-categories', (route) =>
+        route.fulfill({ json: [{ id: 'c1', labelEn: 'Details', labelEs: 'Detalles' }, { id: 'c2', labelEn: 'Features', labelEs: 'Características' }] }),
+      );
+    },
+    action: async (page) => {
+      await page.getByRole('button', { name: 'Nuevo atributo' }).click();
+      await page.getByLabel('Nombre en inglés').fill('Orientation');
+      await page.getByLabel('Nombre en español').fill('Orientación');
+      await page.getByRole('combobox').first().click();
+      await page.getByRole('option', { name: /Opción de una lista/ }).click();
+      await page.getByPlaceholder('En inglés').first().fill('South');
+      await page.getByPlaceholder('En español').first().fill('Sur');
+      await page.getByRole('button', { name: 'Añadir opción' }).click();
+      await page.getByPlaceholder('En inglés').nth(1).fill('South-west');
+      await page.getByPlaceholder('En español').nth(1).fill('Suroeste');
+    },
+  });
   await run('admin', 'settings-agency', '/settings/agency', { full: true });
   await run('agent', 'buyers-as-agent', '/buyers');
   // Phase 3: calendar, tasks, matching and automations.
@@ -282,6 +366,7 @@ async function shoot(data) {
   await run('manager', 'tasks-team', '/tasks?view=open&assignee=all');
   if (data.buyerIds.Ana) {
     await run('agent', 'buyer-matches', `/buyers/${data.buyerIds.Ana}?tab=matches`);
+    await run('agent', 'buyer-portal-links', `/buyers/${data.buyerIds.Ana}?tab=search`, { full: true });
     await run('agent', 'buyer-tasks-appointments', `/buyers/${data.buyerIds.Ana}?tab=activity`, { full: true });
   }
   if (firstProperty) {
@@ -317,6 +402,20 @@ async function shoot(data) {
     };
     await run('manager', 'studio-post', `/properties/${firstProperty.id}`, { action: marketingTab('Crear', true) });
     await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: brochure });
+    // The brochure PDF as it is downloaded: each page's picture is kept beside the screenshots, to check the photos.
+    const brochureDownload = (prefix) => async (page) => {
+      await brochure(page);
+      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
+      const file = path.join(outDir, `${prefix}.pdf`);
+      await download.saveAs(file);
+      const pages = pdfPageImages(fs.readFileSync(file));
+      pages.forEach((jpg, n) => fs.writeFileSync(path.join(outDir, `${prefix}-pdf-page-${n + 1}.jpg`), jpg));
+      console.log(`  ${prefix} PDF: ${pages.length} page pictures, ${pages.map((p) => p.length).join(', ')} bytes`);
+      shots.push({ check: `${prefix}-pdf`, pages: pages.length, bytes: pages.map((p) => p.length) });
+    };
+    await run('manager', 'studio-brochure-download', `/properties/${firstProperty.id}`, { action: brochureDownload('brochure') });
+    // The same download in Safari's engine, where photos have gone missing from the PDF before.
+    await run('manager', 'studio-brochure-download-safari', `/properties/${firstProperty.id}`, { engine: 'webkit', action: brochureDownload('brochure-safari') });
     await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
       action: async (page) => {
         await brochure(page);
@@ -342,6 +441,8 @@ async function shoot(data) {
   }
   // Phase 7: integrations and document templates.
   await run('admin', 'settings-integrations', '/settings/integrations', { full: true });
+  await run('agent', 'whatsapp-inbox', '/whatsapp?n=34600111201');
+  await run('admin', 'whatsapp-inbox-new-lead', '/whatsapp?n=34611222333');
   await run('admin', 'settings-document-templates', '/settings/document-templates', { full: true });
   await run('admin', 'document-template-editor', '/settings/document-templates', {
     action: async (page) => page.locator('table tbody tr').first().click(),
@@ -432,6 +533,7 @@ async function shoot(data) {
     if (checked) shots.push({ check: 'rich-text-double-click', ...checked });
   }
   await browser.close();
+  if (safari) await safari.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }
 

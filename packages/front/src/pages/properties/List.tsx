@@ -1,3 +1,5 @@
+import { nextSort, parseSortParam, sortParam } from '@/components/sort';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -80,6 +82,7 @@ export function PropertiesPage() {
     setView(v);
   };
 
+  const mobile = useIsMobile();
   const filters = {
     q: params.get('q') ?? '',
     status: params.get('status') ?? '',
@@ -131,6 +134,7 @@ export function PropertiesPage() {
       key: 'title',
       header: tx('Property', 'Inmueble'),
       mobile: 'title',
+      sort: true,
       cell: (p) => (
         <div className="min-w-0">
           <Link to={`/properties/${p.id}`} className="line-clamp-1 font-semibold text-foreground no-underline hover:underline">{title(p)}</Link>
@@ -139,10 +143,10 @@ export function PropertiesPage() {
         </div>
       ),
     },
-    { key: 'details', header: tx('Details', 'Detalles'), hideBelow: 'xl', mobile: 'meta', className: 'whitespace-nowrap text-[13px] text-muted-foreground', cell: details },
-    { key: 'status', header: tx('Status', 'Estado'), mobile: 'badge', cell: (p) => <ListingBadge p={p} /> },
-    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'line', className: 'whitespace-nowrap text-base font-semibold tabular-nums lining-nums', cell: (p) => formatPrice(p.price, locale) },
-    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', className: 'text-[13px]', cell: (p) => agentName(p.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
+    { key: 'details', header: tx('Details', 'Detalles'), hideBelow: 'xl', mobile: 'meta', sort: true, className: 'whitespace-nowrap text-[13px] text-muted-foreground', cell: details },
+    { key: 'status', header: tx('Status', 'Estado'), mobile: 'badge', sort: true, cell: (p) => <ListingBadge p={p} /> },
+    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'line', sort: true, className: 'whitespace-nowrap text-base font-semibold tabular-nums lining-nums', cell: (p) => formatPrice(p.price, locale) },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', sort: true, className: 'text-[13px]', cell: (p) => agentName(p.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
   ];
 
   const canExportAll = can('property', 'export') && flag('records.bulk_export');
@@ -208,7 +212,7 @@ export function PropertiesPage() {
         active={active}
         onClear={clearFilters}
         sort={
-          <SelectField
+          mobile && <SelectField
             className="w-auto min-w-0"
             value={filters.sort}
             onChange={(v) => set('sort', v === 'updated' ? '' : v)}
@@ -293,7 +297,15 @@ export function PropertiesPage() {
           {pages > 1 && <div className="mt-4 overflow-hidden rounded-xl border bg-card">{pager}</div>}
         </>
       ) : (
-        <DataList rows={list.data?.items ?? []} columns={columns} rowKey={(p) => p.id} href={(p) => `/properties/${p.id}`} footer={pager} />
+        <DataList
+          rows={list.data?.items ?? []}
+          columns={columns}
+          rowKey={(p) => p.id}
+          href={(p) => `/properties/${p.id}`}
+          footer={pager}
+          sort={parseSortParam(filters.sort)}
+          onSort={(key) => set('sort', sortParam(nextSort(parseSortParam(filters.sort), key)))}
+        />
       )}
       {creating && <NewPropertyModal onClose={() => setCreating(false)} />}
     </div>

@@ -1,6 +1,7 @@
 import type { SyncProblem } from '@realvilla/shared';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -11,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import {
-  CHARACTERISTIC_HINTS,
+  autoAttributeMap,
   DEFAULT_WEBSITE_SETTINGS,
   MAPPED_CHARACTERISTICS,
   MediaImage,
@@ -21,7 +22,7 @@ import {
   allImages,
   parseReference,
 } from '@realvilla/shared';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { FileStore } from '../files/file-store.service';
 import { DataSource, In, Not, Repository } from 'typeorm';
 import { env, websiteBase } from '../../config/env';
@@ -45,8 +46,22 @@ import { Mutation, SANITY_API, SanityApi, SanityDoc } from './sanity.client';
 
 const WEBSITE_SETTINGS_KEY = 'website';
 const TEST_PREFIX = '[TEST]';
+const CATALOG_STAMP_KEY = 'website.catalogRefreshedAt';
 
 export type PushMode = 'live' | 'review';
+
+export interface NewAttribute {
+  labelEn: string;
+  labelEs: string;
+  shortLabelEn?: string;
+  shortLabelEs?: string;
+  valueType: 'number' | 'boolean' | 'select' | 'string';
+  options?: { en: string; es: string }[];
+  isMultiSelect?: boolean;
+  unitEn?: string;
+  unitEs?: string;
+  categoryId?: string | null;
+}
 
 export interface ImportSummary {
   found: number;
@@ -89,6 +104,8 @@ const WEBSITE_FIELD_KEYS: (keyof WebsiteFields)[] = [
 @Injectable()
 export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('WebsiteSync');
+  /** When this copy of the API last looked at the catalog stamp, so a busy page does not read it on every call. */
+  private catalogCheckedAt = 0;
   private readonly queue = new Map<string, Promise<void>>();
   private stopListening: (() => void) | null = null;
   private listenerState: 'off' | 'connecting' | 'connected' | 'reconnecting' = 'off';
@@ -131,13 +148,18 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
 
   // ---------- settings and status ----------
 
+  /** Saved settings with the attribute match worked out from the website's current attributes. */
   async getSettings(): Promise<WebsiteSettings> {
-    const row = await this.settingsRepo.findOne({ where: { key: WEBSITE_SETTINGS_KEY } });
-    return { ...DEFAULT_WEBSITE_SETTINGS, ...((row?.value as Partial<WebsiteSettings>) ?? {}) };
+    const [row, attrs] = await Promise.all([this.settingsRepo.findOne({ where: { key: WEBSITE_SETTINGS_KEY } }), this.attributes.find({ where: { isActive: true } })]);
+    const saved = { ...DEFAULT_WEBSITE_SETTINGS, ...((row?.value as Partial<WebsiteSettings>) ?? {}) };
+    return { ...saved, attributeMap: autoAttributeMap(saved, attrs) };
   }
 
   async setSettings(value: WebsiteSettings, userId: string) {
     const before = await this.getSettings();
+    const manual = [...new Set(value.attributeMapManual ?? [])].filter((f) => (MAPPED_CHARACTERISTICS as readonly string[]).includes(f));
+    // Only the hand-made choices are kept; the rest is matched again whenever the settings are read.
+    value = { ...value, attributeMapManual: manual, attributeMap: Object.fromEntries(manual.map((f) => [f, value.attributeMap[f] ?? null])) };
     await this.settingsRepo.save({ key: WEBSITE_SETTINGS_KEY, value, updatedById: userId });
     await this.audit.log({ userId, action: 'website.settings_updated', summary: 'Website settings', before, after: value });
     return this.getSettings();
@@ -241,7 +263,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
           typeof o === 'string' ? { en: o, es: o } : { en: o?.en ?? '', es: o?.es ?? o?.en ?? '' },
         ),
         isMultiSelect: Boolean(m.isMultiSelect),
-        unit: typeof m.unit === 'string' ? m.unit : '',
+        unit: loc(m.unit, 'es') || loc(m.unit, 'en'),
         categoryEn: loc(m.category?.title, 'en'),
         categoryEs: loc(m.category?.title, 'es'),
         displayOrder: typeof m.displayOrder === 'number' ? m.displayOrder : 0,
@@ -251,32 +273,106 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     const all = await this.attributes.find();
     for (const a of all) if (!seen.has(a.sanityId) && a.isActive) await this.attributes.update({ sanityId: a.sanityId }, { isActive: false });
 
-    // Guess which attribute holds bedrooms, bathrooms and areas, once. The admin can change it.
-    const settings = await this.getSettings();
-    const map = { ...settings.attributeMap };
-    const numbers = all.filter((a) => seen.has(a.sanityId) && a.valueType === 'number');
-    for (const field of MAPPED_CHARACTERISTICS) {
-      if (map[field] !== undefined) continue;
-      const hit = numbers.find((a) =>
-        [a.shortLabelEn, a.labelEn, a.shortLabelEs, a.labelEs].some((l) => CHARACTERISTIC_HINTS[field].test(l)) &&
-        !Object.values(map).includes(a.sanityId),
-      );
-      map[field] = hit?.sanityId ?? null;
-    }
-    if (JSON.stringify(map) !== JSON.stringify(settings.attributeMap)) {
-      await this.settingsRepo.save({ key: WEBSITE_SETTINGS_KEY, value: { ...settings, attributeMap: map }, updatedById: userId });
-    }
+    await this.settingsRepo.save({ key: CATALOG_STAMP_KEY, value: new Date().toISOString(), updatedById: userId });
+    this.catalogCheckedAt = Date.now();
+
+    // Bedrooms, bathrooms and areas are matched to these attributes automatically when settings are read.
+    const { attributeMap: map } = await this.getSettings();
     return { categories: (data.categories ?? []).length, typesAdded, attributes: seen.size, attributeMap: map };
+  }
+
+  /**
+   * Copies the website's categories and attributes again when the last copy is older than maxAgeMinutes, so a
+   * new attribute in Studio reaches the CRM without anyone pressing a button. Does nothing without Sanity, and a
+   * failure only leaves the last copy in place.
+   */
+  async refreshCatalogIfStale(maxAgeMinutes: number) {
+    if (!this.sanity.configured || env.NODE_ENV === 'test') return { refreshed: false };
+    if (maxAgeMinutes > 0 && Date.now() - this.catalogCheckedAt < maxAgeMinutes * 60_000) return { refreshed: false };
+    const stamp = await this.settingsRepo.findOne({ where: { key: CATALOG_STAMP_KEY } });
+    const at = typeof stamp?.value === 'string' ? Date.parse(stamp.value) : 0;
+    this.catalogCheckedAt = Date.now();
+    if (maxAgeMinutes > 0 && Date.now() - at < maxAgeMinutes * 60_000) return { refreshed: false };
+    try {
+      await this.refreshCatalog(null);
+      return { refreshed: true };
+    } catch (e) {
+      this.log.warn(`Catalog refresh failed: ${(e as Error).message}`);
+      return { refreshed: false };
+    }
   }
 
   /** Website attributes for the property form. mappedTo names the standard field that already holds the value. */
   async listAttributes() {
+    await this.refreshCatalogIfStale(10);
     const [rows, settings] = await Promise.all([
       this.attributes.find({ where: { isActive: true }, order: { categoryEn: 'ASC', displayOrder: 'ASC', labelEn: 'ASC' } }),
       this.getSettings(),
     ]);
     const mapped = new Map(Object.entries(settings.attributeMap).filter(([, v]) => v).map(([k, v]) => [v as string, k]));
     return rows.map((r) => ({ ...r, mappedTo: mapped.get(r.sanityId) ?? null }));
+  }
+
+  /** The website's attribute groups (Details, Features...), for the form that adds an attribute. Read only. */
+  async attributeCategories() {
+    this.requireConfigured();
+    const rows = await this.sanity.query<any[]>(
+      `*[_type == "propertyMetaCategory" && !(_id in path("drafts.**"))] | order(filterGroupDisplayOrder asc){_id, title}`,
+    );
+    return (rows ?? []).map((c) => ({ id: c._id as string, labelEn: loc(c.title, 'en'), labelEs: loc(c.title, 'es') || loc(c.title, 'en') }));
+  }
+
+  /**
+   * Adds a property attribute on the website (a propertyMeta document in Sanity) and copies the catalog again, so
+   * it is at once in the property form, on the listing and in buyer criteria. It starts hidden from the website's
+   * search filters: those are set in Studio. Needs the Sanity token; SANITY_WRITES only governs listings.
+   */
+  async createAttribute(input: NewAttribute, userId: string) {
+    this.requireConfigured();
+    if (!this.sanity.canWrite) {
+      throw new ServiceUnavailableException({ code: 'WEBSITE_READ_ONLY', message: 'The CRM has no Sanity token, so it cannot add attributes to the website yet.' });
+    }
+    const labelEn = input.labelEn.trim();
+    const labelEs = input.labelEs.trim();
+    const same = (a: string, b: string) => a.localeCompare(b, 'es', { sensitivity: 'base' }) === 0;
+    const existing = await this.attributes.find({ where: { isActive: true } });
+    const clash = existing.find((a) => [a.labelEn, a.shortLabelEn].some((x) => x && same(x, labelEn)) || [a.labelEs, a.shortLabelEs].some((x) => x && same(x, labelEs)));
+    if (clash) throw new ConflictException({ code: 'ATTRIBUTE_EXISTS', message: `There is already an attribute called ${clash.labelEn || clash.labelEs}.` });
+
+    let category: { id: string } | undefined;
+    if (input.categoryId) {
+      category = (await this.attributeCategories()).find((c) => c.id === input.categoryId);
+      if (!category) throw new BadRequestException({ code: 'UNKNOWN_CATEGORY', message: 'That attribute group is not on the website.' });
+    }
+    const options = input.valueType === 'select' ? (input.options ?? []).map((o) => ({ en: o.en.trim(), es: o.es.trim() || o.en.trim() })).filter((o) => o.en) : [];
+    if (input.valueType === 'select' && !options.length) {
+      throw new BadRequestException({ code: 'OPTIONS_REQUIRED', message: 'A list attribute needs at least one option.' });
+    }
+    const unitEn = input.valueType === 'number' ? (input.unitEn ?? '').trim() : '';
+    const unitEs = input.valueType === 'number' ? (input.unitEs ?? '').trim() || unitEn : '';
+
+    const doc: SanityDoc = {
+      _id: `crm-meta-${randomUUID()}`,
+      _type: 'propertyMeta',
+      shortLabel: { en: (input.shortLabelEn ?? '').trim() || labelEn, es: (input.shortLabelEs ?? '').trim() || labelEs },
+      longLabel: { en: labelEn, es: labelEs },
+      valueType: input.valueType,
+      displayOrder: existing.reduce((max, a) => Math.max(max, a.displayOrder ?? 0), 0) + 1,
+      showOnSearchModal: false,
+      filter: { isFilterable: false },
+    };
+    if (category) doc.category = { _type: 'reference', _ref: category.id };
+    if (input.valueType === 'select') {
+      doc.selectOptions = options.map((o) => ({ _key: randomUUID().slice(0, 12), _type: 'selectOption', ...o }));
+      doc.isMultiSelect = Boolean(input.isMultiSelect);
+      doc.selectDisplayType = 'pill';
+    }
+    if (unitEn || unitEs) doc.unit = { en: unitEn, es: unitEs };
+
+    await this.sanity.mutate([{ create: doc }]);
+    await this.audit.log({ userId, action: 'website.attribute_created', summary: `${labelEn} / ${labelEs}`, after: { sanityId: doc._id, valueType: input.valueType } });
+    await this.refreshCatalog(userId);
+    return { sanityId: doc._id };
   }
 
   // ---------- test data ----------

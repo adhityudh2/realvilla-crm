@@ -1,3 +1,4 @@
+import { countryName, countryOptions } from '@/lib/intl-options';
 import { isValidPhone } from '@realvilla/shared';
 import { formatMoney, formatNumber, useI18n } from './i18n';
 import { OPTION_LABELS } from './labels';
@@ -59,7 +60,7 @@ export function FieldValue({ field, value }: { field: FieldMeta; value: unknown 
       } else text = String(value);
       break;
     default:
-      text = String(value);
+      text = field.name === 'nationality' ? countryName(String(value), locale) : String(value);
   }
   if (field.type === 'RICH_TEXT') return <RichText text={text} className="py-2" />;
   return <div className="min-h-9 py-2 text-sm">{text}</div>;
@@ -72,7 +73,7 @@ export function FieldInput({ field, value, onChange, disabled, readOnlyAsText = 
 }
 
 function FieldEditor({ field, value, onChange, disabled }: { field: FieldMeta; value: unknown; onChange: (v: unknown) => void; disabled: boolean }) {
-  const { pick, tx } = useI18n();
+  const { pick, tx, locale } = useI18n();
   const opts = useOptions();
   const listKey = field.settings.listKey as string | undefined;
   const options = field.settings.options as string[] | undefined;
@@ -125,6 +126,9 @@ function FieldEditor({ field, value, onChange, disabled }: { field: FieldMeta; v
     case 'LINK':
       return <input className="input" type="url" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
     default:
+      // Nationality comes from a fixed list of countries rather than free text.
+      if (field.name === 'nationality')
+        return <SelectField value={str} disabled={disabled} aria-label={label} emptyLabel="—" onChange={(v) => onChange(v || null)} options={countryOptions(locale, str || undefined)} />;
       return <input className="input" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   }
 }

@@ -46,8 +46,9 @@ function useToResult(object: RecordObject) {
       ]
         .filter(Boolean)
         .join(' · ');
-      const image = img(r.cover as never, 160)[0] ?? null;
-      return { id, name, description, image, row: r, option: { value: id, label: name, description, image } };
+      const images = img(r.cover as never, 160);
+      const image = images[0] ?? null;
+      return { id, name, description, image, row: r, option: { value: id, label: name, description, image, images } };
     }
     if (object === 'deal') {
       const name = String(r.title ?? '');

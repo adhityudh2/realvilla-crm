@@ -1,3 +1,5 @@
+import type { PropertyAttributeValue } from './property';
+
 /**
  * Buyers, owners and leads (brief: "Buyers", "Owners", "Leads from website forms").
  */
@@ -30,12 +32,89 @@ export interface BuyerSearchCriteria {
   minPrice: number | null;
   maxPrice: number | null;
   priceImportance: Importance;
-  /** Feature -> importance. A feature that is not listed does not matter. */
+  /**
+   * Old fixed features. Kept so searches saved before website attributes became criteria still match;
+   * the search form turns them into attribute criteria when the buyer is next saved.
+   */
   features: Partial<Record<SearchFeature, Importance>>;
+  /** Website attribute (Sanity id) -> what the buyer wants of it. An attribute that is not listed does not matter. */
+  attributes?: Record<string, AttributeCriterion>;
   newBuild: 'new' | 'resale' | null;
   condition: 'new' | 'good' | 'to_renovate' | null;
   orientation: string[];
   floorLevel: 'ground' | 'middle' | 'top' | null;
+}
+
+/**
+ * What a buyer wants of one website attribute. Yes or no: the property has it. Number: at least `min`
+ * (or above zero without one). Choice: one of `values` (or any value without them). Text: any text.
+ */
+export interface AttributeCriterion {
+  importance: Importance;
+  min?: number | null;
+  /** Option values in English, as the website stores them. */
+  values?: string[];
+}
+
+export type AttributeValueType = 'number' | 'boolean' | 'select' | 'string';
+
+const YES = /^(s[ií]|yes|true)$/i;
+
+/** Whether a property's value of an attribute meets what the buyer asked for. */
+export function attributeMeets(want: AttributeCriterion, valueType: AttributeValueType | string, v: PropertyAttributeValue | undefined): boolean {
+  if (!v) return false;
+  const num = typeof v.number === 'number' ? v.number : null;
+  switch (valueType) {
+    case 'boolean':
+      return v.boolean === true || (num != null && num > 0) || (typeof v.select === 'string' && YES.test(v.select));
+    case 'number':
+      if (num == null) return v.boolean === true;
+      return want.min != null ? num >= want.min : num > 0;
+    case 'select': {
+      const chosen = [...(v.select ? [v.select] : []), ...(v.selectArray ?? [])].map((x) => x.toLowerCase());
+      if (!chosen.length) return false;
+      const wanted = (want.values ?? []).map((x) => x.toLowerCase());
+      return wanted.length === 0 || wanted.some((w) => chosen.includes(w));
+    }
+    default:
+      return !!(v.string ?? v.stringEs ?? '').trim();
+  }
+}
+
+/** Words that identify each old fixed feature among the website attributes, in English and Spanish. */
+export const FEATURE_WORDS: Record<SearchFeature, RegExp> = {
+  garage: /garage|garaje|parking|aparcamiento|plaza de garaje/i,
+  terrace: /terrace|terraza/i,
+  pool: /pool|piscina/i,
+  lift: /elevator|lift|ascensor/i,
+  garden: /garden|jard[ií]n/i,
+  seaView: /sea ?view|vistas? al mar/i,
+};
+
+/** The website attribute an old fixed feature stands for: the first whose name fits, yes/no and numbers first. */
+export function featureAttribute(
+  feature: SearchFeature,
+  attrs: { sanityId: string; valueType: string; labelEn: string; labelEs: string; shortLabelEn: string; shortLabelEs: string }[],
+): string | null {
+  const fits = attrs.filter((a) => FEATURE_WORDS[feature].test(`${a.labelEn} ${a.labelEs} ${a.shortLabelEn} ${a.shortLabelEs}`));
+  const best = fits.find((a) => a.valueType === 'boolean') ?? fits.find((a) => a.valueType === 'number') ?? fits[0];
+  return best?.sanityId ?? null;
+}
+
+/**
+ * Moves old fixed features into attribute criteria, for every feature a website attribute stands for.
+ * A feature with no such attribute stays, so nothing the buyer asked for is lost.
+ */
+export function migrateFeatures(c: BuyerSearchCriteria, attrs: Parameters<typeof featureAttribute>[1]): BuyerSearchCriteria {
+  const features = { ...(c.features ?? {}) };
+  const attributes = { ...(c.attributes ?? {}) };
+  for (const [f, importance] of Object.entries(features) as [SearchFeature, Importance][]) {
+    const id = featureAttribute(f, attrs);
+    if (!id) continue;
+    if (!attributes[id]) attributes[id] = { importance };
+    delete features[f];
+  }
+  return { ...c, features, attributes };
 }
 
 export const emptySearchCriteria = (): BuyerSearchCriteria => ({
@@ -55,6 +134,7 @@ export const emptySearchCriteria = (): BuyerSearchCriteria => ({
   maxPrice: null,
   priceImportance: 'required',
   features: {},
+  attributes: {},
   newBuild: null,
   condition: null,
   orientation: [],

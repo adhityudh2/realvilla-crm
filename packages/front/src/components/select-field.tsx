@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronsUpDownIcon, XIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
@@ -21,6 +21,8 @@ export interface Option {
   avatar?: { name: string; color?: string; src?: string | null };
   /** A thumbnail in front of the label, for properties. */
   image?: string | null;
+  /** More addresses for the same picture, tried in turn when the one before fails to load. */
+  images?: string[];
   disabled?: boolean;
   /** Extra words the search matches. */
   keywords?: string[];
@@ -30,13 +32,20 @@ export interface Option {
 const SEARCH_FROM = 8;
 
 /** What goes in front of an option's label: thumbnail, avatar, dot or icon. */
-export function OptionLead({ o, size = 'md' }: { o: Pick<Option, 'icon' | 'color' | 'avatar' | 'image' | 'label'>; size?: 'sm' | 'md' }) {
-  if (o.image !== undefined) {
-    return o.image ? (
-      <img src={o.image} alt="" loading="lazy" className={cn('shrink-0 rounded object-cover', size === 'sm' ? 'h-5 w-7' : 'h-7 w-10')} />
-    ) : (
-      <span className={cn('shrink-0 rounded bg-muted', size === 'sm' ? 'h-5 w-7' : 'h-7 w-10')} />
-    );
+/** A small photo that tries each address in turn, and shows a quiet block when none loads. */
+function Thumb({ sources, className }: { sources: string[]; className: string }) {
+  const [tried, setTried] = useState(0);
+  const key = sources.join('|');
+  useEffect(() => setTried(0), [key]);
+  const src = sources[tried];
+  if (!src) return <span className={cn('shrink-0 rounded bg-muted', className)} />;
+  return <img src={src} alt="" loading="lazy" className={cn('shrink-0 rounded bg-muted object-cover', className)} onError={() => setTried((t) => t + 1)} />;
+}
+
+export function OptionLead({ o, size = 'md' }: { o: Pick<Option, 'icon' | 'color' | 'avatar' | 'image' | 'images' | 'label'>; size?: 'sm' | 'md' }) {
+  if (o.image !== undefined || o.images) {
+    const sources = [...new Set([o.image, ...(o.images ?? [])].filter((s): s is string => !!s))];
+    return <Thumb sources={sources} className={size === 'sm' ? 'h-5 w-7' : 'h-7 w-10'} />;
   }
   if (o.avatar) return <Avatar name={o.avatar.name} color={o.avatar.color} src={o.avatar.src} size={size === 'sm' ? 20 : 24} />;
   if (o.color) return <span className="size-2.5 shrink-0 rounded-full" style={{ background: o.color }} />;

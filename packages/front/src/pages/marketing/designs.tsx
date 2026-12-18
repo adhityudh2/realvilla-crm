@@ -1,4 +1,4 @@
-import { MARKETING_FORMATS, THEME_HEADLINES, type BrandKit, type MarketingFormat, type TemplateLayout, type TemplateOptions, type TemplateTheme } from '@realvilla/shared';
+import { MARKETING_FORMATS, THEME_HEADLINES, applyTextCase, type BrandKit, type MarketingFormat, type TemplateLayout, type TemplateOptions, type TemplateTheme } from '@realvilla/shared';
 import type { CSSProperties, ReactNode } from 'react';
 import { BrandMark, fontStack } from './brand';
 import type { Comparables, StudioContext } from './types';
@@ -56,6 +56,9 @@ const num = (i: DesignInput, n: number) => new Intl.NumberFormat(i.locale === 'e
 export const priceText = (i: DesignInput) => (i.ctx.property.price !== null ? `${num(i, i.ctx.property.price)} €` : t(i, 'Price on request', 'Precio a consultar'));
 export const headlineOf = (i: DesignInput) => (i.locale === 'es' ? i.options.headlineEs : i.options.headlineEn) || pick(i, THEME_HEADLINES[i.theme]);
 const titleOf = (i: DesignInput) => pick(i, i.ctx.property.title) || pick(i, i.ctx.property.propertyType);
+/** The title and headline as the design shows them, in the letter case the template asks for. */
+const shownTitle = (i: DesignInput) => applyTextCase(titleOf(i), i.options.titleCase, i.locale);
+const shownHeadline = (i: DesignInput) => applyTextCase(headlineOf(i), i.options.headlineCase, i.locale);
 const placeOf = (i: DesignInput) => [pick(i, i.ctx.property.propertyType), pick(i, i.ctx.property.town)].filter(Boolean).join(' · ');
 const energyOf = (i: DesignInput) => i.ctx.property.energyRating || t(i, 'pending', 'en trámite');
 const isStamp = (i: DesignInput) => i.theme === 'sold' || i.theme === 'reserved';
@@ -84,6 +87,12 @@ const clamp = (lines: number): CSSProperties => ({ display: '-webkit-box', Webki
 const heading = (i: DesignInput): CSSProperties => ({ fontFamily: fontStack(i.brand.headingFont), fontWeight: 500, letterSpacing: '0.01em' });
 const body = (i: DesignInput): CSSProperties => ({ fontFamily: fontStack(i.brand.bodyFont) });
 const kicker = (i: DesignInput, size: number, color = i.brand.accentColor): CSSProperties => ({ ...body(i), fontSize: size, fontWeight: 600, letterSpacing: '0.22em', textTransform: 'uppercase', color });
+/** The headline's label style: wide spacing as before, with the letters as the chosen case writes them. */
+const headlineKicker = (i: DesignInput, size: number, color = i.brand.accentColor): CSSProperties => ({
+  ...kicker(i, size, color),
+  textTransform: 'none',
+  letterSpacing: i.options.headlineCase === 'upper' ? '0.22em' : '0.06em',
+});
 
 function Page({ w, h, bg, i, children }: { w: number; h: number; bg: string; i: DesignInput; children: ReactNode }) {
   return <div style={{ width: w, height: h, position: 'relative', overflow: 'hidden', background: bg, color: i.brand.primaryColor, ...body(i), lineHeight: 1.25, boxSizing: 'border-box' }}>{children}</div>;
@@ -162,8 +171,8 @@ function SocialClassic({ i, w, h, photo }: { i: DesignInput; w: number; h: numbe
       <Stamp i={i} w={w} />
       <div style={{ position: 'absolute', left: 0, bottom: 0, width: w, height: band, background: i.brand.primaryColor, color: '#fff', padding: `${pad * 0.85}px ${pad}px`, boxSizing: 'border-box', display: 'flex', gap: pad * 0.7 }}>
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 * u }}>
-          <div style={kicker(i, 21 * u)}>{headlineOf(i)}</div>
-          <div style={{ ...heading(i), fontSize: (wide ? 50 : 60) * u, lineHeight: 1.02, ...clamp(2) }}>{titleOf(i)}</div>
+          <div style={headlineKicker(i, 21 * u)}>{shownHeadline(i)}</div>
+          <div style={{ ...heading(i), fontSize: (wide ? 50 : 60) * u, lineHeight: 1.02, ...clamp(2) }}>{shownTitle(i)}</div>
           <div style={{ fontSize: 22 * u, opacity: 0.85 }}>{placeOf(i)}</div>
           {i.options.showFeatures && <div style={{ fontSize: 21 * u, opacity: 0.75, marginTop: 'auto' }}>{factLine(i)}</div>}
         </div>
@@ -191,8 +200,8 @@ function SocialFramed({ i, w, h, photo }: { i: DesignInput; w: number; h: number
       </div>
       <Stamp i={i} w={w} />
       <div style={{ position: 'absolute', left: inset + pad, bottom: inset + pad, maxWidth: w * 0.66, background: i.brand.backgroundColor, padding: `${pad * 0.9}px ${pad}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12 * u }}>
-        <div style={kicker(i, 19 * u)}>{headlineOf(i)}</div>
-        <div style={{ ...heading(i), fontSize: 50 * u, lineHeight: 1.02, ...clamp(2) }}>{titleOf(i)}</div>
+        <div style={headlineKicker(i, 19 * u)}>{shownHeadline(i)}</div>
+        <div style={{ ...heading(i), fontSize: 50 * u, lineHeight: 1.02, ...clamp(2) }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 20 * u, opacity: 0.75 }}>{placeOf(i)}</div>
         {i.options.showFeatures && <div style={{ fontSize: 19 * u, opacity: 0.7 }}>{factLine(i)}</div>}
         {showPrice(i) && <div style={{ ...heading(i), fontSize: 46 * u, color: i.brand.primaryColor, borderTop: `1px solid ${i.brand.accentColor}`, paddingTop: 10 * u, marginTop: 4 * u }}>{priceText(i)}</div>}
@@ -235,8 +244,8 @@ function SocialSplit({ i, w, h, photo }: { i: DesignInput; w: number; h: number;
           {i.options.showReference && <div style={kicker(i, 15 * u, i.brand.primaryColor)}>Ref. {i.ctx.property.reference}</div>}
         </div>
         <div style={{ height: 1, background: i.brand.accentColor, margin: `${6 * u}px 0` }} />
-        <div style={kicker(i, 19 * u)}>{headlineOf(i)}</div>
-        <div style={{ ...heading(i), fontSize: (side ? 44 : 56) * u, lineHeight: 1.03, ...clamp(3) }}>{titleOf(i)}</div>
+        <div style={headlineKicker(i, 19 * u)}>{shownHeadline(i)}</div>
+        <div style={{ ...heading(i), fontSize: (side ? 44 : 56) * u, lineHeight: 1.03, ...clamp(3) }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 20 * u, opacity: 0.7 }}>{placeOf(i)}</div>
         {i.options.showFeatures && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: `${8 * u}px ${22 * u}px`, fontSize: 19 * u }}>
@@ -289,8 +298,8 @@ function CarouselDetails({ i, w, h }: { i: DesignInput; w: number; h: number }) 
       <div style={{ position: 'absolute', inset: 0, padding: pad, display: 'flex', flexDirection: 'column', gap: 20 * u }}>
         <BrandMark height={28 * u} accent={i.brand.accentColor} dark={i.brand.primaryColor} logoUrl={i.logoUrl} />
         <div style={{ height: 1, background: i.brand.accentColor }} />
-        <div style={kicker(i, 19 * u)}>{headlineOf(i)}</div>
-        <div style={{ ...heading(i), fontSize: 58 * u, lineHeight: 1.02, ...clamp(2) }}>{titleOf(i)}</div>
+        <div style={headlineKicker(i, 19 * u)}>{shownHeadline(i)}</div>
+        <div style={{ ...heading(i), fontSize: 58 * u, lineHeight: 1.02, ...clamp(2) }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 22 * u, opacity: 0.7 }}>{placeOf(i)}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 14 * u, marginTop: 10 * u }}>
           {facts(i).map((f) => (
@@ -372,11 +381,11 @@ function BrochureCover({ i }: { i: DesignInput }) {
       </div>
       <Photo src={i.photos[0]} style={{ left: 0, top: 84, width: w, height: 540 }} />
       <Stamp i={i} w={w} />
-      <div style={{ position: 'absolute', left: 44, top: 584, background: i.brand.primaryColor, padding: '10px 18px', ...kicker(i, 12) }}>{headlineOf(i)}</div>
+      <div style={{ position: 'absolute', left: 44, top: 584, background: i.brand.primaryColor, padding: '10px 18px', ...headlineKicker(i, 12) }}>{shownHeadline(i)}</div>
       <div style={{ position: 'absolute', left: 44, right: 44, top: 652, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24 }}>
           <div>
-            <div style={{ ...heading(i), fontSize: 38, lineHeight: 1.05, ...clamp(2) }}>{titleOf(i)}</div>
+            <div style={{ ...heading(i), fontSize: 38, lineHeight: 1.05, ...clamp(2) }}>{shownTitle(i)}</div>
             <div style={{ fontSize: 14, opacity: 0.7, marginTop: 6 }}>{placeOf(i)}</div>
           </div>
           {showPrice(i) && <div style={{ ...heading(i), fontSize: 34, color: i.brand.primaryColor, whiteSpace: 'nowrap', borderBottom: `2px solid ${i.brand.accentColor}` }}>{priceText(i)}</div>}
@@ -405,7 +414,7 @@ function BrochureDetails({ i }: { i: DesignInput }) {
     <Page w={w} h={h} bg={i.brand.backgroundColor} i={i}>
       <div style={{ position: 'absolute', left: 44, right: 44, top: 40, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={kicker(i, 11)}>{t(i, 'About the property', 'Sobre la propiedad')}</div>
-        <div style={{ ...heading(i), fontSize: 28 }}>{titleOf(i)}</div>
+        <div style={{ ...heading(i), fontSize: 28 }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 12.5, lineHeight: 1.65, whiteSpace: 'pre-line', ...clamp(14) }}>{plainText(pick(i, i.ctx.property.description))}</div>
         {i.options.showFeatures && features.length > 0 && (
           <>
@@ -474,8 +483,8 @@ function SlideCover({ i }: { i: DesignInput }) {
         <BrandMark height={26} accent={i.brand.accentColor} dark="#ffffff" logoUrl={i.logoUrl} />
       </div>
       <div style={{ position: 'absolute', left: 64, bottom: 72, width: 560, color: '#fff', display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div style={kicker(i, 13)}>{headlineOf(i)}</div>
-        <div style={{ ...heading(i), fontSize: 52, lineHeight: 1.02, ...clamp(3) }}>{titleOf(i)}</div>
+        <div style={headlineKicker(i, 13)}>{shownHeadline(i)}</div>
+        <div style={{ ...heading(i), fontSize: 52, lineHeight: 1.02, ...clamp(3) }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 16, opacity: 0.85 }}>{placeOf(i)}</div>
         {showPrice(i) && <div style={{ ...heading(i), fontSize: 40, color: i.brand.accentColor }}>{priceText(i)}</div>}
       </div>
@@ -511,7 +520,7 @@ function SlideDetails({ i }: { i: DesignInput }) {
       </div>
       <div style={{ position: 'absolute', left: 520, right: 64, top: 56, bottom: 70, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div style={kicker(i, 12)}>{t(i, 'About the property', 'Sobre la propiedad')}</div>
-        <div style={{ ...heading(i), fontSize: 30, lineHeight: 1.1 }}>{titleOf(i)}</div>
+        <div style={{ ...heading(i), fontSize: 30, lineHeight: 1.1 }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 14, lineHeight: 1.65, whiteSpace: 'pre-line', ...clamp(13) }}>{plainText(pick(i, i.ctx.property.description))}</div>
         {i.options.showFeatures && features.length > 0 && <div style={{ fontSize: 13, lineHeight: 1.6, opacity: 0.8, ...clamp(4) }}>{features.join('  ·  ')}</div>}
       </div>
@@ -561,7 +570,7 @@ function ValuationCover({ i }: { i: DesignInput }) {
       </div>
       <div style={{ position: 'absolute', left: 52, right: 52, top: 668, color: '#fff', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={kicker(i, 13)}>{t(i, 'Owner valuation pack', 'Dossier de valoración')}</div>
-        <div style={{ ...heading(i), fontSize: 46, lineHeight: 1.04, ...clamp(2) }}>{titleOf(i)}</div>
+        <div style={{ ...heading(i), fontSize: 46, lineHeight: 1.04, ...clamp(2) }}>{shownTitle(i)}</div>
         <div style={{ fontSize: 15, opacity: 0.8 }}>{placeOf(i)}</div>
         <div style={{ height: 1, background: i.brand.accentColor, width: 120, margin: '12px 0' }} />
         <div style={{ fontSize: 14, lineHeight: 1.7, opacity: 0.85 }}>

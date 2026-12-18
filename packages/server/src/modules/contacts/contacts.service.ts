@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { orderByExpression, parseSort } from '../../common/sort';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   AccessContext,
@@ -17,6 +18,7 @@ import {
   RecordOwnership,
   RecordVisibility,
   STANDARD_FIELDS,
+  DEAL_CASCADE,
   SUPER_ADMIN_ROLE_KEY,
   VISIBILITY_OBJECTS,
   canDo,
@@ -86,6 +88,8 @@ const SYSTEM_FIELDS = [
   'updatedAt',
 ] as const;
 
+const CONTACT_SORT_COLUMNS = ['name', 'stage', 'budget', 'agent', 'created', 'updated'] as const;
+
 export interface ContactInput {
   [field: string]: unknown;
   custom?: Record<string, unknown>;
@@ -105,7 +109,8 @@ export interface ContactListQuery {
   needsContact?: boolean;
   review?: boolean;
   advisorUserId?: string;
-  sort?: 'updated' | 'created' | 'name';
+  /** updated, created, name, or a column and direction such as `budget:desc`. */
+  sort?: string;
   page?: number;
   pageSize?: number;
 }
@@ -305,16 +310,28 @@ export class ContactsService {
       const first = await this.firstStage(object);
       qb.andWhere('c.stage = :first AND c.contacted_at IS NULL', { first: first?.key });
     }
-    switch (q.sort) {
-      case 'created':
-        qb.orderBy('c.created_at', 'DESC');
-        break;
-      case 'name':
-        qb.orderBy('LOWER(c.first_name)', 'ASC').addOrderBy('LOWER(c.last_name)', 'ASC');
-        break;
-      default:
-        qb.orderBy('c.updated_at', 'DESC');
-    }
+    const column = parseSort(q.sort, CONTACT_SORT_COLUMNS);
+    if (column) {
+      const expr = {
+        name: `LOWER(c.first_name || ' ' || c.last_name)`,
+        stage: `(SELECT s.position FROM pipeline_stage s JOIN pipeline pl ON pl.id = s.pipeline_id WHERE pl.object_key = '${object}' AND s.key = c.stage)`,
+        budget: object === 'buyer' ? 'c.max_budget' : 'NULL',
+        agent: `(SELECT LOWER(u.first_name || ' ' || u.last_name) FROM "user" u WHERE u.id = c.responsible_user_id)`,
+        created: 'c.created_at',
+        updated: 'c.updated_at',
+      }[column.key];
+      orderByExpression(qb, expr, column.dir, 'c.id');
+    } else
+      switch (q.sort) {
+        case 'created':
+          qb.orderBy('c.created_at', 'DESC');
+          break;
+        case 'name':
+          qb.orderBy('LOWER(c.first_name)', 'ASC').addOrderBy('LOWER(c.last_name)', 'ASC');
+          break;
+        default:
+          qb.orderBy('c.updated_at', 'DESC');
+      }
     const pageSize = Math.min(Math.max(q.pageSize ?? 50, 1), 500);
     const page = Math.max(q.page ?? 1, 1);
     qb.skip((page - 1) * pageSize).take(pageSize);
@@ -549,12 +566,31 @@ export class ContactsService {
     if (blocked.length) throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot change some of these fields.', fields: blocked });
   }
 
+  /** Buyer or owner stages that a deal stage moves records into: the built-in rules plus any saved in settings. */
+  async dealDrivenStages(object: ContactObject): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (const target of Object.values(DEAL_CASCADE)) if (target[object]) out.add(target[object]!);
+    const rows: { cascade: Record<string, string> | null }[] = await this.db.query(
+      `SELECT s.cascade FROM pipeline_stage s JOIN pipeline p ON p.id = s.pipeline_id WHERE p.object_key = 'deal' AND s.cascade IS NOT NULL`,
+    );
+    for (const r of rows) if (r.cascade?.[object]) out.add(r.cascade[object]!);
+    return out;
+  }
+
   /** Stage rules: required fields, a reason for lost or withdrawn, a date for on hold. */
   private async applyStage(object: ContactObject, r: ContactRecord, input: ContactInput, stages: PipelineStage[]) {
     const key = input.stage ?? r.stage;
     const stage = stages.find((s) => s.key === key);
     if (!stage || (!stage.isActive && key !== r.stage)) throw new BadRequestException({ code: 'VALIDATION', message: `Unknown stage “${key}”.` });
     const changing = key !== r.stage;
+    // Stages that mean an offer or a sale (Negotiating, Reserved, Purchased; Offer received, Reserved, Sold) follow
+    // the deal, as the brief defines them, so the buyer or owner and their deal never disagree.
+    if (changing && (await this.dealDrivenStages(object)).has(key)) {
+      throw new BadRequestException({
+        code: 'STAGE_FOLLOWS_DEAL',
+        message: `${stage.labelEn} follows the deal. Start a deal with an offer and this record moves with it.`,
+      });
+    }
     if (changing) {
       r.stage = key;
       r.stageChangedAt = new Date();

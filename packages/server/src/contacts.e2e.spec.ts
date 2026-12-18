@@ -196,11 +196,16 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(ok.body.record.contactedAt).toBeTruthy();
   });
 
-  it('asks for the details of every stage on the way, so a buyer cannot skip to Purchased', async () => {
-    // maxBudget was given when the buyer was added; the rest belongs to the stages before Purchased.
-    const skip = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'purchased' }).expect(400);
+  it('asks for the details of every stage on the way, and leaves the deal stages to the deal', async () => {
+    // Negotiating, Reserved and Purchased follow the buyer's deal, so a hand move into them is refused.
+    for (const stage of ['negotiating', 'reserved', 'purchased']) {
+      const locked = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage }).expect(400);
+      expect(locked.body.code).toBe('STAGE_FOLLOWS_DEAL');
+    }
+    // maxBudget was given when the buyer was added; the rest belongs to the stages before Actively searching.
+    const skip = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'actively_searching' }).expect(400);
     expect(skip.body.code).toBe('REQUIRED_FIELDS');
-    expect(skip.body.fields).toEqual(['leadSource', 'buyerType', 'needsFinancing', 'privacyAcceptedAt']);
+    expect(skip.body.fields).toEqual(['leadSource', 'buyerType', 'needsFinancing']);
     const qualified = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'qualified', leadSource: 'referral', buyerType: 'second_home' }).expect(200);
     expect(qualified.body.record.stage).toBe('qualified');
     // Back to where it was, for the tests that follow.
@@ -223,6 +228,34 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(sent.body.count).toBe(1);
     expect(sent.body.text).toContain('https://www.idealista.com/inmueble/123/');
     expect(sent.body.whatsappUrl).toMatch(/^https:\/\/wa\.me\/34612345678\?text=/);
+  });
+
+  it('keeps portal links through their whole life: status, collection, email send and gone listings', async () => {
+    const add = (url: string, extra: Record<string, unknown> = {}) => as('agent').post(`/api/contacts/buyers/${buyerId}/portal-links`, { url, ...extra }).expect(201);
+    const f = await add('https://www.fotocasa.es/es/comprar/vivienda/marbella/123456/d', { title: 'Ático en Marbella', price: 420000, location: 'Marbella' });
+    expect(f.body.portal).toBe('fotocasa');
+    const h = await add('https://www.habitaclia.com/comprar-piso-marbella-i500.htm');
+    expect(h.body.portal).toBe('habitaclia');
+    const other = await add('https://www.example-portal.es/anuncio/9');
+    expect(other.body.status).toBe('to_send');
+
+    const changed = await as('agent').patch(`/api/contacts/buyers/${buyerId}/portal-links/${f.body.id}`, { status: 'interested', notes: 'Le gusta la terraza' }).expect(200);
+    expect(changed.body).toMatchObject({ status: 'interested', notes: 'Le gusta la terraza' });
+
+    const col = await as('agent').post(`/api/contacts/buyers/${buyerId}/collections`, { name: 'Opciones Marbella, dic', linkIds: [h.body.id, other.body.id] }).expect(201);
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}/portal-links/${other.body.id}`, { unavailable: true }).expect(200);
+    const sent = await as('agent').post(`/api/contacts/buyers/${buyerId}/portal-links/send`, { collectionId: col.body.id, channel: 'email', locale: 'es' }).expect(200);
+    expect(sent.body.count).toBe(1);
+    expect(sent.body.text).toContain('habitaclia.com');
+    expect(sent.body.text).not.toContain('example-portal');
+
+    const list = await as('agent').get(`/api/contacts/buyers/${buyerId}/portal-links`).expect(200);
+    const rows = (list.body.links ?? list.body) as { id: string; status: string; sentAt: string | null }[];
+    expect(rows.find((r) => r.id === h.body.id)).toMatchObject({ status: 'sent' });
+    expect(rows.find((r) => r.id === h.body.id)?.sentAt).toBeTruthy();
+    expect(rows.find((r) => r.id === other.body.id)).toMatchObject({ status: 'to_send' });
+    // Another agent's buyer stays closed.
+    await as('agent2').get(`/api/contacts/buyers/${buyerId}/portal-links`).expect(403);
   });
 
   it('links owners to properties and keeps the shares at 100% or less', async () => {
@@ -324,6 +357,7 @@ describe('Phase 2: buyers, owners and website leads', () => {
       [{ field: 'receipt', name: 'receipt.pdf', data: PDF }],
     ).expect(200);
     const list = await as('manager').get('/api/leads/submissions?form=offer').expect(200);
+    for (const col of ['from', 'result', 'form', 'agent', 'received']) await as('manager').get(`/api/leads/submissions?sort=${col}:asc`).expect(200);
     const sub = list.body.items.find((s: any) => s.id === res.body.submissionId);
     expect(sub).toMatchObject({ files: 1, recordName: 'Klaus Weber' });
     const full = await as('admin').get(`/api/leads/submissions/${sub.id}`).expect(200);
@@ -416,5 +450,20 @@ describe('Phase 2: buyers, owners and website leads', () => {
     const carmen = await db.getRepository(Buyer).findOneByOrFail({ emailNormalized: 'carmen@example.com' });
     expect(carmen).toMatchObject({ firstName: 'Carmen', lastName: 'Ruiz', maxBudget: 250000, responsibleUserId: userId.agent, leadSource: 'import' });
     await as('admin').post(`/api/imports/job/${up.body.id}/run`, options).expect(400);
+  });
+
+  it('sorts buyers by any column of the table, either way', async () => {
+    const repo = db.getRepository(Buyer);
+    await repo.save([
+      repo.create({ firstName: 'Sort', lastName: 'Low', maxBudget: 100000, stage: 'new_lead', responsibleUserId: userId.agent }),
+      repo.create({ firstName: 'Sort', lastName: 'High', maxBudget: 900000, stage: 'qualified', responsibleUserId: userId.agent }),
+    ]);
+    const names = async (sort: string) =>
+      ((await as('admin').get(`/api/contacts/buyers?q=Sort&sort=${sort}`).expect(200)).body.items as any[]).map((b) => b.name);
+    expect(await names('budget:desc')).toEqual(['Sort High', 'Sort Low']);
+    expect(await names('budget:asc')).toEqual(['Sort Low', 'Sort High']);
+    expect(await names('stage:asc')).toEqual(['Sort Low', 'Sort High']);
+    expect(await names('name:asc')).toEqual(['Sort High', 'Sort Low']);
+    for (const s of ['agent:asc', 'created:desc', 'updated:asc', 'nonsense:asc']) await as('admin').get(`/api/contacts/buyers?sort=${s}`).expect(200);
   });
 });

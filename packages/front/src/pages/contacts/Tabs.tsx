@@ -10,6 +10,7 @@ import { Segmented, SelectField } from '../../components/select-field';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../components/ui/alert-dialog';
 import { Button } from '../../components/ui/button';
+import { RowCheck } from '../../components/ui/checkbox';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -283,7 +284,7 @@ export function PortalLinksTab({ c }: { c: ContactDetail }) {
             <tbody>
               {links.map((l) => (
                 <tr key={l.id} style={l.unavailable ? { opacity: 0.55 } : undefined}>
-                  {canEdit && <td style={{ width: 28 }}><input type="checkbox" className="check" checked={selected.includes(l.id)} disabled={l.unavailable} onChange={() => toggle(l.id)} aria-label={tx('Select', 'Seleccionar')} /></td>}
+                  {canEdit && <td className="w-12 !p-0"><RowCheck checked={selected.includes(l.id)} disabled={l.unavailable} onChange={() => toggle(l.id)} label={`${tx('Select', 'Seleccionar')} ${l.title || l.portal}`} /></td>}
                   <td>
                     <a className="row-link" href={l.url} target="_blank" rel="noreferrer noopener">{l.title || l.portal}</a>
                     <div className="small muted">

@@ -67,6 +67,8 @@ import { EsignatureController } from './modules/esignature/esignature.controller
 import { EsignatureService } from './modules/esignature/esignature.service';
 import { WhatsappController } from './modules/whatsapp/whatsapp.controller';
 import { WhatsappService } from './modules/whatsapp/whatsapp.service';
+import { JobsController } from './modules/jobs/jobs.controller';
+import { JobsService } from './modules/jobs/jobs.service';
 
 @Module({
   imports: [
@@ -107,6 +109,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     SocialController,
     WhatsappController,
     MarketingController,
+    JobsController,
   ],
   providers: [
     FileStore,
@@ -119,6 +122,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     MetadataService,
     PropertiesService,
     WebsiteSyncService,
+    JobsService,
     MediaService,
     NotificationsService,
     CommentsService,

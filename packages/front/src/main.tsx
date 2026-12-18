@@ -20,6 +20,7 @@ const DealsPage = lazy(() => import('./pages/deals/List').then((m) => ({ default
 const DocumentsPage = lazy(() => import('./pages/documents/List').then((m) => ({ default: m.DocumentsPage })));
 const DashboardPage = lazy(() => import('./pages/reports/Dashboard').then((m) => ({ default: m.DashboardPage })));
 const LeadsInboxPage = lazy(() => import('./pages/leads/Inbox').then((m) => ({ default: m.LeadsInboxPage })));
+const WhatsappInboxPage = lazy(() => import('./pages/whatsapp/Inbox').then((m) => ({ default: m.WhatsappInboxPage })));
 const MarketingPage = lazy(() => import('./pages/marketing/MarketingPage').then((m) => ({ default: m.MarketingPage })));
 const PropertyDetailPage = lazy(() => import('./pages/properties/Detail').then((m) => ({ default: m.PropertyDetailPage })));
 const PropertiesPage = lazy(() => import('./pages/properties/List').then((m) => ({ default: m.PropertiesPage })));
@@ -94,6 +95,7 @@ function App() {
         <Route path="owners" element={<ContactsPage key="owner" object="owner" />} />
         <Route path="owners/:id" element={<ContactDetailPage key="owner" object="owner" />} />
         <Route path="leads" element={<LeadsInboxPage />} />
+        <Route path="whatsapp" element={<WhatsappInboxPage />} />
         <Route path="deals" element={<DealsPage />} />
         <Route path="deals/:id" element={<DealDetailPage />} />
         <Route path="documents" element={<DocumentsPage />} />

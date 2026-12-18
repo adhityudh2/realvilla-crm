@@ -38,7 +38,17 @@ The live staging copy is the Vercel project `realvilla-crm-front`: https://realv
 | `COOKIE_SECURE` | `true` | no |
 | `STORAGE_DIR` | `/tmp/realvilla-storage` | no |
 | `FRONT_URL` | The project's address, for example `https://realvilla-crm-staging.vercel.app` | no |
+| `CRON_SECRET` | A random string of 32 characters or more. Vercel sends it with the daily call to `/api/jobs/cron`; without it that address stays closed | yes |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1` (so Vercel uses the pnpm version in `package.json`) | no |
+
+## Background jobs
+
+The API keeps no timers here (`BACKGROUND_JOBS=false`). Lead alerts, reminders, automations, calendar, e-signature and
+social sync, the website's attribute list and the monthly summary run from `/api/jobs`: the CRM's open pages ask for
+the due work every five minutes, and Vercel calls `/api/jobs/cron` once a day (`vercel.json`) for nights and quiet days.
+Each job runs only when it is due, and a Postgres lock keeps two calls from running them at once.
+
+The production deployment never wipes its database, whatever `DEMO_DATABASE` says (`scripts/vercel-build.sh`).
 
 ## Demo accounts
 

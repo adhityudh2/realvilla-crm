@@ -183,6 +183,13 @@ export const municipalityKey = (name: string): string =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
 
+/**
+ * The province a municipality belongs to, for portal feeds that ask for one. Every municipality on the website's
+ * list is on Tenerife or La Gomera, both in the province of Santa Cruz de Tenerife. Empty when it is not on the list.
+ */
+export const municipalityProvince = (key: string | null | undefined): string =>
+  key && MUNICIPALITIES.some((m) => municipalityKey(m) === key) ? 'Santa Cruz de Tenerife' : '';
+
 /** The written name of a municipality key, or the key itself when it is not on the website's list. */
 export const municipalityName = (key: string | null | undefined): string => {
   if (!key) return '';

@@ -54,6 +54,45 @@ export const LAYOUT_LABELS: Record<TemplateLayout, Pair> = {
   split: { en: 'Photo and text side by side', es: 'Foto y texto lado a lado' },
 };
 
+/** How a heading's letters are written: as typed, ALL CAPITALS, Title Case or Sentence case. */
+export const TEXT_CASES = ['as_written', 'upper', 'title', 'sentence'] as const;
+export type TextCase = (typeof TEXT_CASES)[number];
+
+export const TEXT_CASE_LABELS: Record<TextCase, { en: string; es: string }> = {
+  as_written: { en: 'As written', es: 'Como está escrito' },
+  upper: { en: 'UPPERCASE', es: 'MAYÚSCULAS' },
+  title: { en: 'Title Case', es: 'Tipo Título' },
+  sentence: { en: 'Sentence case', es: 'Tipo oración' },
+};
+
+/** Small words that Title Case leaves in lower case unless they open the heading. */
+const MINOR_WORDS = new Set([
+  ...['a', 'al', 'con', 'de', 'del', 'e', 'el', 'en', 'la', 'las', 'lo', 'los', 'o', 'para', 'por', 'sin', 'u', 'un', 'una', 'y'],
+  ...['an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'nor', 'of', 'on', 'or', 'per', 'the', 'to', 'via', 'with'],
+]);
+
+/** A word written in capitals on purpose, such as RV0005 or BBQ, keeps its capitals. */
+const isAcronym = (w: string) => w.length > 1 && w === w.toLocaleUpperCase() && w !== w.toLocaleLowerCase();
+
+const capitalise = (w: string, locale: string) => w.charAt(0).toLocaleUpperCase(locale) + w.slice(1);
+
+/** Writes a heading in the chosen letter case. */
+export function applyTextCase(text: string, mode: TextCase | undefined, locale = 'es'): string {
+  if (!text || !mode || mode === 'as_written') return text;
+  if (mode === 'upper') return text.toLocaleUpperCase(locale);
+  // In a heading typed all in capitals, only codes with digits (RV0005) are kept as they are.
+  const allCaps = text === text.toLocaleUpperCase(locale);
+  let first = true;
+  return text.replace(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu, (w) => {
+    const opening = first;
+    first = false;
+    if (isAcronym(w) && (/\p{N}/u.test(w) || (!allCaps && w.length <= 4))) return w;
+    const lower = w.toLocaleLowerCase(locale);
+    if (mode === 'sentence') return opening ? capitalise(lower, locale) : lower;
+    return opening || !MINOR_WORDS.has(lower) ? capitalise(lower, locale) : lower;
+  });
+}
+
 export interface TemplateOptions {
   showPrice: boolean;
   /** Spanish regional rules generally require the energy rating in adverts, so it is on by default. */
@@ -65,6 +104,10 @@ export interface TemplateOptions {
   /** Overrides the theme's headline when set. */
   headlineEn: string;
   headlineEs: string;
+  /** Letter case of the property title on the design. */
+  titleCase: TextCase;
+  /** Letter case of the short headline above the title, such as "Just listed". */
+  headlineCase: TextCase;
 }
 
 export const DEFAULT_TEMPLATE_OPTIONS: TemplateOptions = {
@@ -76,6 +119,8 @@ export const DEFAULT_TEMPLATE_OPTIONS: TemplateOptions = {
   showFeatures: true,
   headlineEn: '',
   headlineEs: '',
+  titleCase: 'as_written',
+  headlineCase: 'upper',
 };
 
 export const withTemplateOptions = (saved: Partial<TemplateOptions> | null | undefined): TemplateOptions => ({ ...DEFAULT_TEMPLATE_OPTIONS, ...(saved ?? {}) });

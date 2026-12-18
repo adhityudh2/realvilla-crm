@@ -64,7 +64,7 @@ export const sniffDocument = (b: Buffer, name = ''): string | null => {
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export const isDocumentPath = (path: string) => path.startsWith('documents/') || path.startsWith('documents\\');
+export const isDocumentPath = (path: string) => /^(documents|whatsapp)[/\\]/.test(path);
 
 @Injectable()
 export class MediaService {
@@ -112,6 +112,21 @@ export class MediaService {
     await this.store.write(path, buffer);
     const name = originalName.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `document.${ext}`;
     return this.files.save(this.files.create({ sha256, fileName: name, mimeType: type, size: buffer.length, path, uploadedById }));
+  }
+
+  /**
+   * Keeps a photo, voice note, video or file someone sent on WhatsApp, up to 25 MB. Served only through the
+   * conversation it belongs to, never at /media/:id.
+   */
+  async saveChatFile(buffer: Buffer, mimeType: string, originalName: string) {
+    if (buffer.length > DOCUMENT_MAX_BYTES) throw new BadRequestException({ code: 'BAD_FILE', message: 'Files can be up to 25 MB.' });
+    const mime = /^[\w.+-]+\/[\w.+-]+$/.test(mimeType) ? mimeType.toLowerCase() : 'application/octet-stream';
+    const sha256 = createHash('sha256').update(buffer).digest('hex');
+    const ext = (mime.split('/')[1] ?? 'bin').replace(/[^a-z0-9]/g, '').slice(0, 8) || 'bin';
+    const path = `whatsapp/${sha256.slice(0, 2)}/${sha256}.${ext}`;
+    await this.store.write(path, buffer);
+    const name = originalName.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `file.${ext}`;
+    return this.files.save(this.files.create({ sha256, fileName: name, mimeType: mime, size: buffer.length, path, uploadedById: null }));
   }
 
   async find(id: string) {
