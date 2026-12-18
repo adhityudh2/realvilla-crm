@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { RecordCrumb } from '@/components/record-crumb';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -302,10 +302,39 @@ const ACTIVITY_LABELS: Record<string, [string, string]> = {
 type VersionChange = { field: string; custom?: boolean; before: unknown; after: unknown };
 type ActivityRow = { id: string; at: string; userId: string | null; action: string; summary: string; changes?: VersionChange[]; restorable?: boolean };
 
+/** Edits by the same person, of the same kind and the same fields, within this many minutes show as one row. */
+const GROUP_MINUTES = 5;
+
+type VersionGroup = { key: string; rows: ActivityRow[] };
+
+/** The activity comes newest first. Quick successive edits (same person, action and fields) collapse into one row. */
+function groupVersions(rows: ActivityRow[]): VersionGroup[] {
+  const fieldsOf = (r: ActivityRow) => (r.changes ?? []).map((c) => `${c.custom ? 'c.' : ''}${c.field}`).sort().join('|');
+  const groups: VersionGroup[] = [];
+  for (const r of rows) {
+    const g = groups[groups.length - 1];
+    const prev = g?.rows[g.rows.length - 1];
+    if (
+      prev &&
+      prev.userId === r.userId &&
+      prev.action === r.action &&
+      (r.changes?.length ?? 0) > 0 &&
+      fieldsOf(prev) === fieldsOf(r) &&
+      Math.abs(new Date(prev.at).getTime() - new Date(r.at).getTime()) <= GROUP_MINUTES * 60_000
+    ) {
+      g.rows.push(r);
+    } else {
+      groups.push({ key: r.id, rows: [r] });
+    }
+  }
+  return groups;
+}
+
 function HistoryTab({ p, fields, dirty, onSaved }: { p: PropertyDetail; fields: FieldMeta[]; dirty: boolean; onSaved: (data: PropertyDetail) => void }) {
   const { tx, pick, formatDate, locale } = useI18n();
   const toast = useToast();
   const directory = useDirectory();
+  const { stage } = useLabels();
   const activity = useQuery({ queryKey: ['property', p.id, 'activity'], queryFn: () => api.get<ActivityRow[]>(`/properties/${p.id}/activity`) });
   const [open, setOpen] = useState<string | null>(null);
   const [restoreRow, setRestoreRow] = useState<ActivityRow | null>(null);
@@ -332,6 +361,10 @@ function HistoryTab({ p, fields, dirty, onSaved }: { p: PropertyDetail; fields: 
   };
   const show = (c: VersionChange, v: unknown) => {
     if (v === null || v === undefined || v === '') return '—';
+    if (c.field === 'status') {
+      const s = stage(String(v));
+      return s ? pick(s.labelEn, s.labelEs) : String(v);
+    }
     if (c.field === 'media') return tx(`${(v as { photos: number }).photos} photos`, `${(v as { photos: number }).photos} fotos`);
     if (c.field === 'attributes') return tx(`${(v as { count: number }).count} set`, `${(v as { count: number }).count} marcadas`);
     if (c.field === 'price' || c.field === 'communityFeesMonthly' || c.field === 'ibiYearly') return formatPrice(Number(v), locale);
@@ -341,73 +374,151 @@ function HistoryTab({ p, fields, dirty, onSaved }: { p: PropertyDetail; fields: 
     const text = String(v);
     return text.length > 160 ? `${text.slice(0, 160)}…` : text;
   };
+  const changeKey = (c: VersionChange) => `${c.custom ? 'c.' : ''}${c.field}`;
+  /** Net change of a group: each field from its value before the oldest edit to its value after the newest. */
+  const netChanges = (g: VersionGroup): VersionChange[] => {
+    const newest = g.rows[0].changes ?? [];
+    const oldest = g.rows[g.rows.length - 1].changes ?? [];
+    return newest.map((c) => ({ ...c, before: oldest.find((o) => changeKey(o) === changeKey(c))?.before ?? c.before }));
+  };
+  /** One short line under the title: what changed, from → to, for the first two fields. */
+  const summary = (changes: VersionChange[]) => {
+    const short = (c: VersionChange, v: unknown) => {
+      const t = show(c, v);
+      return t.length > 40 ? `${t.slice(0, 40)}…` : t;
+    };
+    const parts = changes.slice(0, 2).map((c) => `${fieldLabel(c)}: ${short(c, c.before)} → ${short(c, c.after)}`);
+    if (changes.length > 2) parts.push(tx(`${changes.length - 2} more`, `${changes.length - 2} más`));
+    return parts.join(' · ');
+  };
+  const groups = groupVersions(activity.data ?? []);
+  const priceHistory = p.priceHistory;
+
   return (
-    <div className="stack">
-      <div>
-        <h3>{tx('Price history', 'Historial de precios')}</h3>
-        {p.priceHistory.length ? (
-          <table className="table">
-            <tbody>
-              {p.priceHistory.map((h) => (
-                <tr key={h.id}>
-                  <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(h.at, true)}</td>
-                  <td>{h.oldPrice === null ? '' : `${formatPrice(h.oldPrice, locale)} → `}<strong>{formatPrice(h.newPrice, locale)}</strong></td>
-                  <td className="small muted">{source(h.source)} · {who(h.changedById)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted small">{tx('No price yet.', 'Aún no hay precio.')}</p>
-        )}
-      </div>
-      <div>
-        <h3>{tx('Version history', 'Historial de versiones')}</h3>
-        <p className="muted small">{tx('Every saved change, with what it changed. Open one to see the values before and after, or put the earlier values back.', 'Cada cambio guardado, con lo que cambió. Abre uno para ver los valores de antes y después, o restaurar los anteriores.')}</p>
-        {activity.isLoading ? <Loading /> : (
-          <ul className="divide-y rounded-md border">
-            {activity.data?.map((a) => {
-              const l = ACTIVITY_LABELS[a.action];
-              const changes = a.changes ?? [];
-              const expanded = open === a.id;
-              return (
-                <li key={a.id} className="px-3 py-2">
-                  <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => changes.length && setOpen(expanded ? null : a.id)} aria-expanded={changes.length ? expanded : undefined}>
-                    <span className="small muted shrink-0 pt-0.5" style={{ whiteSpace: 'nowrap' }}>{formatDate(a.at, true)}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium">{l ? tx(l[0], l[1]) : a.action}</span>
-                      {changes.length > 0 && <span className="small muted"> · {changes.slice(0, 4).map(fieldLabel).join(', ')}{changes.length > 4 ? tx(` and ${changes.length - 4} more`, ` y ${changes.length - 4} más`) : ''}</span>}
-                    </span>
-                    <span className="small muted shrink-0">{who(a.userId)}</span>
-                    {changes.length > 0 && <ChevronRightIcon className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} aria-hidden />}
-                  </button>
-                  {expanded && (
-                    <div className="mt-2 space-y-2 pl-1">
-                      <table className="table">
-                        <thead><tr><th>{tx('Field', 'Campo')}</th><th>{tx('Before', 'Antes')}</th><th>{tx('After', 'Después')}</th></tr></thead>
-                        <tbody>
-                          {changes.map((c) => (
-                            <tr key={`${c.custom ? 'c.' : ''}${c.field}`}>
-                              <td className="small">{fieldLabel(c)}</td>
-                              <td className="small muted" style={{ wordBreak: 'break-word' }}>{show(c, c.before)}</td>
-                              <td className="small" style={{ wordBreak: 'break-word' }}>{show(c, c.after)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      {a.restorable && p.permissions.edit && (
-                        <Button size="sm" variant="outline" disabled={dirty} title={dirty ? tx('Save or discard your current changes first.', 'Guarda o descarta tus cambios actuales primero.') : undefined} onClick={() => setRestoreRow(a)}>
-                          {tx('Put back the earlier values', 'Restaurar los valores anteriores')}
-                        </Button>
-                      )}
-                    </div>
-                  )}
+    <>
+      <Card className="gap-3 py-4">
+        <CardHeader className="px-4">
+          <CardTitle>{tx('Price history', 'Historial de precios')}</CardTitle>
+          <CardDescription>{tx('Every asking price this property has had, newest first.', 'Cada precio que ha tenido este inmueble, el más reciente primero.')}</CardDescription>
+        </CardHeader>
+        <CardContent className="px-4">
+          {priceHistory.length ? (
+            <ul className="divide-y rounded-lg border">
+              {priceHistory.map((h) => (
+                <li key={h.id} className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center">
+                  <span className="text-xs text-muted-foreground tabular-nums sm:text-sm">{formatDate(h.changedAt, true)}</span>
+                  <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+                    {h.oldPrice !== null && (
+                      <>
+                        <span className="text-muted-foreground tabular-nums line-through decoration-muted-foreground/40">{formatPrice(h.oldPrice, locale)}</span>
+                        <span className="text-muted-foreground" aria-hidden>→</span>
+                      </>
+                    )}
+                    <span className="font-semibold tabular-nums">{formatPrice(h.newPrice, locale)}</span>
+                    {h.oldPrice === null && <span className="text-xs text-muted-foreground">{tx('First price', 'Primer precio')}</span>}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground sm:text-right sm:text-sm">{source(h.source)} · {who(h.changedById)}</span>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 text-sm text-muted-foreground">{tx('No price yet.', 'Aún no hay precio.')}</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="gap-3 py-4">
+        <CardHeader className="px-4">
+          <CardTitle>{tx('Version history', 'Historial de versiones')}</CardTitle>
+          <CardDescription>{tx('Every saved change. Open one to see the values before and after, or put the earlier values back.', 'Cada cambio guardado. Abre uno para ver los valores de antes y después, o restaurar los anteriores.')}</CardDescription>
+        </CardHeader>
+        <CardContent className="px-4">
+          {activity.isLoading ? <Loading /> : !groups.length ? (
+            <p className="m-0 text-sm text-muted-foreground">{tx('No changes yet.', 'Aún no hay cambios.')}</p>
+          ) : (
+            <ul className="divide-y rounded-lg border">
+              {groups.map((g) => {
+                const first = g.rows[0];
+                const l = ACTIVITY_LABELS[first.action];
+                const changes = g.rows.length > 1 ? netChanges(g) : first.changes ?? [];
+                const expandable = changes.length > 0;
+                const expanded = open === g.key;
+                const oldest = g.rows[g.rows.length - 1];
+                const at = g.rows.length > 1 ? `${formatDate(oldest.at, true)} – ${new Date(first.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}` : formatDate(first.at, true);
+                return (
+                  <li key={g.key}>
+                    <button
+                      type="button"
+                      className={cn('grid w-full grid-cols-[minmax(0,1fr)_1rem] items-center gap-x-4 px-4 py-3 text-left sm:grid-cols-[10rem_minmax(0,1fr)_auto_1rem]', expandable && 'hover:bg-muted/50')}
+                      onClick={() => expandable && setOpen(expanded ? null : g.key)}
+                      aria-expanded={expandable ? expanded : undefined}
+                      disabled={!expandable}
+                    >
+                      <span className="hidden text-sm text-muted-foreground tabular-nums sm:block">{at}</span>
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="flex items-center gap-2 text-sm font-medium">
+                          <span className="truncate">{l ? tx(l[0], l[1]) : first.action}</span>
+                          {g.rows.length > 1 && <span className="rounded-full bg-muted px-1.5 text-xs font-normal text-muted-foreground tabular-nums">{tx(`${g.rows.length} edits`, `${g.rows.length} cambios`)}</span>}
+                        </span>
+                        {changes.length > 0 && <span className="truncate text-xs text-muted-foreground">{summary(changes)}</span>}
+                        <span className="text-xs text-muted-foreground tabular-nums sm:hidden">{at} · {who(first.userId)}</span>
+                      </span>
+                      <span className="hidden truncate text-sm text-muted-foreground sm:block sm:text-right">{who(first.userId)}</span>
+                      {expandable ? (
+                        <ChevronRightIcon className={cn('size-4 text-muted-foreground transition-transform', expanded && 'rotate-90')} aria-hidden />
+                      ) : (
+                        <span aria-hidden />
+                      )}
+                    </button>
+                    {expanded && (
+                      <div className="flex flex-col gap-3 border-t bg-muted/30 px-4 py-3">
+                        <div className="overflow-x-auto rounded-md border bg-card">
+                          <table className="w-full text-sm">
+                            <thead>
+                              <tr className="border-b text-left text-xs text-muted-foreground">
+                                <th className="w-1/4 px-3 py-2 font-medium">{tx('Field', 'Campo')}</th>
+                                <th className="px-3 py-2 font-medium">{tx('Before', 'Antes')}</th>
+                                <th className="px-3 py-2 font-medium">{tx('After', 'Después')}</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                              {changes.map((c) => (
+                                <tr key={changeKey(c)} className="align-top">
+                                  <td className="px-3 py-2">{fieldLabel(c)}</td>
+                                  <td className="px-3 py-2 break-words text-muted-foreground">{show(c, c.before)}</td>
+                                  <td className="px-3 py-2 break-words">{show(c, c.after)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        {g.rows.length > 1 && (
+                          <ol className="m-0 flex flex-col gap-1 p-0 text-xs text-muted-foreground">
+                            {[...g.rows].reverse().map((r) => (
+                              <li key={r.id} className="grid grid-cols-[4rem_minmax(0,1fr)] gap-x-3 list-none">
+                                <span className="tabular-nums">{new Date(r.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                                <span className="truncate">{summary(r.changes ?? [])}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                        {oldest.restorable && p.permissions.edit && (
+                          <div>
+                            <Button size="sm" variant="outline" disabled={dirty} title={dirty ? tx('Save or discard your current changes first.', 'Guarda o descarta tus cambios actuales primero.') : undefined} onClick={() => setRestoreRow(g.rows.length > 1 ? { ...oldest, changes } : oldest)}>
+                              {tx('Put back the earlier values', 'Restaurar los valores anteriores')}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
       {restoreRow && (
         <Modal
           title={tx('Put back the earlier values?', '¿Restaurar los valores anteriores?')}
@@ -422,14 +533,14 @@ function HistoryTab({ p, fields, dirty, onSaved }: { p: PropertyDetail; fields: 
         >
           <ul className="small list-disc pl-5">
             {(restoreRow.changes ?? []).filter((c) => c.field !== 'status').map((c) => (
-              <li key={`${c.custom ? 'c.' : ''}${c.field}`}>{fieldLabel(c)}: {show(c, c.after)} → <strong>{show(c, c.before)}</strong></li>
+              <li key={changeKey(c)}>{fieldLabel(c)}: {show(c, c.after)} → <strong>{show(c, c.before)}</strong></li>
             ))}
           </ul>
           {p.websiteState === 'published' && <p className="small muted mt-2">{tx('The listing on the website follows this change, as it does for any edit.', 'El anuncio de la web sigue este cambio, como con cualquier edición.')}</p>}
           <ErrorAlert error={restore.error} />
         </Modal>
       )}
-    </div>
+    </>
   );
 }
 
@@ -458,13 +569,28 @@ function WebsiteChannel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boole
     },
   });
   const live = p.websiteState === 'published';
-  const problem = useSyncProblemText()(p.syncError);
-  const needsSend = p.syncStatus === 'error' || p.syncStatus === 'unsent';
+  const syncProblem = useSyncProblemText()(p.syncError);
+  // A send that was held back by a setting that has since changed (for example writes were limited to [TEST] listings):
+  // the listing is simply not sent yet, so it offers the normal send instead of the old reason.
+  const w = status.data;
+  const lifted =
+    p.syncStatus === 'blocked' &&
+    !!w &&
+    ((p.syncError === 'TEST_ONLY' && w.writes === 'on' && w.canWrite) ||
+      (p.syncError === 'WRITES_OFF' && w.writes !== 'off') ||
+      (p.syncError === 'READ_ONLY' && w.canWrite));
+  const problem = lifted
+    ? tx(
+        'The last change was saved while sending to the website was switched off, so the website does not have it yet. Send it now to update the website.',
+        'El último cambio se guardó cuando el envío a la web estaba desactivado, así que la web aún no lo tiene. Envíalo ahora para actualizar la web.',
+      )
+    : syncProblem;
+  const needsSend = p.syncStatus === 'error' || p.syncStatus === 'unsent' || lifted;
   const url = status.data?.websiteUrl && live ? `${status.data.websiteUrl}${websitePath(p.reference, locale)}` : null;
   const notConfigured = status.data && !status.data.canWrite;
   const canPublish = p.permissions.publish && p.permissions.edit && (!live || p.websitePendingReview || needsSend);
   const canReview = !p.permissions.publish && p.permissions.sendForReview && p.permissions.edit;
-  const canRetry = p.permissions.edit && p.permissions.sendForReview && (p.syncStatus === 'error' || (live && !needsSend && !p.websitePendingReview)) && p.syncStatus !== 'blocked';
+  const canRetry = p.permissions.edit && p.permissions.sendForReview && (p.syncStatus === 'error' || (live && !needsSend && !p.websitePendingReview)) && (p.syncStatus !== 'blocked' || lifted);
   const canUnpublish = p.permissions.publish && p.permissions.edit && live;
   return (
     <div className="flex min-w-0 flex-col gap-2">
@@ -949,7 +1075,7 @@ export function PropertyDetailPage() {
             )}
             {p.priceHistory.length > 1 && (
               <p className="m-0 text-xs text-muted-foreground tabular-nums">
-                {tx('Price changed', 'Precio cambiado')} {formatDate(p.priceHistory[0]!.at)}
+                {tx('Price changed', 'Precio cambiado')} {formatDate(p.priceHistory[0]!.changedAt)}
                 {p.priceHistory[0]!.oldPrice !== null && ` · ${formatPrice(p.priceHistory[0]!.oldPrice, locale)} → ${p.priceHistory[0]!.newPrice === null ? '—' : formatPrice(p.priceHistory[0]!.newPrice, locale)}`}
               </p>
             )}
@@ -1022,7 +1148,7 @@ export function PropertyDetailPage() {
                 {can('event', 'view') && <RecordEvents objectKey="property" recordId={p.id} defaults={{ property: { id: p.id, name: p.reference } }} />}
               </div>
             )}
-            <div className="card card-pad"><HistoryTab p={p} fields={labels.meta?.fields ?? []} dirty={Object.keys(draft).length > 0} onSaved={setSaved} /></div>
+            <HistoryTab p={p} fields={labels.meta?.fields ?? []} dirty={Object.keys(draft).length > 0} onSaved={setSaved} />
           </TabsContent>
 
           {visibleTabs.some((t) => t.key === 'docs') && (

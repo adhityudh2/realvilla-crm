@@ -52,7 +52,7 @@ export interface PropertyDetail extends Record<string, unknown> {
   custom?: Record<string, unknown>;
   access: Record<string, 'none' | 'read' | 'edit'>;
   shares: { userId: string; access: 'view' | 'edit' }[];
-  priceHistory: { id: string; at: string; oldPrice: number | null; newPrice: number | null; source: string; changedById: string | null }[];
+  priceHistory: { id: string; changedAt: string; oldPrice: number | null; newPrice: number | null; source: string; changedById: string | null }[];
   permissions: { edit: boolean; delete: boolean; assign: boolean; publish: boolean; sendForReview: boolean };
 }
 
@@ -213,9 +213,12 @@ export function useSyncProblemText() {
 
 export function WebsiteBadge({ p }: { p: Pick<PropertyRow, 'websiteState' | 'websitePendingReview' | 'syncStatus'> }) {
   const { tx } = useI18n();
+  const writes = useWebsiteStatus().data;
   if (p.syncStatus === 'error') return <span className="badge danger">{tx('Not sent: problem', 'No enviado: error')}</span>;
   if (p.syncStatus === 'pending') return <span className="badge">{tx('Sending…', 'Enviando…')}</span>;
   if (p.syncStatus === 'unsent') return <span className="badge warn">{tx('Changes not sent', 'Cambios sin enviar')}</span>;
+  // Held back by a setting that has since been lifted: the change is simply waiting to be sent.
+  if (p.syncStatus === 'blocked' && writes?.writes === 'on' && writes.canWrite) return <span className="badge warn">{tx('Changes not sent', 'Cambios sin enviar')}</span>;
   if (p.syncStatus === 'blocked') return <span className="badge">{tx('Website sending off here', 'Envío a la web desactivado aquí')}</span>;
   if (p.websiteState === 'published' && p.websitePendingReview) return <span className="badge warn">{tx('Live, changes to review', 'Publicado, cambios por revisar')}</span>;
   if (p.websiteState === 'published') return <span className="badge ok">{tx('On the website', 'En la web')}</span>;

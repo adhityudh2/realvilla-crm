@@ -26,7 +26,9 @@ import { ErrorAlert, Loading, useToast } from '../../ui';
 import { installBrandFonts } from './brand';
 import { captionValues, designPages, type DesignInput } from './designs';
 import { MissingPhotosError, downloadBlob, downloadFiles, exportPages, type ExportedFile } from './exporter';
-import { ASSETS_KEY, logoUrl, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
+import { ASSETS_KEY, OPTION_LABELS, logoUrl, useFormatLabel, useMarketingSettings, useTemplates, type ShowOption } from './shared';
+import { Separator } from '@/components/ui/separator';
+import { Badge } from '@/components/ui/badge';
 import type { AssetView, Comparables, StudioContext } from './types';
 
 const PREVIEW_WIDTH: Record<'image' | 'images' | 'pdf', number> = { image: 460, images: 300, pdf: 300 };
@@ -78,6 +80,8 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
   // Letter case of the title and headline; null follows the template.
   const [titleCase, setTitleCase] = useState<TextCase | null>(null);
   const [headlineCase, setHeadlineCase] = useState<TextCase | null>(null);
+  // What to show on the design, changed here for this one design; missing keys follow the template.
+  const [shows, setShows] = useState<Partial<Record<ShowOption, boolean>>>({});
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [busy, setBusy] = useState<'download' | 'save' | null>(null);
@@ -104,6 +108,7 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
     setHeadline('');
     setTitleCase(null);
     setHeadlineCase(null);
+    setShows({});
     setCaption(null);
     if (!template.formats.includes(format)) setFormat(template.formats[0] ?? KIND_FORMATS[kind][0]!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,6 +126,19 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
   const url = ctx?.property.websiteUrl ? ctx.property.websiteUrl[locale] : null;
   const qr = useQr(url, settings?.brand.primaryColor ?? '#111111');
 
+  const base = template ? withTemplateOptions(template.options) : null;
+  const templateHeadline = base ? (locale === 'es' ? base.headlineEs : base.headlineEn) : '';
+  const resetToTemplate = () => {
+    if (!template) return;
+    setTheme(template.theme);
+    setLayout(template.layout);
+    setHeadline('');
+    setTitleCase(null);
+    setHeadlineCase(null);
+    setShows({});
+    setCaption(null);
+  };
+
   const input: DesignInput | null =
     ctx && settings && template
       ? {
@@ -132,6 +150,7 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
           layout,
           options: {
             ...withTemplateOptions(template.options),
+            ...shows,
             ...(headline ? (locale === 'es' ? { headlineEs: headline } : { headlineEn: headline }) : {}),
             ...(titleCase ? { titleCase } : {}),
             ...(headlineCase ? { headlineCase } : {}),
@@ -149,8 +168,20 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
   const pattern = template ? (locale === 'es' ? template.captionEs : template.captionEn) : '';
   const filledCaption = input && pattern ? fillCaption(pattern, captionValues(input)) : '';
   const text = caption ?? filledCaption;
+  // Anything set here that differs from the template makes this design a custom one.
+  const custom =
+    !!template &&
+    !!base &&
+    (theme !== template.theme ||
+      (kind === 'social' && layout !== template.layout) ||
+      (!!headline && headline !== templateHeadline) ||
+      (!!titleCase && titleCase !== base.titleCase) ||
+      (!!headlineCase && headlineCase !== base.headlineCase) ||
+      OPTION_LABELS.some(([k]) => shows[k] !== undefined && shows[k] !== base[k]) ||
+      (caption !== null && caption !== filledCaption));
   const baseName = ctx ? `${ctx.property.reference}-${format}-${locale}` : 'marketing';
-  const title = ctx && template ? `${pick(TEMPLATE_KIND_LABELS[kind].en, TEMPLATE_KIND_LABELS[kind].es)} · ${template.name} · ${ctx.property.reference}` : '';
+  const templateName = template ? (custom ? `${template.name} (${tx('custom', 'personalizada')})` : template.name) : '';
+  const title = ctx && template ? `${pick(TEMPLATE_KIND_LABELS[kind].en, TEMPLATE_KIND_LABELS[kind].es)} · ${templateName} · ${ctx.property.reference}` : '';
 
   const render = async (): Promise<ExportedFile[]> => {
     const nodes = Array.from(pagesRef.current?.querySelectorAll<HTMLElement>('[data-page] > div > div > div') ?? []);
@@ -240,7 +271,10 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
               ))}
             </div>
             <label className="field">
-              <span>{tx('Template', 'Plantilla')}</span>
+              <span className="flex items-center gap-2">
+                {tx('Template', 'Plantilla')}
+                {custom && <Badge variant="secondary">{tx('Custom', 'Personalizada')}</Badge>}
+              </span>
               <SelectField
                 value={template?.id ?? ''}
                 onChange={setTemplateId}
@@ -254,6 +288,13 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
               />
             </label>
             {!template && <p className="small muted">{tx('There is no template of this kind yet.', 'Aún no hay plantillas de este tipo.')}</p>}
+            {custom && (
+              <div className="flex items-start justify-between gap-3 text-xs text-muted-foreground">
+                <span>{tx('Changed here for this design. The template itself stays as it is.', 'Cambiado aquí para este diseño. La plantilla no cambia.')}</span>
+                <button type="button" className="btn ghost small shrink-0" onClick={resetToTemplate}>{tx('Reset to template', 'Volver a la plantilla')}</button>
+              </div>
+            )}
+            {template && <Separator className="my-1" />}
             {template && kind === 'social' && (
               <label className="field">
                 <span>{tx('Size', 'Tamaño')}</span>
@@ -289,7 +330,7 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
                 </label>
                 <label className="field">
                   <span>{tx('Own headline', 'Titular propio')}</span>
-                  <input className="input" value={headline} maxLength={80} placeholder={pick(THEME_HEADLINES[theme].en, THEME_HEADLINES[theme].es)} onChange={(e) => setHeadline(e.target.value)} />
+                  <input className="input" value={headline} maxLength={80} placeholder={templateHeadline || pick(THEME_HEADLINES[theme].en, THEME_HEADLINES[theme].es)} onChange={(e) => setHeadline(e.target.value)} />
                 </label>
               </div>
             )}
@@ -305,6 +346,23 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
                     <SelectField value={headlineCase ?? withTemplateOptions(template.options).headlineCase} onChange={(v) => setHeadlineCase(v as TextCase)} options={caseOptions} />
                   </label>
                 )}
+              </div>
+            )}
+            {template && base && (
+              <div className="field">
+                <span>{tx('Show', 'Mostrar')}</span>
+                <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                  {OPTION_LABELS.map(([k, en, es]) => {
+                    const on = shows[k] ?? base[k];
+                    return (
+                      <label key={k} className={on ? 'chip on' : 'chip'}>
+                        <input type="checkbox" checked={on} onChange={(e) => setShows((s) => ({ ...s, [k]: e.target.checked }))} />
+                        {tx(en, es)}
+                      </label>
+                    );
+                  })}
+                </div>
+                {!(shows.showEnergy ?? base.showEnergy) && <small className="muted">{tx('Spanish rules generally ask for the energy rating in property adverts.', 'La normativa suele exigir el certificado energético en los anuncios de inmuebles.')}</small>}
               </div>
             )}
             <div className="field">

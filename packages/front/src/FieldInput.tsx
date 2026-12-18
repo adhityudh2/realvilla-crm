@@ -112,23 +112,23 @@ function FieldEditor({ field, value, onChange, disabled }: { field: FieldMeta; v
     case 'RICH_TEXT':
       return <RichTextEditor value={str} disabled={disabled} aria-label={label} onChange={(v) => onChange(v)} />;
     case 'EMAIL':
-      return <input className="input" type="email" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
+      return <input className="input" aria-label={label} type="email" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
     case 'PHONE': {
       // Calls and WhatsApp buttons depend on this number, so letters are flagged while typing.
       const bad = !!str && !isValidPhone(str);
       return (
         <>
-          <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="+34 600 000 000" value={str} disabled={disabled} aria-invalid={bad || undefined} onChange={(e) => onChange(e.target.value || null)} />
+          <input className="input" aria-label={label} type="tel" inputMode="tel" autoComplete="tel" placeholder="+34 600 000 000" value={str} disabled={disabled} aria-invalid={bad || undefined} onChange={(e) => onChange(e.target.value || null)} />
           {bad && <span className="small" style={{ color: 'var(--destructive)' }}>{tx('Use digits only, with the country code if it is not Spanish.', 'Usa solo números, con el prefijo del país si no es español.')}</span>}
         </>
       );
     }
     case 'LINK':
-      return <input className="input" type="url" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
+      return <input className="input" aria-label={label} type="url" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
     default:
       // Nationality comes from a fixed list of countries rather than free text.
       if (field.name === 'nationality')
         return <SelectField value={str} disabled={disabled} aria-label={label} emptyLabel="—" onChange={(v) => onChange(v || null)} options={countryOptions(locale, str || undefined)} />;
-      return <input className="input" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+      return <input className="input" aria-label={label} value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
   }
 }

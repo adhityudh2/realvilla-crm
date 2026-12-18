@@ -376,7 +376,8 @@ function tutorials(d) {
     });
     await h.soft('edit a field', async () => {
       await h.click(h.tab('Listing'), 1200);
-      const field = h.page.getByLabel(/Complex/i).first();
+      await h.click(h.page.getByRole('button', { name: 'Location', exact: true }), 1200);
+      const field = h.page.getByLabel('Complex name').first();
       await field.scrollIntoViewIfNeeded();
       await h.type(field, ' Gardens', 800);
       await h.say('Change a field and the save bar appears at the bottom.', 2800);
@@ -384,10 +385,10 @@ function tutorials(d) {
     });
     await h.soft('history', async () => {
       await h.click(h.tab('Activity'), 1600);
-      const heading = h.page.getByRole('heading', { name: 'Version history' });
+      const heading = h.page.getByText('Version history', { exact: true }).first();
       await heading.scrollIntoViewIfNeeded();
       await h.point(heading, 600);
-      await h.say('Version history lists every saved change, with the fields it touched.', 3400);
+      await h.say('Version history lists every saved change, with what it changed from and to.', 3400);
       await h.click(h.page.getByRole('button', { name: /Edited/ }).first(), 1500);
       await h.say('Open one to see each field before and after.', 3000);
       await h.click(h.button('Put back the earlier values').first(), 1500);
@@ -435,7 +436,12 @@ function tutorials(d) {
     await h.go('/marketing');
     await h.say('Marketing makes posts, stories, brochures and valuation packs from your properties.', 3600);
     await h.soft('studio', async () => {
-      await h.click(h.button('Open the studio'), 2200);
+      await h.click(h.button('Create'), 1200);
+      await h.click(h.page.getByRole('dialog').getByText('Reference or title'), 800);
+      await h.page.keyboard.type('RV', { delay: 90 });
+      await h.wait(1200);
+      await h.click(h.page.getByRole('option').first(), 1000);
+      await h.click(h.button('Open the studio'), 2600);
       await h.say('Pick the property, a template, the photos and the headline. The caption is written for you.', 4000);
       await h.page.keyboard.press('Escape');
     });
@@ -449,7 +455,7 @@ function tutorials(d) {
       await h.go(`/owners/${d.owner}`);
       await h.say('An owner’s record holds their agreement and their properties.', 3200);
       await h.soft('report', async () => {
-        await h.click(h.button('More actions').or(h.page.getByRole('button', { name: '…' })), 1000);
+        await h.click(h.page.getByRole('button', { name: 'More', exact: true }), 1000);
         await h.click(h.page.getByRole('menuitem', { name: 'Owner report' }), 2000);
         await h.say('The owner report shows visits, interest and offers. Add a note and print it or save it as PDF.', 4200);
         await h.page.keyboard.press('Escape');
@@ -502,11 +508,15 @@ function tutorials(d) {
     await h.say('On a phone the menu folds away.', 2600);
     await h.soft('menu', async () => {
       await h.click(h.page.locator('[data-sidebar="trigger"]'), 1500);
-      await h.page.keyboard.press('Escape');
+      await h.say('Tap outside the menu to fold it away again.', 2200);
+      // Tap the dimmed area to the right of the menu, which closes it as a finger would.
+      const vp = h.page.viewportSize();
+      await h.page.mouse.click(vp.width - 20, Math.round(vp.height / 2));
+      await h.page.locator('[data-sidebar="sidebar"][data-mobile="true"]').waitFor({ state: 'hidden', timeout: 4000 }).catch(() => h.page.keyboard.press('Escape'));
       await h.wait(800);
     });
     await h.soft('open and back', async () => {
-      await h.click(h.page.locator('a[href^="/properties/"]'), 2000);
+      await h.click(h.page.locator('a[href^="/properties/"]:visible'), 2000);
       await h.say('Record pages have a Back button at the top.', 2800);
       await h.click(h.button('Back'), 1800);
       await h.say('Back returns to the list you came from.', 2800);
@@ -535,6 +545,8 @@ const data = {
   deal: deals[0]?.id,
 };
 console.log('Demo records:', JSON.stringify(data));
+// The CRM follows each person's saved language, so the people who appear in the videos are set to English.
+for (const who of new Set(['admin', 'agent'])) await tryCall(who, 'PATCH', '/me', { locale: 'en' });
 
 const { chromium } = await import('playwright');
 fs.mkdirSync(outDir, { recursive: true });
