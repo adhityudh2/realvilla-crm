@@ -178,6 +178,9 @@ async function fillDemo() {
     config: { phoneNumberId: 'demo-placeholder', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble' },
     secrets: { accessToken: 'demo-placeholder', appSecret: 'demo-placeholder' },
   });
+  // Both calendars switched on with placeholder keys, only to show the profile card. Nobody connects in the demo.
+  await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
+  await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
 
   return { props, available, buyerIds, ownerIds, dealIds };
 }
@@ -327,6 +330,8 @@ async function shoot(data) {
       },
     });
   }
+  // Phase 7, part 3: each person connects their own calendar from their profile.
+  await run('agent', 'profile-calendars', '/settings/profile', { full: true });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

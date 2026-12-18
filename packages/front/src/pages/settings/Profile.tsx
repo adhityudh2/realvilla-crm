@@ -6,6 +6,7 @@ import { ME_KEY, useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import type { Locale } from '../../types';
 import { ErrorAlert, Field, Modal, useToast } from '../../ui';
+import { CalendarCard } from './CalendarCard';
 
 function ProfileCard() {
   const { me, refresh } = useSession();
@@ -194,6 +195,7 @@ export function ProfilePage() {
   return (
     <div className="stack">
       <ProfileCard />
+      <CalendarCard />
       <TwoFactorCard />
       <PasswordCard />
       <SessionsCard />

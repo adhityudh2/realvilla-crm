@@ -7,12 +7,12 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 0 | Foundation: sign-in with two-step, users, roles and permissions, pipelines, lists, tags, custom fields, agency settings, activity log, backups | Luis can sign in, create users and roles, and set up pipelines and lists himself. | Built, waiting for review |
 | 1 | Properties and the website: property records, import from Sanity (EN + ES), CRM writes to Sanity, Sanity changes come back, reference codes | All current listings are in the CRM, and a change made in the CRM shows on the website. | Built; writing to the live website waits for a Sanity token |
 | 2 | Buyers, owners and leads: contacts import, website forms create leads, duplicates, consent | Luis’s existing contacts are imported and every website form arrives in the CRM as a lead. | Built; the website side is ready in realvilla-web and needs the shared secret and a deploy. Importing Luis's contacts waits for his file |
-| 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | Built, waiting for review. Google and Outlook calendar sync comes with the integrations in phase 7 |
+| 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | Built, waiting for review. Google and Outlook calendar sync is built in phase 7 |
 | **Release 1** | First version used by the team | | |
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
 | 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook comes with the integrations in phase 7 |
 | 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | Built, waiting for review. The monthly summary email needs the email key (RESEND_API_KEY) to go out |
-| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds, document templates, e-signature (Signaturit or DocuSign) and WhatsApp Business. Next: Google and Outlook calendar sync, Instagram and Facebook posting |
+| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds, document templates, e-signature (Signaturit or DocuSign), WhatsApp Business, and Google and Outlook calendar sync. Next: Instagram and Facebook posting |
 
 ## Phase 0 checks
 
@@ -148,3 +148,20 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   address and verify token to paste in Meta's app; Sign on a PDF or Word document opens the signers, the message and
   the list of requests; on a property's matching buyers, the agent ticks buyers and sends the WhatsApp alert, then
   sees who got it and why the others did not.
+
+## Phase 7 checks (part 3)
+
+- API tests (`pnpm test`, Google's calendar is a stand-in): a calendar can be connected only after an admin switches
+  it on, and only with the return answer made for that person in the last 15 minutes; a refusal, a wrong code or
+  someone else's answer connects nothing; only the encrypted refresh token is kept. A new CRM appointment is copied
+  to the owner's and each attendee's calendar, a change is copied again, and a cancelled or deleted one is removed.
+  From the calendar, a moved appointment moves in the CRM without being sent straight back, the person's own events
+  come in as their appointments (a private one only as "Ocupado"), one deleted there is removed, and a CRM
+  appointment deleted there is cancelled and its owner told; when the read has to start again, events no longer
+  there are removed. When access is withdrawn the calendar shows as needing to be connected again and the person is
+  told. Disconnecting removes the events that came in and stops the copies.
+- Not yet tried against the real services: Google needs an OAuth client with the Calendar API, and Microsoft an
+  Entra app with Calendars.ReadWrite, User.Read and offline_access, each with the return address shown in Settings.
+  While the Google app is in testing, only its test users can connect.
+- Screens: Settings, Integrations shows the return address with a Copy button for each calendar; My profile shows
+  Connect, Sync now and Disconnect for each calendar switched on, with the account and the last sync.
