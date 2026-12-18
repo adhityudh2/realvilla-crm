@@ -1,3 +1,4 @@
+import { fitPropertyTitle } from './PropertyTitle';
 import { toJpeg, toSvg } from 'html-to-image';
 import type { MarketingFormat } from '@realvilla/shared';
 import { MARKETING_FORMATS } from '@realvilla/shared';
@@ -140,6 +141,7 @@ const dataUrlToBlob = async (url: string) => (await fetch(url)).blob();
  */
 export async function exportPages(format: MarketingFormat, nodes: HTMLElement[], baseName: string): Promise<ExportedFile[]> {
   await brandFontsReady();
+  for (const page of nodes) page.querySelectorAll<HTMLElement>('[data-title-size]').forEach(fitPropertyTitle);
   const f = MARKETING_FORMATS[format];
   if (f.output !== 'pdf') {
     const out: ExportedFile[] = [];
