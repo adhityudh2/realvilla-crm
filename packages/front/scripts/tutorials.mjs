@@ -375,8 +375,8 @@ function tutorials(d) {
       await h.say('Switching tabs is not a change, so nothing asks you to save.', 3000);
     });
     await h.soft('edit a field', async () => {
-      await h.click(h.tab('Listing'), 1200);
-      const field = h.page.getByLabel(/Complex/i).first();
+      await h.click(h.tab('Location'), 1200);
+      const field = h.page.getByLabel('Complex name').first();
       await field.scrollIntoViewIfNeeded();
       await h.type(field, ' Gardens', 800);
       await h.say('Change a field and the save bar appears at the bottom.', 2800);
@@ -535,6 +535,8 @@ const data = {
   deal: deals[0]?.id,
 };
 console.log('Demo records:', JSON.stringify(data));
+// The CRM follows each person's saved language, so the people who appear in the videos are set to English.
+for (const who of new Set(['admin', 'agent'])) await tryCall(who, 'PATCH', '/me', { locale: 'en' });
 
 const { chromium } = await import('playwright');
 fs.mkdirSync(outDir, { recursive: true });
