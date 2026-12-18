@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CommissionBreakdown, CommissionSplit } from '@realvilla/shared';
+import { DEAL_DEADLINES, type CommissionBreakdown, type CommissionSplit } from '@realvilla/shared';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { OPTION_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX } from '../../ui';
 import { formatPrice, useLabels } from '../properties/shared';
+import { wallYmd } from '../../lib/zone';
 import { RecordPicker, type LinkLabel } from '../work/shared';
 
 export interface DealRow extends Record<string, unknown> {
@@ -197,6 +198,39 @@ export function RecordDeals({ filter, defaults }: { filter: { buyerId?: string; 
       )}
       <ErrorAlert error={list.error} />
       {creating && <NewDealModal defaults={defaults} onClose={() => setCreating(false)} />}
+    </div>
+  );
+}
+
+/** Days from today (agency time) to a date or timestamp; negative when it has passed. */
+export function daysFromToday(value: string) {
+  const ymd = value.length === 10 ? value : wallYmd(value);
+  return Math.round((Date.parse(`${ymd}T12:00:00`) - Date.parse(`${wallYmd(new Date())}T12:00:00`)) / 86_400_000);
+}
+
+/** The nearest deadline still ahead on a deal (offer expiry, arras, appraisal, financing, notary). */
+export function nextDeadline(d: Record<string, unknown>) {
+  let best: { field: string; label: { en: string; es: string }; date: string; days: number } | null = null;
+  for (const x of DEAL_DEADLINES) {
+    const v = d[x.field];
+    if (typeof v !== 'string' || !v) continue;
+    const days = daysFromToday(v);
+    if (days < 0) continue;
+    if (!best || days < best.days) best = { ...x, date: v, days };
+  }
+  return best;
+}
+
+/** "Today", "Tomorrow", "In 5 days"; red when three days or fewer are left (audit, "Operaciones"). */
+export function DeadlineCell({ d }: { d: Record<string, unknown> }) {
+  const { tx, pick, formatDate } = useI18n();
+  const next = nextDeadline(d);
+  if (!next) return <span className="text-muted-foreground">—</span>;
+  const when = next.days === 0 ? tx('Today', 'Hoy') : next.days === 1 ? tx('Tomorrow', 'Mañana') : tx(`In ${next.days} days`, `En ${next.days} días`);
+  return (
+    <div className="min-w-0">
+      <div className={`font-medium tabular-nums ${next.days <= 3 ? 'text-destructive' : ''}`}>{when}</div>
+      <div className="truncate text-xs text-muted-foreground tabular-nums">{pick(next.label.en, next.label.es)} · {formatDate(next.date)}</div>
     </div>
   );
 }
