@@ -1,4 +1,4 @@
-import { toJpeg } from 'html-to-image';
+import { toJpeg, toSvg } from 'html-to-image';
 import type { MarketingFormat } from '@realvilla/shared';
 import { MARKETING_FORMATS } from '@realvilla/shared';
 import { brandFontsReady, fontEmbedCss } from './brand';
@@ -56,7 +56,10 @@ async function inlineImages(node: HTMLElement) {
   return { restore: () => undo.forEach((u) => u()), failed };
 }
 
-/** Safari draws pictures inside the page only from its second drawing onwards. */
+/**
+ * Safari reports the drawn page as loaded before the photos inside it are decoded, so the first drawing of it comes out
+ * without them. Drawing the same loaded page again, after a pause, lets the photos in.
+ */
 const isSafari = () => typeof navigator !== 'undefined' && /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(navigator.userAgent);
 
 /** A page whose photos could not be read, so the file would come out without them. */
@@ -64,6 +67,47 @@ export class MissingPhotosError extends Error {
   constructor(public count: number) {
     super(`${count} photo(s) could not be loaded`);
   }
+}
+
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/**
+ * Safari's way: make the page into one picture, keep that picture, and draw it onto the sheet several times with
+ * pauses, so the photos inside it have been decoded by the last drawing.
+ */
+async function safariJpeg(node: HTMLElement, options: { width: number; height: number; pixelRatio: number; quality: number; backgroundColor: string } & Record<string, unknown>) {
+  const svg = await toSvg(node, options);
+  const picture = new Image();
+  picture.decoding = 'sync';
+  // Safari loads the photos inside the picture only while it is on the page, so it sits out of sight while drawn.
+  Object.assign(picture.style, { position: 'fixed', left: '-100000px', top: '0', width: `${options.width}px`, height: `${options.height}px`, opacity: '0', pointerEvents: 'none' });
+  document.body.appendChild(picture);
+  try {
+    return await drawKept(picture, svg, options);
+  } finally {
+    picture.remove();
+  }
+}
+
+async function drawKept(picture: HTMLImageElement, svg: string, options: { width: number; height: number; pixelRatio: number; quality: number; backgroundColor: string }) {
+  await new Promise<void>((ok, fail) => {
+    picture.onload = () => ok();
+    picture.onerror = () => fail(new Error('page picture could not be loaded'));
+    picture.src = svg;
+  });
+  await picture.decode().catch(() => null);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(options.width * options.pixelRatio);
+  canvas.height = Math.round(options.height * options.pixelRatio);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no drawing surface');
+  for (const wait of [0, 250, 500, 800]) {
+    await pause(wait);
+    ctx.fillStyle = options.backgroundColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  }
+  return canvas.toDataURL('image/jpeg', options.quality);
 }
 
 /** Draws one page at its own size (or twice that, for print) as a JPEG. */
@@ -81,7 +125,7 @@ async function pageToJpeg(node: HTMLElement, width: number, height: number, pixe
       // The page may sit inside a scaled preview; draw it at its own size.
       style: { transform: 'none', margin: '0' },
     };
-    if (isSafari()) await toJpeg(node, { ...options, pixelRatio: 0.25 });
+    if (isSafari()) return await safariJpeg(node, options);
     return await toJpeg(node, options);
   } finally {
     restore();
