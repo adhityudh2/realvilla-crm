@@ -1,4 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { cn } from '@/lib/utils';
 import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { useSession } from '../../auth';
@@ -78,17 +83,18 @@ export function CalendarPage() {
 
   return (
     <div className="page wide">
-      <div className="page-head">
-        <div>
-          <h1>{tx('Calendar', 'Agenda')}</h1>
-          <p>{tx('Viewings, valuations and meetings, with a check for clashes.', 'Visitas, valoraciones y reuniones, con aviso de solapes.')}</p>
-        </div>
-        {can('event', 'create') && (
-          <button className="btn primary" onClick={() => setCreating(roundedNow())}>
-            {tx('New appointment', 'Nueva cita')}
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title={tx('Calendar', 'Agenda')}
+        description={tx('Viewings, valuations and meetings, with a check for clashes.', 'Visitas, valoraciones y reuniones, con aviso de solapes.')}
+        actions={
+          can('event', 'create') && (
+            <Button onClick={() => setCreating(roundedNow())}>
+              <PlusIcon />
+              {tx('New appointment', 'Nueva cita')}
+            </Button>
+          )
+        }
+      />
 
       {!!pending.data?.length && (
         <div className="alert warn" style={{ marginBottom: 16 }}>
@@ -104,38 +110,49 @@ export function CalendarPage() {
         </div>
       )}
 
-      <div className="card filters cal-bar">
-        <div className="row">
-          <button className="btn small" onClick={() => setAnchor(new Date())}>{tx('Today', 'Hoy')}</button>
-          <button className="btn ghost small" onClick={() => step(-1)} aria-label={tx('Previous', 'Anterior')}>‹</button>
-          <button className="btn ghost small" onClick={() => step(1)} aria-label={tx('Next', 'Siguiente')}>›</button>
-          <strong className="cal-title">{heading}</strong>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1">
+          <Button size="sm" variant="outline" onClick={() => setAnchor(new Date())}>{tx('Today', 'Hoy')}</Button>
+          <Button size="icon" variant="ghost" className="size-8" onClick={() => step(-1)} aria-label={tx('Previous', 'Anterior')}><ChevronLeftIcon /></Button>
+          <Button size="icon" variant="ghost" className="size-8" onClick={() => step(1)} aria-label={tx('Next', 'Siguiente')}><ChevronRightIcon /></Button>
+          <strong className="ml-1 truncate font-sans text-base font-semibold tabular-nums">{heading}</strong>
         </div>
-        <div className="seg">
-          {(['day', 'week', 'month'] as View[]).map((v) => (
-            <button key={v} className={view === v ? 'active' : ''} onClick={() => setView(v)}>
-              {v === 'day' ? tx('Day', 'Día') : v === 'week' ? tx('Week', 'Semana') : tx('Month', 'Mes')}
-            </button>
-          ))}
-        </div>
+        <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && setView(v as View)} className="bg-card">
+          <ToggleGroupItem value="day">{tx('Day', 'Día')}</ToggleGroupItem>
+          <ToggleGroupItem value="week">{tx('Week', 'Semana')}</ToggleGroupItem>
+          <ToggleGroupItem value="month">{tx('Month', 'Mes')}</ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
+      {/* Whose calendars show: a ticked, filled chip is on; a hollow one is off (audit, "Agenda"). */}
       {seeTeam && directory.data && (
-        <div className="cal-people">
+        <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label={tx('Whose calendar', 'De quién es la agenda')}>
+          <span className="mr-1 text-xs text-muted-foreground tabular-nums">
+            {tx(`Showing ${users.length} of ${directory.data.length}`, `Mostrando ${users.length} de ${directory.data.length}`)}
+          </span>
           {directory.data.map((u) => {
             const on = users.includes(u.id);
             return (
               <button
                 key={u.id}
-                className={`chip${on ? ' on' : ''}`}
-                style={on ? { borderColor: u.avatarColor, background: `${u.avatarColor}22` } : undefined}
-                onClick={() => setPeople(on ? users.filter((x) => x !== u.id) : [...users, u.id])}
+                type="button"
+                aria-pressed={on}
+                className={cn(
+                  'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] transition-colors',
+                  on ? 'font-medium text-foreground' : 'border-dashed text-muted-foreground hover:text-foreground',
+                )}
+                style={on ? { borderColor: u.avatarColor, background: `${u.avatarColor}26` } : undefined}
+                onClick={() => setPeople(on ? (users.length > 1 ? users.filter((x) => x !== u.id) : users) : [...users, u.id])}
               >
-                <span className="dot" style={{ background: u.avatarColor }} />
+                {on ? <CheckIcon className="size-3.5" style={{ color: u.avatarColor }} /> : <span className="size-2.5 rounded-full border-2" style={{ borderColor: u.avatarColor }} />}
                 {u.firstName} {u.lastName}
               </button>
             );
           })}
+          <span className="ml-1 flex gap-1">
+            {users.length < directory.data.length && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPeople(directory.data!.map((u) => u.id))}>{tx('Everyone', 'Todos')}</Button>}
+            {me && (users.length > 1 || users[0] !== me.user.id) && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPeople([me.user.id])}>{tx('Only me', 'Solo yo')}</Button>}
+          </span>
         </div>
       )}
 

@@ -1,3 +1,8 @@
+import { PlusIcon } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   BRAND_FONTS,
@@ -19,7 +24,7 @@ import {
   type TemplateScope,
   type TemplateTheme,
 } from '@realvilla/shared';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useSession } from '../../auth';
@@ -27,6 +32,7 @@ import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { BrandMark, fontStack, installBrandFonts } from './brand';
 import { AssetLibrary } from './Library';
+import { RecordPicker } from '../work/shared';
 import { MARKETING_SETTINGS_KEY, TEMPLATES_KEY, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
 import type { StudioSettings, TemplateView } from './types';
 
@@ -382,33 +388,79 @@ const TABS = [
   { key: 'brand', en: 'Brand kit', es: 'Kit de marca' },
 ] as const;
 
+/** Asks which property and what to make, then opens the studio (audit, "Marketing"). */
+function CreatePicker({ onPick, onClose }: { onPick: (propertyId: string, kind: TemplateKind) => void; onClose: () => void }) {
+  const { tx, pick } = useI18n();
+  const [property, setProperty] = useState<{ id: string; name: string } | null>(null);
+  const [kind, setKind] = useState<TemplateKind>('social');
+  return (
+    <Modal
+      title={tx('Create marketing material', 'Crear material de marketing')}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>{tx('Cancel', 'Cancelar')}</button>
+          <button className="btn primary" disabled={!property} onClick={() => property && onPick(property.id, kind)}>{tx('Open the studio', 'Abrir el estudio')}</button>
+        </>
+      }
+    >
+      <div className="stack">
+        <Field label={tx('Which property', 'Qué inmueble')}>
+          {property ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+              <span className="truncate font-medium">{property.name}</span>
+              <Button size="sm" variant="ghost" onClick={() => setProperty(null)}>{tx('Change', 'Cambiar')}</Button>
+            </div>
+          ) : (
+            <RecordPicker object="property" onPick={(r) => setProperty({ id: r.id, name: r.name })} placeholder={tx('Reference or title', 'Referencia o título')} />
+          )}
+        </Field>
+        <Field label={tx('What to make', 'Qué crear')}>
+          <ToggleGroup type="single" variant="outline" value={kind} onValueChange={(v) => v && setKind(v as TemplateKind)} className="flex-wrap">
+            {TEMPLATE_KINDS.map((k) => <ToggleGroupItem key={k} value={k}>{pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es)}</ToggleGroupItem>)}
+          </ToggleGroup>
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+const Studio = lazy(() => import('./Studio').then((m) => ({ default: m.Studio })));
+
 /** Marketing: the library of what was made, the templates and the brand kit. */
 export function MarketingPage() {
   const { tx } = useI18n();
+  const { can } = useSession();
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find((t) => t.key === params.get('tab'))?.key ?? 'library') as (typeof TABS)[number]['key'];
   const settings = useMarketingSettings();
+  const [picking, setPicking] = useState(false);
+  const [studio, setStudio] = useState<{ propertyId: string; kind: TemplateKind } | null>(null);
   useEffect(() => installBrandFonts(), []);
+  const canCreate = can('template', 'view') && can('property', 'view');
   return (
     <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>Marketing</h1>
-          <p>{tx('Posts, stories, brochures and valuation packs made from your properties. Create them from a property’s Marketing tab.', 'Posts, historias, folletos y dossieres de valoración creados a partir de tus inmuebles. Créalos desde la pestaña Marketing de un inmueble.')}</p>
-        </div>
-      </div>
-      <div className="tabs">
-        {TABS.map((t) => (
-          <button key={t.key} className={tab === t.key ? 'active' : ''} onClick={() => setParams(t.key === 'library' ? {} : { tab: t.key }, { replace: true })}>
-            {tx(t.en, t.es)}
-          </button>
-        ))}
-      </div>
+      <PageHeader
+        title="Marketing"
+        description={tx('Posts, stories, brochures and valuation packs made from your properties.', 'Posts, historias, folletos y dossieres de valoración creados a partir de tus inmuebles.')}
+        actions={canCreate && <Button onClick={() => setPicking(true)}><PlusIcon />{tx('Create', 'Crear')}</Button>}
+      />
+      <Tabs value={tab} onValueChange={(v) => setParams(v === 'library' ? {} : { tab: v }, { replace: true })} className="mb-4">
+        <TabsList>
+          {TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{tx(t.en, t.es)}</TabsTrigger>)}
+        </TabsList>
+      </Tabs>
       <ErrorAlert error={settings.error} />
-      {tab === 'library' && <AssetLibrary />}
+      {tab === 'library' && <AssetLibrary onCreate={canCreate ? () => setPicking(true) : undefined} />}
       {tab === 'templates' && settings.data && <TemplatesTab settings={settings.data} />}
       {tab === 'brand' && settings.data && <BrandTab settings={settings.data} />}
       {settings.isLoading && tab !== 'library' && <Loading />}
+      {picking && <CreatePicker onClose={() => setPicking(false)} onPick={(propertyId, kind) => (setPicking(false), setStudio({ propertyId, kind }))} />}
+      {studio && (
+        <Suspense fallback={<div className="studio"><Loading /></div>}>
+          <Studio propertyId={studio.propertyId} kind={studio.kind} onClose={() => setStudio(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

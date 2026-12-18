@@ -835,7 +835,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
 }
 
 /** A list of tasks with a box to tick each one done. */
-export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[]; showRecord?: boolean; empty?: string }) {
+export function TaskList({ items, showRecord = true, showAssignee = false, empty }: { items: TaskItem[]; showRecord?: boolean; showAssignee?: boolean; empty?: string }) {
   const { tx, formatDay, errorText } = useI18n();
   const { me } = useSession();
   const { time } = useTime();
@@ -864,7 +864,7 @@ export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[
           const done = t.status === 'done';
           const meta = [
             showRecord && t.record ? (t.record.reference ? `${t.record.reference} · ${t.record.name}` : t.record.name) : '',
-            t.assigneeId !== me?.user.id ? t.assigneeName : '',
+            showAssignee || t.assigneeId !== me?.user.id ? (t.assigneeId === me?.user.id ? tx('You', 'Tú') : t.assigneeName) : '',
             t.recurrence !== 'none' ? tx(...RECURRENCE_LABELS[t.recurrence]) : '',
             t.automationKey ? tx('Automatic', 'Automática') : '',
           ].filter(Boolean);

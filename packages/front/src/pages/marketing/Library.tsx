@@ -119,13 +119,17 @@ export function AssetLibrary({ propertyId, onCreate }: { propertyId?: string; on
           <option value="">{tx('Any status', 'Cualquier estado')}</option>
           {ASSET_STATUSES.map((s) => <option key={s} value={s}>{pick(ASSET_STATUS_LABELS[s].en, ASSET_STATUS_LABELS[s].es)}</option>)}
         </select>
-        {onCreate && <button className="btn primary" onClick={onCreate}>{tx('Create', 'Crear')}</button>}
+        {/* On the Marketing page the header holds Create; inside a property the library keeps its own. */}
+        {onCreate && propertyId && <button className="btn primary" onClick={onCreate}>{tx('Create', 'Crear')}</button>}
       </div>
       <ErrorAlert error={list.error} />
       {list.isLoading ? (
         <Loading />
       ) : !sets.length ? (
-        <div className="card empty">{tx('Nothing made yet. Open a property and create a post or a brochure.', 'Aún no hay nada. Abre un inmueble y crea un post o un folleto.')}</div>
+        <div className="card empty">
+          <p className="m-0">{q || kind || status ? tx('Nothing matches these filters.', 'Nada coincide con estos filtros.') : tx('Nothing made yet.', 'Aún no hay nada.')}</p>
+          {onCreate && !(q || kind || status) && <button className="btn primary" style={{ marginTop: 12 }} onClick={onCreate}>{tx('Create', 'Crear')}</button>}
+        </div>
       ) : (
         <div className="asset-grid">
           {sets.map((set) => {
