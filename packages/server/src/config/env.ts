@@ -17,7 +17,8 @@ const schema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   RESEND_API_KEY: z.string().optional(),
-  MAIL_FROM: z.string().default('REALVILLA CRM <crm@example.com>'),
+  // The website sends from this address through the same Resend account, so its domain is already verified there.
+  MAIL_FROM: z.string().default('REALVILLA CRM <hello@realvilla.es>'),
   /** Developer address that receives server error alerts. */
   ALERT_EMAIL: z.string().email().optional(),
   LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug']).default('log'),
