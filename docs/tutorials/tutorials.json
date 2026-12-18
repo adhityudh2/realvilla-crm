@@ -4,116 +4,112 @@
       "file": "01-getting-started.mp4",
       "title": "Getting started",
       "subtitle": "Home, the menu, search with Ctrl K, and Help",
-      "bytes": 833600
+      "bytes": 844909
     },
     {
       "file": "02-buyers-and-stages.mp4",
       "title": "Buyers and their stages",
       "subtitle": "The list, the board and a buyer’s record",
-      "bytes": 795645
+      "bytes": 713297
     },
     {
       "file": "03-website-leads.mp4",
       "title": "Website leads",
       "subtitle": "Every form sent on the website, and what it created",
-      "bytes": 487985
+      "bytes": 530985
     },
     {
       "file": "04-new-deal-from-stage.mp4",
       "title": "Moving a buyer to a deal stage",
       "subtitle": "Negotiating, Reserved and Purchased follow the deal",
-      "bytes": 479010
+      "bytes": 485711
     },
     {
       "file": "05-deal-steps-and-commission.mp4",
       "title": "Deals, from offer to completion",
       "subtitle": "Steps, offers, terms and commission",
-      "bytes": 634873
+      "bytes": 586504
     },
     {
       "file": "06-properties-and-listing.mp4",
       "title": "Properties and the website listing",
       "subtitle": "List, record, listing and publishing",
-      "bytes": 660837
+      "bytes": 588336
     },
     {
       "file": "07-property-version-history.mp4",
       "title": "Version history",
       "subtitle": "See every change to a property and put earlier values back",
-      "bytes": 591544
+      "bytes": 1356599
     },
     {
       "file": "08-matching-buyers.mp4",
       "title": "Matching buyers and properties",
       "subtitle": "Who fits which home, and sending it to them",
-      "bytes": 468063
+      "bytes": 426372
     },
     {
       "file": "09-tasks-and-calendar.mp4",
       "title": "Tasks and the calendar",
       "subtitle": "What to do and when, linked to the record",
-      "bytes": 396489
+      "bytes": 407480
     },
     {
       "file": "10-documents-and-templates.mp4",
       "title": "Documents and templates",
       "subtitle": "Files, expiry dates and documents made from templates",
-      "bytes": 267172
+      "bytes": 271346
     },
     {
       "file": "11-marketing-studio.mp4",
       "title": "Marketing studio",
       "subtitle": "Posts, brochures and the library",
-      "bytes": 243004
+      "bytes": 560780
     },
     {
       "file": "12-owners-and-owner-report.mp4",
       "title": "Owners and the owner report",
       "subtitle": "Agreements, properties and keeping owners informed",
-      "bytes": 404570
+      "bytes": 454020
     },
     {
       "file": "13-pipelines-settings.mp4",
       "title": "Pipelines and stages",
       "subtitle": "Stages, required fields and what a deal moves",
-      "bytes": 352742
+      "bytes": 276947
     },
     {
       "file": "14-users-and-roles.mp4",
       "title": "Users and roles",
       "subtitle": "Who can sign in and what each role can do",
-      "bytes": 341194
+      "bytes": 339993
     },
     {
       "file": "15-import-contacts.mp4",
       "title": "Importing buyers and owners",
       "subtitle": "From Excel or CSV, checked before anything is saved",
-      "bytes": 248955
+      "bytes": 276018
     },
     {
       "file": "16-website-sync-settings.mp4",
       "title": "The website connection",
       "subtitle": "Writing to the website and importing its listings",
-      "bytes": 385119
+      "bytes": 389805
     },
     {
       "file": "17-integrations-and-whatsapp.mp4",
       "title": "Integrations and WhatsApp",
       "subtitle": "Services set up once for the whole agency",
-      "bytes": 393374
+      "bytes": 424374
     },
     {
       "file": "18-phone-navigation.mp4",
       "title": "Using the CRM on a phone",
       "subtitle": "The menu and the Back button",
-      "bytes": 181569
+      "bytes": 195445
     }
   ],
   "failures": [
-    "07-property-version-history: edit a field: locator.waitFor: Timeout 8000ms exceeded.",
-    "07-property-version-history: history: locator.waitFor: Timeout 8000ms exceeded.",
-    "11-marketing-studio: studio: locator.waitFor: Timeout 8000ms exceeded.",
-    "12-owners-and-owner-report: report: locator.waitFor: Timeout 8000ms exceeded.",
     "18-phone-navigation: open and back: locator.click: Timeout 5000ms exceeded."
   ]
 }
