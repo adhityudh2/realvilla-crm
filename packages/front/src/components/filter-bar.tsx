@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
@@ -102,12 +103,32 @@ export function FilterBar({
       </div>
     );
   }
+  // One row on a computer too: search, then every filter behind one "Filters" button, then sort (audit, rule 2).
   return (
-    <div className={cn('mb-4 flex flex-wrap items-center gap-2 [&_[data-slot=select-trigger]]:w-auto [&_[data-slot=select-trigger]]:min-w-40', className)}>
+    <div className={cn('mb-4 flex flex-wrap items-center gap-2', className)}>
       {box}
-      {children}
-      {extra}
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button variant="outline" className={cn('shrink-0 bg-card', active > 0 && 'border-brand')}>
+            <SlidersHorizontalIcon />
+            {tx('Filters', 'Filtros')}
+            {active > 0 && <Badge className="ml-0.5 h-5 min-w-5 rounded-full px-1 tabular-nums">{active}</Badge>}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80 p-3">
+          <div className="flex flex-col gap-2 [&_[data-slot=select-trigger]]:w-full [&>*]:w-full [&>button]:justify-start">{children}</div>
+          {onClear && active > 0 && (
+            <div className="mt-3 flex justify-end border-t pt-2">
+              <Button variant="ghost" size="sm" onClick={onClear} className="text-muted-foreground">
+                <XIcon />
+                {tx('Clear', 'Quitar filtros')}
+              </Button>
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
       {clear}
+      {extra && <div className="ml-auto flex items-center gap-2">{extra}</div>}
     </div>
   );
 }
