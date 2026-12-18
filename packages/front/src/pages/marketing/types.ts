@@ -80,6 +80,7 @@ export interface AssetView {
   canDownload: boolean;
   canDelete: boolean;
   canReview: boolean;
+  canPublish: boolean;
 }
 
 export interface Comparables {

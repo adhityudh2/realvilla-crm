@@ -86,8 +86,8 @@ library with versions and expiry dates, and the owner report (print to PDF or em
 draws social posts (Instagram square, portrait, carousel and story, Facebook), a brochure, a presentation and a
 valuation pack with comparables, from agency or personal templates and the brand kit, in Spanish or English. Pictures
 and PDFs are drawn in the browser; the library keeps them with their caption and an optional approval step. Posts are
-downloaded with the caption ready to paste; posting straight to Instagram and Facebook needs a Meta Business app and
-Meta's review, which comes with the integrations in phase 7. And reports: a dashboard (Dashboard in the menu) that shows
+downloaded with the caption ready to paste; once Instagram and Facebook are switched on in Settings, Integrations
+(a Meta Business app reviewed by Meta), they can also be published from the library. And reports: a dashboard (Dashboard in the menu) that shows
 an admin or manager the whole agency, or one agent, and an agent their own figures, for this month, quarter, year or
 chosen dates against the period before, with print to PDF and, for admins, an Excel download. On the 1st of each
 month the admins get last month's summary by email (Settings, Agency, Reports; it needs RESEND_API_KEY). The
@@ -102,7 +102,8 @@ Signaturit or DocuSign and keeps the signed copy as a new version. WhatsApp Busi
 viewing reminders before each viewing and, from a property's matching buyers, new listing alerts to buyers with
 marketing consent; replies go on the buyer's timeline and STOP or BAJA ends them. Each person can connect their own
 Google or Outlook calendar in My profile: CRM appointments are copied there and kept up to date, changes made there
-come back, and their own events show in the CRM calendar (private ones only as busy).
+come back, and their own events show in the CRM calendar (private ones only as busy). From the marketing library, an
+approved picture or carousel can be published now or scheduled on the agency's Instagram and Facebook page.
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

@@ -10,9 +10,9 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 3 | Daily work: calendar, tasks, visits, matching buyers to homes | Agents can run their whole working day from the CRM. | Built, waiting for review. Google and Outlook calendar sync is built in phase 7 |
 | **Release 1** | First version used by the team | | |
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
-| 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook comes with the integrations in phase 7 |
+| 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook is built in phase 7 |
 | 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | Built, waiting for review. The monthly summary email needs the email key (RESEND_API_KEY) to go out |
-| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds, document templates, e-signature (Signaturit or DocuSign), WhatsApp Business, and Google and Outlook calendar sync. Next: Instagram and Facebook posting |
+| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds, document templates, e-signature (Signaturit or DocuSign), WhatsApp Business, Google and Outlook calendar sync, and Instagram and Facebook publishing. Each still needs the agency's own accounts to be tried for real |
 
 ## Phase 0 checks
 
@@ -165,3 +165,18 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   While the Google app is in testing, only its test users can connect.
 - Screens: Settings, Integrations shows the return address with a Copy button for each calendar; My profile shows
   Connect, Sync now and Disconnect for each calendar switched on, with the account and the last sync.
+
+## Phase 7 checks (part 4)
+
+- API tests (`pnpm test`, Meta is a stand-in that fetches the pictures as Meta does): publishing is closed until an
+  admin saves the page ID, the Instagram account ID and the page token; only people who approve marketing can
+  publish, only approved pictures go out, a story goes only to Instagram and PDFs go nowhere. A post goes out now or
+  at a chosen time up to 75 days ahead, a carousel goes as one post, and the same picture is not scheduled twice to
+  the same place. A scheduled post can be cancelled; when the time comes it goes out once, with its link kept. Meta's
+  reason is kept when it fails, the author is told, and it can be tried again. A picture sent back for changes after
+  it was scheduled does not go out, and a publish stopped halfway is marked failed instead of repeated. Meta takes
+  each picture from a signed address that expires after a day and stops working once the picture is not approved.
+- Not yet tried against Meta: it needs a Meta app reviewed for page and Instagram publishing, the agency's
+  Facebook page with its Instagram professional account linked, and a long-lived page token.
+- Screens: in the marketing library, an approved picture has Publish (for the people who approve), which opens the
+  places, the caption with its length, now or later, and the posts already made with their status and link.

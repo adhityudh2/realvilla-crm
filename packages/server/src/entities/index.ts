@@ -53,6 +53,8 @@ import type {
   SignatureStatus,
   WhatsappPurpose,
   CalendarProvider,
+  SocialNetwork,
+  SocialPostStatus,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -972,6 +974,27 @@ export class WhatsappMessage {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** A marketing picture (or carousel) published, or to be published, on Instagram or Facebook. */
+@Entity('social_post')
+@Index(['status', 'scheduledAt'])
+export class SocialPost {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  /** The marketing set: one picture, or all slides of a carousel. */
+  @Index() @Column('uuid') setId: string;
+  @Index() @Column('uuid') propertyId: string;
+  @Column({ type: 'varchar' }) network: SocialNetwork;
+  @Column({ type: 'text', default: '' }) caption: string;
+  @Column({ type: 'timestamptz' }) scheduledAt: Date;
+  @Column({ type: 'varchar', default: 'scheduled' }) status: SocialPostStatus;
+  @Column({ type: 'varchar', nullable: true }) externalId: string | null;
+  @Column({ type: 'text', nullable: true }) permalink: string | null;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) publishedAt: Date | null;
+  @Column({ type: 'uuid', nullable: true }) createdById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
 export const ENTITIES = [
   SignatureRequest,
   WhatsappMessage,
@@ -1018,4 +1041,5 @@ export const ENTITIES = [
   DocumentTemplate,
   CalendarConnection,
   CalendarEventLink,
+  SocialPost,
 ];

@@ -197,8 +197,8 @@ describe('Phase 7: e-signature and WhatsApp Business', () => {
     it('sends new listing alerts only with consent, and once per buyer and home', async () => {
       const r = await as('agent').post(`/api/properties/${villa.id}/whatsapp-alert`, { buyerIds: [anna.id, ben.id, carla.id, dora.id] }).expect(200);
       const by = Object.fromEntries(r.body.map((x: any) => [x.buyerId, x.result]));
-      expect(by).toEqual({ [anna.id]: 'sent', [ben.id]: 'no_consent', [carla.id]: 'opted_out', [dora.id]: 'no_number' });
-      expect(calls).toHaveLength(1);
+      // Checked together, so a failure shows both what each buyer got and what was sent.
+      expect({ by, sent: calls.map((c) => c.to) }).toEqual({ by: { [anna.id]: 'sent', [ben.id]: 'no_consent', [carla.id]: 'opted_out', [dora.id]: 'no_number' }, sent: ['34600111222'] });
       expect(calls[0]).toMatchObject({ to: '34600111222', template: 'nuevo_inmueble' });
       expect(calls[0].params[0]).toBe('Anna');
       expect(calls[0].params[1]).toBe('Sea view villa');

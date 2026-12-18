@@ -59,6 +59,8 @@ import { FeedsService } from './modules/integrations/feeds.service';
 import { IntegrationsService } from './modules/integrations/integrations.service';
 import { CalendarSyncController } from './modules/calendar-sync/calendar-sync.controller';
 import { CalendarSyncService } from './modules/calendar-sync/calendar-sync.service';
+import { SocialController } from './modules/social/social.controller';
+import { SocialService } from './modules/social/social.service';
 import { EsignatureController } from './modules/esignature/esignature.controller';
 import { EsignatureService } from './modules/esignature/esignature.service';
 import { WhatsappController } from './modules/whatsapp/whatsapp.controller';
@@ -99,6 +101,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     DocumentTemplatesController,
     EsignatureController,
     CalendarSyncController,
+    SocialController,
     WhatsappController,
     MarketingController,
   ],
@@ -133,6 +136,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     DocumentTemplatesService,
     EsignatureService,
     CalendarSyncService,
+    SocialService,
     WhatsappService,
     MarketingService,
     { provide: SANITY_API, useClass: HttpSanityApi },
