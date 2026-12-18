@@ -9,9 +9,11 @@ pnpm --filter @realvilla/shared build
 (cd packages/server && rm -rf dist && find . -maxdepth 2 -name '*.tsbuildinfo' -delete && npx nest build)
 pnpm --filter ./packages/front build
 
-# The production deployment holds real data, so it is never wiped, whatever DEMO_DATABASE says.
+# The production deployment holds real data, so it is never wiped, whatever DEMO_DATABASE says. Only the
+# migrations not run yet are applied, so a new table or column is there before the new code answers.
 if [ "${VERCEL_ENV:-}" = "production" ]; then
-  echo "Production deployment: leaving the database as it is (no demo data)."
+  echo "Production deployment: running new migrations only (no wipe, no demo data)."
+  (cd packages/server && node ./node_modules/typeorm/cli.js migration:run -d dist/database/data-source.js)
   exit 0
 fi
 
