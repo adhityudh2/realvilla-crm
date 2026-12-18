@@ -16,7 +16,7 @@ import { agencyTimeZone } from '../../i18n';
 import { fromWallTime, parseWallInput, wallInput, wallTime, wallYmd } from '@/lib/zone';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PlusIcon } from 'lucide-react';
+import { BriefcaseBusinessIcon, HomeIcon, KeyRoundIcon, PlusIcon, Repeat2Icon, UserIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -25,6 +25,10 @@ import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Modal, useToast } from '../../ui';
+import { DateField, DateTimeField } from '../../components/date-field';
+import { listIcon } from '../../components/list-options';
+import { userOption } from '../../components/record-select';
+import { MultiSelectField, Segmented, SelectField, StarRating } from '../../components/select-field';
 import { waNumber } from '../contacts/shared';
 import { useDirectory, useLabels, useMeta } from '../properties/shared';
 
@@ -103,6 +107,9 @@ export const OUTCOME_LABELS: Record<ViewingOutcome, [string, string]> = {
   not_interested: ['Not interested', 'No le interesa'],
   no_show: ['Did not come', 'No se presentó'],
 };
+
+const OUTCOME_COLOR: Record<ViewingOutcome, string> = { interested: '#16a34a', second_visit: '#0ea5e9', offer: '#b8860b', not_interested: '#dc2626', no_show: '#8a8a8a' };
+const PRIORITY_COLOR: Record<string, string> = { low: '#8a8a8a', normal: '#3b82f6', medium: '#f59e0b', high: '#dc2626', urgent: '#dc2626' };
 
 export const PRIORITY_LABELS: Record<TaskPriority, [string, string]> = {
   low: ['Low', 'Baja'],
@@ -191,53 +198,8 @@ export function useEventName() {
 
 // ---------- record picker ----------
 
-interface PickResult {
-  id: string;
-  name: string;
-}
-
-/** Search for a buyer, an owner or a property by name or reference. */
-export function RecordPicker({ object, onPick, placeholder }: { object: WorkLinkObject; onPick: (r: PickResult) => void; placeholder?: string }) {
-  const { tx } = useI18n();
-  const [q, setQ] = useState('');
-  const url = object === 'property' ? '/properties' : object === 'deal' ? '/deals' : object === 'buyer' ? '/contacts/buyers' : '/contacts/owners';
-  const search = useQuery({
-    queryKey: ['pick', object, q],
-    queryFn: () => api.get<{ items: Record<string, unknown>[] }>(`${url}?q=${encodeURIComponent(q)}&pageSize=8`),
-    enabled: q.trim().length >= 2,
-  });
-  const nameOf = (r: Record<string, unknown>) =>
-    object === 'property'
-      ? [r.reference, r.titleEs || r.titleEn].filter(Boolean).join(' · ')
-      : object === 'deal'
-        ? String(r.title ?? '')
-        : String(r.name || `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim());
-  return (
-    <div className="stack tight">
-      <input
-        className="input"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder={placeholder ?? (object === 'property' ? tx('Search by reference or title', 'Busca por referencia o título') : tx('Search by name, phone or email', 'Busca por nombre, teléfono o email'))}
-      />
-      {search.data?.items.map((r) => (
-        <button
-          key={String(r.id)}
-          type="button"
-          className="btn ghost small"
-          style={{ justifyContent: 'flex-start' }}
-          onClick={() => {
-            onPick({ id: String(r.id), name: nameOf(r) });
-            setQ('');
-          }}
-        >
-          {nameOf(r)}
-        </button>
-      ))}
-      {search.data && !search.data.items.length && <span className="small muted">{tx('Nothing found.', 'No se ha encontrado nada.')}</span>}
-    </div>
-  );
-}
+import { RecordPicker, type PickResult } from '../../components/record-select';
+export { RecordPicker, type PickResult };
 
 const PATH_OBJECT: Record<string, ObjectKey> = { owners: 'owner', buyers: 'buyer', properties: 'property', deals: 'deal' };
 
@@ -362,25 +324,22 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
       <div className="stack">
         <div className="grid2">
           <Field label={tx('Type', 'Tipo')}>
-            <select className="input" value={type} onChange={(e) => (setType(e.target.value), setClashes(null))}>
-              {types.items.map((t) => <option key={t.key} value={t.key}>{pick(t.labelEn, t.labelEs)}</option>)}
-            </select>
+            <SelectField value={type} onChange={(v) => (setType(v), setClashes(null))} options={types.items.map((t) => ({ value: t.key!, label: pick(t.labelEn, t.labelEs), icon: listIcon('event_types', t.key!) }))} />
           </Field>
           <Field label={tx('Title', 'Título')} hint={tx('Optional. Without one, the type and the property are shown.', 'Opcional. Sin título se muestra el tipo y el inmueble.')}>
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
           </Field>
           <Field label={allDay ? tx('First day', 'Primer día') : tx('Starts', 'Empieza')}>
             {allDay ? (
-              <input className="input" type="date" value={start.slice(0, 10)} onChange={(e) => (setStart(`${e.target.value}T00:00`), setClashes(null))} />
+              <DateField clearable={false} value={start.slice(0, 10)} onChange={(v) => v && (setStart(`${v}T00:00`), setClashes(null))} />
             ) : (
-              <input
-                className="input"
-                type="datetime-local"
+              <DateTimeField
                 value={start}
-                onChange={(e) => {
-                  const ns = parseWallInput(e.target.value);
+                onChange={(v) => {
+                  if (!v) return;
+                  const ns = parseWallInput(v);
                   const length = parseWallInput(end).getTime() - parseWallInput(start).getTime();
-                  setStart(e.target.value);
+                  setStart(v);
                   if (!Number.isNaN(ns.getTime())) setEnd(wallInput(new Date(ns.getTime() + Math.max(length, 15 * 60_000))));
                   setClashes(null);
                 }}
@@ -389,9 +348,9 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
           </Field>
           <Field label={allDay ? tx('Last day', 'Último día') : tx('Ends', 'Termina')}>
             {allDay ? (
-              <input className="input" type="date" value={end.slice(0, 10)} onChange={(e) => setEnd(`${e.target.value}T00:00`)} />
+              <DateField clearable={false} value={end.slice(0, 10)} min={start.slice(0, 10)} onChange={(v) => v && setEnd(`${v}T00:00`)} />
             ) : (
-              <input className="input" type="datetime-local" value={end} onChange={(e) => (setEnd(e.target.value), setClashes(null))} />
+              <DateTimeField value={end} min={start.slice(0, 10)} onChange={(v) => v && (setEnd(v), setClashes(null))} />
             )}
           </Field>
         </div>
@@ -402,10 +361,10 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
 
         <div className="grid2">
           <Field label={tx('Property', 'Inmueble')}>
-            {property ? <div className="row"><Chip label={property.name} onRemove={() => setProperty(null)} /></div> : <RecordPicker object="property" onPick={setProperty} />}
+            <RecordPicker object="property" value={property} onPick={setProperty} onClear={() => setProperty(null)} />
           </Field>
           <Field label={tx('Owner', 'Propietario')}>
-            {owner ? <div className="row"><Chip label={owner.name} onRemove={() => setOwner(null)} /></div> : <RecordPicker object="owner" onPick={setOwner} />}
+            <RecordPicker object="owner" value={owner} onPick={setOwner} onClear={() => setOwner(null)} />
           </Field>
         </div>
         <Field label={tx('Buyers', 'Compradores')}>
@@ -415,36 +374,26 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
                 {buyers.map((b) => <Chip key={b.id} label={b.name} onRemove={() => setBuyers(buyers.filter((x) => x.id !== b.id))} />)}
               </div>
             )}
-            <RecordPicker object="buyer" onPick={(b) => !buyers.some((x) => x.id === b.id) && setBuyers([...buyers, b])} />
+            <RecordPicker object="buyer" placeholder={buyers.length ? tx('Add another buyer', 'Añadir otro comprador') : undefined} exclude={buyers.map((b) => b.id)} onPick={(b) => !buyers.some((x) => x.id === b.id) && setBuyers([...buyers, b])} />
           </div>
         </Field>
         {missingLinks && <div className="alert info">{tx('A viewing needs a property and at least one buyer.', 'Una visita necesita un inmueble y al menos un comprador.')}</div>}
 
         <div className="grid2">
           <Field label={tx('In the calendar of', 'En la agenda de')}>
-            <select className="input" value={userId} disabled={!canOthers} onChange={(e) => (setUserId(e.target.value), setClashes(null))}>
-              {people.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-            </select>
+            <SelectField value={userId} disabled={!canOthers} onChange={(v) => (setUserId(v), setClashes(null))} options={people.map(userOption)} />
           </Field>
           <Field label={tx('Location', 'Lugar')}>
             <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={300} placeholder={property ? tx('The property, if left empty', 'El inmueble, si se deja vacío') : ''} />
           </Field>
         </div>
         <Field label={tx('Colleagues who also come', 'Compañeros que también asisten')}>
-          <div className="row">
-            {people
-              .filter((u) => u.id !== userId)
-              .map((u) => (
-                <label key={u.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={attendees.includes(u.id)}
-                    onChange={(e) => (setAttendees(e.target.checked ? [...attendees, u.id] : attendees.filter((a) => a !== u.id)), setClashes(null))}
-                  />
-                  {`${u.firstName} ${u.lastName}`.trim()}
-                </label>
-              ))}
-          </div>
+          <MultiSelectField
+            placeholder={tx('Nobody else', 'Nadie más')}
+            value={attendees}
+            onChange={(v) => (setAttendees(v), setClashes(null))}
+            options={people.filter((u) => u.id !== userId).map(userOption)}
+          />
         </Field>
         <Field label={tx('Notes', 'Notas')}>
           <textarea className="input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={5000} />
@@ -654,15 +603,10 @@ export function ReportModal({ event, onClose }: { event: CalEvent; onClose: () =
             <strong>{event.buyers.find((b) => b.id === e.buyerId)?.name}</strong>
             <div className="grid2">
               <Field label={tx('How did it go?', '¿Cómo fue?')}>
-                <select className="input" value={e.outcome} onChange={(ev) => set(i, { outcome: ev.target.value as ViewingOutcome })}>
-                  {VIEWING_OUTCOMES.map((o) => <option key={o} value={o}>{tx(...OUTCOME_LABELS[o])}</option>)}
-                </select>
+                <SelectField value={e.outcome} onChange={(v) => set(i, { outcome: v as ViewingOutcome })} options={VIEWING_OUTCOMES.map((o) => ({ value: o, label: tx(...OUTCOME_LABELS[o]), color: OUTCOME_COLOR[o] }))} />
               </Field>
               <Field label={tx('Rating', 'Valoración')}>
-                <select className="input" value={e.rating ?? ''} onChange={(ev) => set(i, { rating: ev.target.value ? Number(ev.target.value) : null })}>
-                  <option value="">—</option>
-                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{'★'.repeat(n)}</option>)}
-                </select>
+                <StarRating value={e.rating ?? null} onChange={(v) => set(i, { rating: v })} aria-label={tx('Rating', 'Valoración')} />
               </Field>
             </div>
             <Field label={tx('What they said', 'Qué dijo')}>
@@ -773,17 +717,14 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
         </Field>
         <div className="grid2">
           <Field label={tx('Due', 'Para')}>
-            <input
-              className="input"
-              type={dueAllDay ? 'date' : 'datetime-local'}
-              value={dueAllDay ? due.slice(0, 10) : due.length === 10 ? `${due}T09:00` : due}
-              onChange={(e) => setDue(e.target.value)}
-            />
+            {dueAllDay ? (
+              <DateField value={due.slice(0, 10)} placeholder={tx('No due date', 'Sin fecha')} onChange={setDue} />
+            ) : (
+              <DateTimeField value={due.length === 10 ? `${due}T09:00` : due} onChange={setDue} />
+            )}
           </Field>
           <Field label={tx('Priority', 'Prioridad')}>
-            <select className="input" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
-              {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{tx(...PRIORITY_LABELS[p])}</option>)}
-            </select>
+            <SelectField value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={TASK_PRIORITIES.map((p) => ({ value: p, label: tx(...PRIORITY_LABELS[p]), color: PRIORITY_COLOR[p] }))} />
           </Field>
         </div>
         <div className="row">
@@ -798,32 +739,30 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
         </div>
         <div className="grid2">
           <Field label={tx('For', 'Para quién')}>
-            <select className="input" value={assigneeId} disabled={!canDelegate} onChange={(e) => setAssigneeId(e.target.value)}>
-              {people.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-            </select>
+            <SelectField value={assigneeId} disabled={!canDelegate} onChange={setAssigneeId} options={people.map(userOption)} />
           </Field>
           <Field label={tx('Repeats', 'Se repite')}>
-            <select className="input" value={recurrence} disabled={!due} onChange={(e) => setRecurrence(e.target.value as TaskRecurrence)}>
-              {TASK_RECURRENCES.map((r) => <option key={r} value={r}>{tx(...RECURRENCE_LABELS[r])}</option>)}
-            </select>
+            <SelectField value={recurrence} disabled={!due} onChange={(v) => setRecurrence(v as TaskRecurrence)} options={TASK_RECURRENCES.map((r) => ({ value: r, label: tx(...RECURRENCE_LABELS[r]), icon: <Repeat2Icon /> }))} />
           </Field>
         </div>
         <Field label={tx('About', 'Sobre')}>
-          {record ? (
-            <div className="row"><Chip label={record.name} onRemove={() => setRecord(null)} /></div>
-          ) : (
-            <div className="stack tight">
-              <select className="input" value={objectKey ?? ''} onChange={(e) => setObjectKey((e.target.value || null) as WorkLinkObject | null)}>
-                <option value="">{tx('Nothing in particular', 'Nada en concreto')}</option>
-                <option value="buyer">{tx('A buyer', 'Un comprador')}</option>
-                <option value="owner">{tx('An owner', 'Un propietario')}</option>
-                <option value="property">{tx('A property', 'Un inmueble')}</option>
-                <option value="deal">{tx('A deal', 'Una operación')}</option>
-              </select>
-              {objectKey && <RecordPicker object={objectKey} onPick={setRecord} />}
-              {missingRecord && <span className="small muted">{tx('Pick the record, or choose “Nothing in particular”.', 'Elige el registro, o «Nada en concreto».')}</span>}
-            </div>
-          )}
+          <div className="stack tight">
+            <Segmented
+              aria-label={tx('About', 'Sobre')}
+              className="flex-wrap"
+              value={objectKey ?? 'none'}
+              onChange={(v) => (setObjectKey(v === 'none' ? null : (v as WorkLinkObject)), setRecord(null))}
+              options={[
+                { value: 'none', label: tx('Nothing', 'Nada') },
+                { value: 'buyer', label: tx('Buyer', 'Comprador'), icon: <UserIcon /> },
+                { value: 'owner', label: tx('Owner', 'Propietario'), icon: <KeyRoundIcon /> },
+                { value: 'property', label: tx('Property', 'Inmueble'), icon: <HomeIcon /> },
+                { value: 'deal', label: tx('Deal', 'Operación'), icon: <BriefcaseBusinessIcon /> },
+              ]}
+            />
+            {objectKey && <RecordPicker object={objectKey} value={record} onPick={setRecord} onClear={() => setRecord(null)} />}
+            {missingRecord && <span className="small muted">{tx('Pick the record, or choose “Nothing”.', 'Elige el registro, o «Nada».')}</span>}
+          </div>
         </Field>
         <Field label={tx('Details', 'Detalles')}>
           <textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={5000} />

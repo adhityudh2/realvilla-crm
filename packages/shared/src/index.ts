@@ -14,3 +14,4 @@ export * from './notifications';
 export * from './money';
 export * from './saved-views';
 export * from './comments';
+export * from './portable-text';

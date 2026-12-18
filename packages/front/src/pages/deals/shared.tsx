@@ -9,7 +9,8 @@ import { OPTION_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX } from '../../ui';
 import { formatPrice, useLabels } from '../properties/shared';
 import { wallYmd } from '../../lib/zone';
-import { RecordPicker, type LinkLabel } from '../work/shared';
+import { RecordPicker, type LinkLabel, type PickResult } from '../work/shared';
+import { DateTimeField } from '@/components/date-field';
 
 export interface DealRow extends Record<string, unknown> {
   id: string;
@@ -101,8 +102,8 @@ export function NewDealModal({ defaults, onClose }: { defaults?: NewDealDefaults
   const { tx } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [buyer, setBuyer] = useState<LinkLabel | null>(defaults?.buyer ?? null);
-  const [property, setProperty] = useState<LinkLabel | null>(defaults?.property ?? null);
+  const [buyer, setBuyer] = useState<PickResult | null>(defaults?.buyer ?? null);
+  const [property, setProperty] = useState<PickResult | null>(defaults?.property ?? null);
   const [amount, setAmount] = useState('');
   const [expires, setExpires] = useState('');
   const [conditions, setConditions] = useState('');
@@ -129,25 +130,17 @@ export function NewDealModal({ defaults, onClose }: { defaults?: NewDealDefaults
     >
       <div className="stack">
         <Field label={tx('Buyer', 'Comprador')}>
-          {buyer ? (
-            <div className="row"><strong>{buyer.name}</strong>{!defaults?.buyer && <button className="btn ghost small" onClick={() => setBuyer(null)}>{tx('Change', 'Cambiar')}</button>}</div>
-          ) : (
-            <RecordPicker object="buyer" onPick={setBuyer} />
-          )}
+          <RecordPicker object="buyer" value={buyer} onPick={setBuyer} disabled={!!defaults?.buyer} onClear={defaults?.buyer ? undefined : () => setBuyer(null)} placeholder={tx('Search the buyers', 'Busca un comprador')} />
         </Field>
         <Field label={tx('Property', 'Inmueble')}>
-          {property ? (
-            <div className="row"><strong>{property.name}</strong>{!defaults?.property && <button className="btn ghost small" onClick={() => setProperty(null)}>{tx('Change', 'Cambiar')}</button>}</div>
-          ) : (
-            <RecordPicker object="property" onPick={setProperty} />
-          )}
+          <RecordPicker object="property" value={property} onPick={setProperty} disabled={!!defaults?.property} onClear={defaults?.property ? undefined : () => setProperty(null)} placeholder={tx('Search the properties', 'Busca un inmueble')} />
         </Field>
         <div className="grid2">
           <Field label={tx('Offer (€)', 'Oferta (€)')}>
             <input className="input" type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
           <Field label={tx('Offer valid until (optional)', 'Oferta válida hasta (opcional)')}>
-            <input className="input" type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} />
+            <DateTimeField value={expires} onChange={setExpires} clearable />
           </Field>
         </div>
         <Field label={tx('Conditions (optional)', 'Condiciones (opcional)')}>

@@ -85,7 +85,7 @@ export function LogoMark({ size = 24, className }: { size?: number; className?: 
   );
 }
 
-export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
+export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <label className={cn('field', className)}>
       <span>{label}</span>

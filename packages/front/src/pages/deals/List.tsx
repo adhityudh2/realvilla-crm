@@ -14,7 +14,6 @@ import { StatCard, StatGrid } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -25,6 +24,7 @@ import { ErrorAlert, Loading, useToast } from '../../ui';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { DealStageBadge, DeadlineCell, NewDealModal, dealPrice, useDealStages, useOptionLabel, type DealRow } from './shared';
 import { useOpenFromUrl } from '../../hooks/use-open-from-url';
+import { DateField } from '@/components/date-field';
 
 function Board({ items }: { items: DealRow[] }) {
   const { tx, locale } = useI18n();
@@ -140,11 +140,11 @@ function Commissions() {
       <div className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
         <div className="grid gap-1.5">
           <Label htmlFor="com-from">{tx('From', 'Desde')}</Label>
-          <Input id="com-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-auto" />
+          <DateField id="com-from" value={from} onChange={setFrom} className="w-44" />
         </div>
         <div className="grid gap-1.5">
           <Label htmlFor="com-to">{tx('To', 'Hasta')}</Label>
-          <Input id="com-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-auto" />
+          <DateField id="com-to" value={to} onChange={setTo} min={from || undefined} className="w-44" />
         </div>
         <p className="basis-full text-xs text-muted-foreground sm:basis-auto sm:flex-1">
           {tx('By deed date, or last change for deals not yet completed.', 'Por fecha de escritura, o último cambio si aún no se ha escriturado.')}

@@ -1,9 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { DOCUMENT_TEMPLATE_KIND_LABELS, type DocumentObject, type DocumentTemplateKind, type DocumentTemplateView } from '@realvilla/shared';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { FilePlus2Icon, Settings2Icon } from 'lucide-react';
 import { api, ApiError } from '../../api';
+import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
+import { SelectField } from '@/components/select-field';
+import { TEMPLATE_KIND_ICON } from '@/components/list-options';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 /** The document type a filled template is saved as. */
 const CATEGORY: Record<DocumentTemplateKind, string> = {
@@ -51,6 +59,7 @@ const printText = (title: string, text: string) => {
 export function FromTemplateModal({ objectKey, recordId, canSave, onClose, onSaved }: { objectKey: DocumentObject; recordId: string; canSave: boolean; onClose: () => void; onSaved: () => void }) {
   const { tx, pick } = useI18n();
   const toast = useToast();
+  const manage = useSession().flag('settings.manage');
   const templates = useQuery({ queryKey: ['document-templates', objectKey], queryFn: () => api.get<DocumentTemplateView[]>(`/document-templates?context=${objectKey}`) });
   const [templateId, setTemplateId] = useState('');
   const [title, setTitle] = useState('');
@@ -93,8 +102,17 @@ export function FromTemplateModal({ objectKey, recordId, canSave, onClose, onSav
       footer={
         text ? (
           <>
-            <button className="btn" onClick={() => printText(title, text)}>{tx('Print', 'Imprimir')}</button>
-            {canSave && <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? tx('Saving…', 'Guardando…') : tx('Save as PDF in documents', 'Guardar como PDF en documentos')}</button>}
+            {manage && (
+              <Button variant="ghost" asChild>
+                <Link to="/settings/document-templates">
+                  <Settings2Icon />
+                  {tx('Manage templates', 'Gestionar plantillas')}
+                </Link>
+              </Button>
+            )}
+            <span className="flex-1" />
+            <Button variant="outline" onClick={() => printText(title, text)}>{tx('Print', 'Imprimir')}</Button>
+            {canSave && <Button disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? tx('Saving…', 'Guardando…') : tx('Save as PDF in documents', 'Guardar como PDF en documentos')}</Button>}
           </>
         ) : undefined
       }
@@ -103,24 +121,53 @@ export function FromTemplateModal({ objectKey, recordId, canSave, onClose, onSav
         {templates.isLoading ? (
           <Loading />
         ) : templates.data?.length ? (
-          <Field label={tx('Template', 'Plantilla')}>
-            <select
-              className="input"
+          <Field
+            label={tx('Template', 'Plantilla')}
+            hint={
+              manage ? (
+                <Link className="underline underline-offset-2" to={`/settings/document-templates?new=${objectKey}`}>
+                  {tx('Make a new template', 'Crear una plantilla nueva')}
+                </Link>
+              ) : undefined
+            }
+          >
+            <SelectField
               value={templateId}
-              onChange={(e) => {
-                setTemplateId(e.target.value);
+              placeholder={tx('Choose a template', 'Elige una plantilla')}
+              searchable
+              onChange={(v) => {
+                setTemplateId(v);
                 setText('');
-                if (e.target.value) fill.mutate(e.target.value);
+                if (v) fill.mutate(v);
               }}
-            >
-              <option value="">{tx('Choose…', 'Elige…')}</option>
-              {templates.data.map((t) => (
-                <option key={t.id} value={t.id}>{t.name} · {pick(DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].en, DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].es)}</option>
-              ))}
-            </select>
+              options={templates.data.map((t) => ({
+                value: t.id,
+                label: t.name,
+                icon: TEMPLATE_KIND_ICON[t.kind],
+                description: `${pick(DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].en, DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].es)} · ${t.locale === 'es' ? 'Español' : 'English'}${t.isSample ? ` · ${tx('sample wording', 'texto de ejemplo')}` : ''}`,
+              }))}
+            />
           </Field>
         ) : (
-          <p className="muted small">{tx('There are no templates for this kind of record yet. An admin adds them in Settings, Document templates.', 'Aún no hay plantillas para este tipo de ficha. Un administrador las añade en Ajustes, Plantillas de documentos.')}</p>
+          <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-8 text-center">
+            <FilePlus2Icon className="size-8 text-muted-foreground" />
+            <div className="flex flex-col gap-1">
+              <p className="font-medium">{tx('No templates for this kind of record yet', 'Aún no hay plantillas para este tipo de ficha')}</p>
+              <p className="max-w-md text-sm text-muted-foreground">
+                {manage
+                  ? tx('Write the text once with merge fields such as the buyer’s name or the price, and the CRM fills them in from this record.', 'Escribe el texto una vez con campos como el nombre del comprador o el precio, y el CRM los rellena desde esta ficha.')
+                  : tx('An admin makes templates in Settings, Document templates. Ask one to add the one you need.', 'Un administrador crea las plantillas en Ajustes, Plantillas de documentos. Pídele la que necesites.')}
+              </p>
+            </div>
+            {manage && (
+              <Button asChild>
+                <Link to={`/settings/document-templates?new=${objectKey}`}>
+                  <FilePlus2Icon />
+                  {tx('New template', 'Nueva plantilla')}
+                </Link>
+              </Button>
+            )}
+          </div>
         )}
         {fill.isPending && <Loading />}
         {sample && text && (
@@ -129,10 +176,10 @@ export function FromTemplateModal({ objectKey, recordId, canSave, onClose, onSav
         {text && (
           <>
             <Field label={tx('Title', 'Título')}>
-              <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+              <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
             </Field>
             <Field label={tx('Text', 'Texto')} hint={tx('Blank lines (____) are for details the record does not have; fill them here or by hand.', 'Las líneas en blanco (____) son datos que la ficha no tiene; rellénalas aquí o a mano.')}>
-              <textarea className="input mono-text" rows={18} value={text} onChange={(e) => setText(e.target.value)} />
+              <Textarea className="min-h-80 font-mono text-xs leading-relaxed" rows={18} value={text} onChange={(e) => setText(e.target.value)} />
             </Field>
           </>
         )}

@@ -1,4 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { HomeIcon } from 'lucide-react';
+import { DateField } from '../../components/date-field';
+import { Segmented, SelectField } from '../../components/select-field';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
@@ -59,20 +62,14 @@ export function OwnerReportModal({ ownerId, defaultLocale, canSend, onClose }: {
     >
       <div className="stack">
         <div className="row">
-          <Field label={tx('From', 'Desde')}><input className="input" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></Field>
-          <Field label={tx('To', 'Hasta')}><input className="input" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
+          <Field label={tx('From', 'Desde')}><DateField clearable={false} value={from} max={to} onChange={(v) => v && setFrom(v)} /></Field>
+          <Field label={tx('To', 'Hasta')}><DateField clearable={false} value={to} min={from} onChange={(v) => v && setTo(v)} /></Field>
           <Field label={tx('Language', 'Idioma')}>
-            <select className="input" value={locale} onChange={(e) => setLocale(e.target.value as 'en' | 'es')}>
-              <option value="es">Español</option>
-              <option value="en">English</option>
-            </select>
+            <Segmented value={locale} onChange={setLocale} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} />
           </Field>
           {all.length > 1 && (
             <Field label={tx('Property', 'Inmueble')}>
-              <select className="input" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
-                <option value="">{tx('All their properties', 'Todos sus inmuebles')}</option>
-                {all.map((p) => <option key={p.id} value={p.id}>{p.reference}</option>)}
-              </select>
+              <SelectField value={propertyId} onChange={setPropertyId} emptyLabel={tx('All their properties', 'Todos sus inmuebles')} options={all.map((p) => ({ value: p.id, label: p.reference, icon: <HomeIcon /> }))} />
             </Field>
           )}
         </div>

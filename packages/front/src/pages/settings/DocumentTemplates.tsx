@@ -9,7 +9,9 @@ import {
   type DocumentTemplateView,
   type TemplateContext,
 } from '@realvilla/shared';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { TEMPLATE_KIND_ICON } from '@/components/list-options';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
@@ -21,7 +23,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { PlusIcon } from 'lucide-react';
+import { CopyIcon, FilePlus2Icon, PlusIcon } from 'lucide-react';
 import { SettingsHeader } from './Layout';
 
 const CONTEXT_LABELS: Record<TemplateContext, { en: string; es: string }> = {
@@ -38,6 +40,18 @@ export function DocumentTemplatesPage() {
   const { tx, pick } = useI18n();
   const q = useQuery({ queryKey: ['document-templates', 'all'], queryFn: () => api.get<DocumentTemplateView[]>('/document-templates') });
   const [editing, setEditing] = useState<Draft | null>(null);
+  const [params, setParams] = useSearchParams();
+  const blank = (context: TemplateContext = 'property'): Draft => ({ name: '', kind: 'other', context, locale: 'es', body: '', isActive: true });
+  // A link from a record's "Create from a template" opens a new template for that kind of record.
+  useEffect(() => {
+    const wanted = params.get('new');
+    if (wanted === null) return;
+    setEditing(blank((TEMPLATE_CONTEXTS as readonly string[]).includes(wanted) ? (wanted as TemplateContext) : 'property'));
+    setParams((p) => {
+      p.delete('new');
+      return p;
+    }, { replace: true });
+  }, [params, setParams]);
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeader
@@ -47,7 +61,7 @@ export function DocumentTemplatesPage() {
           'Los agentes las rellenan desde la sección Documentos de una ficha, revisan el texto y lo imprimen o lo guardan como PDF. El texto legal lo aporta el abogado de la agencia.',
         )}
         action={
-          <Button onClick={() => setEditing({ name: '', kind: 'other', context: 'property', locale: 'es', body: '', isActive: true })}>
+          <Button onClick={() => setEditing(blank())}>
             <PlusIcon />
             {tx('New template', 'Nueva plantilla')}
           </Button>
@@ -56,6 +70,21 @@ export function DocumentTemplatesPage() {
       <ErrorAlert error={q.error} />
       {q.isLoading ? (
         <Loading />
+      ) : !q.data?.length ? (
+        <Card className="items-center gap-3 px-6 py-10 text-center">
+          <FilePlus2Icon className="size-9 text-muted-foreground" />
+          <p className="font-medium">{tx('No document templates yet', 'Aún no hay plantillas de documentos')}</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            {tx(
+              'Pick what the template is for, write the text, and click merge fields to drop in details such as the buyer’s name or the price. Agents then fill it from a record in one click.',
+              'Elige para qué es la plantilla, escribe el texto y haz clic en los campos para insertar datos como el nombre del comprador o el precio. Después los agentes la rellenan desde una ficha con un clic.',
+            )}
+          </p>
+          <Button onClick={() => setEditing(blank())}>
+            <PlusIcon />
+            {tx('New template', 'Nueva plantilla')}
+          </Button>
+        </Card>
       ) : (
         <Card className="gap-0 overflow-hidden py-0">
           <Table>
@@ -64,20 +93,36 @@ export function DocumentTemplatesPage() {
                 <TableHead className="pl-4">{tx('Name', 'Nombre')}</TableHead>
                 <TableHead>{tx('Kind', 'Tipo')}</TableHead>
                 <TableHead className="max-md:hidden">{tx('Filled from', 'Se rellena desde')}</TableHead>
-                <TableHead className="pr-4">{tx('Language', 'Idioma')}</TableHead>
+                <TableHead>{tx('Language', 'Idioma')}</TableHead>
+                <TableHead className="w-12 pr-4" />
               </TableRow>
             </TableHeader>
             <TableBody>
               {q.data?.map((t) => (
                 <TableRow key={t.id} className="cursor-pointer" onClick={() => setEditing({ ...t })}>
                   <TableCell className="pl-4 whitespace-normal">
+                    <span className="mr-2 inline-flex size-7 items-center justify-center rounded-md bg-muted align-middle text-muted-foreground [&_svg]:size-4">{TEMPLATE_KIND_ICON[t.kind]}</span>
                     <span className="font-medium">{t.name}</span>
                     {t.isSample && <Badge variant="warning" className="ml-2">{tx('Sample wording', 'Texto de ejemplo')}</Badge>}
                     {!t.isActive && <Badge variant="secondary" className="ml-2">{tx('Hidden', 'Oculta')}</Badge>}
                   </TableCell>
                   <TableCell>{pick(DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].en, DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].es)}</TableCell>
                   <TableCell className="max-md:hidden">{pick(CONTEXT_LABELS[t.context].en, CONTEXT_LABELS[t.context].es)}</TableCell>
-                  <TableCell className="pr-4">{t.locale.toUpperCase()}</TableCell>
+                  <TableCell>{t.locale.toUpperCase()}</TableCell>
+                  <TableCell className="pr-4">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={tx('Duplicate', 'Duplicar')}
+                      title={tx('Duplicate', 'Duplicar')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditing({ name: `${t.name} (${tx('copy', 'copia')})`.slice(0, 120), kind: t.kind, context: t.context, locale: t.locale, body: t.body, isActive: t.isActive });
+                      }}
+                    >
+                      <CopyIcon />
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
