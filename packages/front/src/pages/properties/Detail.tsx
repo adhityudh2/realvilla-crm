@@ -4,7 +4,7 @@ import { MultiSelectField, Segmented, SelectField, TriToggle } from '@/component
 import { UserSelect } from '@/components/record-select';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { RecordCrumb } from '@/components/record-crumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
@@ -836,13 +836,7 @@ export function PropertyDetailPage() {
   return (
     <div className="page">
       <UnsavedChangesGuard dirty={dirty} />
-      <Breadcrumb className="mb-2">
-        <BreadcrumbList>
-          <BreadcrumbItem><BreadcrumbLink asChild><Link to="/properties">{tx('Properties', 'Inmuebles')}</Link></BreadcrumbLink></BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem><BreadcrumbPage className="font-sans tabular-nums">{p.reference}</BreadcrumbPage></BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
+      <RecordCrumb to="/properties" parent={tx('Properties', 'Inmuebles')} current={p.reference} currentClassName="font-sans tabular-nums" />
 
       <div className="grid gap-x-6 gap-y-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* Hero: the photo, what it is and what it costs; the rest sits in "…" (audit, rules 1 and 8). */}

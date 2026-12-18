@@ -1,6 +1,6 @@
 import { BathIcon, BedDoubleIcon, BuildingIcon, EuroIcon, FileTextIcon, HomeIcon, ListChecksIcon, MapPinIcon, MergeIcon, PencilIcon, RulerIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
-import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { RecordCrumb } from '@/components/record-crumb';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -339,13 +339,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   return (
     <div className="page">
       <UnsavedChangesGuard dirty={dirty} />
-      <Breadcrumb className="mb-2">
-        <BreadcrumbList>
-          <BreadcrumbItem><BreadcrumbLink asChild><Link to={conf.path}>{tx(conf.many[0], conf.many[1])}</Link></BreadcrumbLink></BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem><BreadcrumbPage>{name}</BreadcrumbPage></BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
+      <RecordCrumb to={conf.path} parent={tx(conf.many[0], conf.many[1])} current={name} />
 
       {/* Header: who, where they are, one way to reach them; everything else in "…" (audit, rule 1). */}
       <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
