@@ -1,3 +1,4 @@
+import { SortTh, useSort } from '@/components/sort';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
@@ -22,6 +23,16 @@ export function AdvisorHome() {
     queryKey: ['contacts', 'buyer', 'advisor-home'],
     queryFn: () => api.get<{ items: AdvisorRow[]; total: number }>('/contacts/buyers?pageSize=200&sort=updated'),
   });
+  const rows = useSort(q.data?.items ?? [], {
+    name: (b) => b.name,
+    stage: (b) => b.stage,
+    mortgage: (b) => b.mortgageStatus,
+    budget: (b) => b.maxBudget,
+    agent: (b) => {
+      const u = directory.data?.find((x) => x.id === b.responsibleUserId);
+      return u ? `${u.firstName} ${u.lastName}` : '';
+    },
+  });
   if (!me) return null;
   const agent = (id: string | null) => {
     const u = directory.data?.find((x) => x.id === id);
@@ -45,15 +56,15 @@ export function AdvisorHome() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>{tx('Buyer', 'Comprador')}</th>
-                    <th>{tx('Stage', 'Etapa')}</th>
-                    <th>{tx('Mortgage', 'Hipoteca')}</th>
-                    <th className="num">{tx('Maximum budget', 'Presupuesto máximo')}</th>
-                    <th>{tx('Agent', 'Agente')}</th>
+                    <SortTh label={tx('Buyer', 'Comprador')} sortKey="name" {...rows} />
+                    <SortTh label={tx('Stage', 'Etapa')} sortKey="stage" {...rows} />
+                    <SortTh label={tx('Mortgage', 'Hipoteca')} sortKey="mortgage" {...rows} />
+                    <SortTh className="num" label={tx('Maximum budget', 'Presupuesto máximo')} sortKey="budget" {...rows} />
+                    <SortTh label={tx('Agent', 'Agente')} sortKey="agent" {...rows} />
                   </tr>
                 </thead>
                 <tbody>
-                  {q.data.items.map((b) => (
+                  {rows.sorted.map((b) => (
                     <tr key={b.id}>
                       <td><Link to={`/buyers/${b.id}`} style={{ fontWeight: 600 }}>{b.name}</Link></td>
                       <td><StageBadge object="buyer" stage={b.stage} /></td>

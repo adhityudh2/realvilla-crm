@@ -111,7 +111,7 @@ const listSchema = z.object({
   minPrice: z.coerce.number().optional(),
   maxPrice: z.coerce.number().optional(),
   website: z.enum(['published', 'not_published', 'error', 'unsent']).optional(),
-  sort: z.enum(['updated', 'reference', 'price_asc', 'price_desc']).optional(),
+  sort: z.string().max(40).optional(),
   page: z.coerce.number().int().optional(),
   pageSize: z.coerce.number().int().optional(),
 });

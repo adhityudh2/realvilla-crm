@@ -59,7 +59,7 @@ const listQuery = (q: Record<string, string | string[] | undefined>) => ({
   needsContact: q.needsContact === 'true' || undefined,
   review: q.review === 'true' || undefined,
   advisorUserId: typeof q.advisorUserId === 'string' ? q.advisorUserId : undefined,
-  sort: (['updated', 'created', 'name'] as const).find((s) => s === q.sort),
+  sort: typeof q.sort === 'string' ? q.sort.slice(0, 40) : undefined,
   page: q.page ? Math.max(Number(q.page) || 1, 1) : 1,
   pageSize: q.pageSize ? Math.min(Math.max(Number(q.pageSize) || 50, 1), 500) : undefined,
 });

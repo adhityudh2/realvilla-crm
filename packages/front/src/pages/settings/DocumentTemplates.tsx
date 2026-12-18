@@ -1,3 +1,4 @@
+import { ariaSort, SortButton, useSort } from '@/components/sort';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   COMMON_MERGE_FIELDS,
@@ -40,6 +41,12 @@ export function DocumentTemplatesPage() {
   const { tx, pick } = useI18n();
   const q = useQuery({ queryKey: ['document-templates', 'all'], queryFn: () => api.get<DocumentTemplateView[]>('/document-templates') });
   const [editing, setEditing] = useState<Draft | null>(null);
+  const tsort = useSort(q.data ?? [], {
+    name: (t) => t.name,
+    kind: (t) => pick(DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].en, DOCUMENT_TEMPLATE_KIND_LABELS[t.kind].es),
+    context: (t) => pick(CONTEXT_LABELS[t.context].en, CONTEXT_LABELS[t.context].es),
+    locale: (t) => t.locale,
+  });
   const [params, setParams] = useSearchParams();
   const blank = (context: TemplateContext = 'property'): Draft => ({ name: '', kind: 'other', context, locale: 'es', body: '', isActive: true });
   // A link from a record's "Create from a template" opens a new template for that kind of record.
@@ -90,15 +97,15 @@ export function DocumentTemplatesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-4">{tx('Name', 'Nombre')}</TableHead>
-                <TableHead>{tx('Kind', 'Tipo')}</TableHead>
-                <TableHead className="max-md:hidden">{tx('Filled from', 'Se rellena desde')}</TableHead>
-                <TableHead>{tx('Language', 'Idioma')}</TableHead>
+                <TableHead className="pl-4" aria-sort={ariaSort(tsort.sort, 'name')}><SortButton label={tx('Name', 'Nombre')} sortKey="name" sort={tsort.sort} onSort={tsort.onSort} /></TableHead>
+                <TableHead aria-sort={ariaSort(tsort.sort, 'kind')}><SortButton label={tx('Kind', 'Tipo')} sortKey="kind" sort={tsort.sort} onSort={tsort.onSort} /></TableHead>
+                <TableHead className="max-md:hidden" aria-sort={ariaSort(tsort.sort, 'context')}><SortButton label={tx('Filled from', 'Se rellena desde')} sortKey="context" sort={tsort.sort} onSort={tsort.onSort} /></TableHead>
+                <TableHead aria-sort={ariaSort(tsort.sort, 'locale')}><SortButton label={tx('Language', 'Idioma')} sortKey="locale" sort={tsort.sort} onSort={tsort.onSort} /></TableHead>
                 <TableHead className="w-12 pr-4" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {q.data?.map((t) => (
+              {tsort.sorted.map((t) => (
                 <TableRow key={t.id} className="cursor-pointer" onClick={() => setEditing({ ...t })}>
                   <TableCell className="pl-4 whitespace-normal">
                     <span className="mr-2 inline-flex size-7 items-center justify-center rounded-md bg-muted align-middle text-muted-foreground [&_svg]:size-4">{TEMPLATE_KIND_ICON[t.kind]}</span>

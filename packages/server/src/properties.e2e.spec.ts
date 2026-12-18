@@ -118,6 +118,14 @@ describe('Phase 1: properties and website sync', () => {
 
     const list = await as('admin').get('/api/properties?sort=reference').expect(200);
     expect(list.body.items.map((p: any) => p.reference)).toEqual(['RV0105', 'RV0099', 'RV0007']);
+    // Any column the table shows can sort the list, either way; a column the server doesn't know is ignored.
+    const byRef = await as('admin').get('/api/properties?sort=title:asc').expect(200);
+    expect(byRef.body.items.map((p: any) => p.reference)).toEqual(['RV0007', 'RV0099', 'RV0105']);
+    const byPrice = (await as('admin').get('/api/properties?sort=price:desc').expect(200)).body.items.map((p: any) => p.price);
+    expect(byPrice.filter((v: number | null) => v !== null)).toEqual([...byPrice.filter((v: number | null) => v !== null)].sort((a, b) => b - a));
+    await as('admin').get('/api/properties?sort=agent:asc').expect(200);
+    await as('admin').get('/api/properties?sort=status:desc').expect(200);
+    await as('admin').get('/api/properties?sort=id;drop:asc').expect(200);
     const p1 = list.body.items.find((p: any) => p.reference === 'RV0105');
     real1 = p1.id;
     const detail = await as('admin').get(`/api/properties/${real1}`).expect(200);

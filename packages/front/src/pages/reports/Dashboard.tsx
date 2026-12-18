@@ -1,3 +1,4 @@
+import { SortTh, useSort } from '@/components/sort';
 import { useQuery } from '@tanstack/react-query';
 import { FUNNEL_LABELS, PERIODS, PERIOD_LABELS, changePercent, type Compared, type Dashboard, type Period, type StageCount } from '@realvilla/shared';
 import { ChevronRightIcon, PrinterIcon, SheetIcon } from 'lucide-react';
@@ -49,6 +50,21 @@ export function DashboardPage() {
   });
   const d = q.data;
   const money = (n: number) => formatPrice(n, locale);
+  const sources = useSort(d?.sources ?? [], {
+    source: (s) => tx(s.label.en, s.label.es),
+    leads: (s) => s.leads,
+    converted: (s) => s.converted,
+    rate: (s) => (s.leads ? s.converted / s.leads : 0),
+  });
+  const team = useSort(d?.team ?? [], {
+    name: (r) => r.name,
+    newLeads: (r) => r.newLeads,
+    overdue: (r) => r.overdueTasks,
+    viewings: (r) => r.viewings,
+    offers: (r) => r.offers,
+    deals: (r) => r.deals,
+    commission: (r) => r.commission,
+  });
   /** Lists open filtered to the agent being looked at, or to the person's own records. */
   const who = d?.agentId ?? (d?.scope === 'own' ? me?.user.id : '') ?? '';
   const agentParam = who ? `agent=${who}` : '';
@@ -242,10 +258,15 @@ export function DashboardPage() {
                     <div className="table-wrap">
                       <table className="table">
                         <thead>
-                          <tr><th>{tx('Source', 'Origen')}</th><th className="num">Leads</th><th className="num">{tx('Converted', 'Convertidos')}</th><th className="num">%</th></tr>
+                          <tr>
+                            <SortTh label={tx('Source', 'Origen')} sortKey="source" {...sources} />
+                            <SortTh className="num" label="Leads" sortKey="leads" {...sources} />
+                            <SortTh className="num" label={tx('Converted', 'Convertidos')} sortKey="converted" {...sources} />
+                            <SortTh className="num" label="%" sortKey="rate" {...sources} />
+                          </tr>
                         </thead>
                         <tbody>
-                          {d.sources.map((s) => (
+                          {sources.sorted.map((s) => (
                             <tr key={s.source}>
                               <td>{s.source === 'unknown' ? tx(s.label.en, s.label.es) : <Link to={listUrl('/buyers', `source=${s.source}`)}>{tx(s.label.en, s.label.es)}</Link>}</td>
                               <td className="num">{s.leads}</td>
@@ -269,17 +290,17 @@ export function DashboardPage() {
                 <table className="table">
                   <thead>
                     <tr>
-                      <th>{tx('Agent', 'Agente')}</th>
-                      <th className="num">{tx('New leads', 'Leads nuevos')}</th>
-                      <th className="num">{tx('Overdue tasks', 'Tareas vencidas')}</th>
-                      <th className="num">{tx('Viewings', 'Visitas')}</th>
-                      <th className="num">{tx('Offers', 'Ofertas')}</th>
-                      <th className="num">{tx('Deals closed', 'Operaciones cerradas')}</th>
-                      {d.commissions && <th className="num">{tx('Commission', 'Comisión')}</th>}
+                      <SortTh label={tx('Agent', 'Agente')} sortKey="name" {...team} />
+                      <SortTh className="num" label={tx('New leads', 'Leads nuevos')} sortKey="newLeads" {...team} />
+                      <SortTh className="num" label={tx('Overdue tasks', 'Tareas vencidas')} sortKey="overdue" {...team} />
+                      <SortTh className="num" label={tx('Viewings', 'Visitas')} sortKey="viewings" {...team} />
+                      <SortTh className="num" label={tx('Offers', 'Ofertas')} sortKey="offers" {...team} />
+                      <SortTh className="num" label={tx('Deals closed', 'Operaciones cerradas')} sortKey="deals" {...team} />
+                      {d.commissions && <SortTh className="num" label={tx('Commission', 'Comisión')} sortKey="commission" {...team} />}
                     </tr>
                   </thead>
                   <tbody>
-                    {d.team.map((r) => (
+                    {team.sorted.map((r) => (
                       <tr key={r.userId}>
                         <td>
                           <button className="link-button" onClick={() => set({ agent: r.userId })}>

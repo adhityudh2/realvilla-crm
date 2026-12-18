@@ -329,6 +329,7 @@ describe('Phase 2: buyers, owners and website leads', () => {
       [{ field: 'receipt', name: 'receipt.pdf', data: PDF }],
     ).expect(200);
     const list = await as('manager').get('/api/leads/submissions?form=offer').expect(200);
+    for (const col of ['from', 'result', 'form', 'agent', 'received']) await as('manager').get(`/api/leads/submissions?sort=${col}:asc`).expect(200);
     const sub = list.body.items.find((s: any) => s.id === res.body.submissionId);
     expect(sub).toMatchObject({ files: 1, recordName: 'Klaus Weber' });
     const full = await as('admin').get(`/api/leads/submissions/${sub.id}`).expect(200);
@@ -421,5 +422,20 @@ describe('Phase 2: buyers, owners and website leads', () => {
     const carmen = await db.getRepository(Buyer).findOneByOrFail({ emailNormalized: 'carmen@example.com' });
     expect(carmen).toMatchObject({ firstName: 'Carmen', lastName: 'Ruiz', maxBudget: 250000, responsibleUserId: userId.agent, leadSource: 'import' });
     await as('admin').post(`/api/imports/job/${up.body.id}/run`, options).expect(400);
+  });
+
+  it('sorts buyers by any column of the table, either way', async () => {
+    const repo = db.getRepository(Buyer);
+    await repo.save([
+      repo.create({ firstName: 'Sort', lastName: 'Low', maxBudget: 100000, stage: 'new_lead', responsibleUserId: userId.agent }),
+      repo.create({ firstName: 'Sort', lastName: 'High', maxBudget: 900000, stage: 'qualified', responsibleUserId: userId.agent }),
+    ]);
+    const names = async (sort: string) =>
+      ((await as('admin').get(`/api/contacts/buyers?q=Sort&sort=${sort}`).expect(200)).body.items as any[]).map((b) => b.name);
+    expect(await names('budget:desc')).toEqual(['Sort High', 'Sort Low']);
+    expect(await names('budget:asc')).toEqual(['Sort Low', 'Sort High']);
+    expect(await names('stage:asc')).toEqual(['Sort Low', 'Sort High']);
+    expect(await names('name:asc')).toEqual(['Sort High', 'Sort Low']);
+    for (const s of ['agent:asc', 'created:desc', 'updated:asc', 'nonsense:asc']) await as('admin').get(`/api/contacts/buyers?sort=${s}`).expect(200);
   });
 });

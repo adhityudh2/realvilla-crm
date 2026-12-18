@@ -1,3 +1,4 @@
+import { ariaSort, SortButton, useSort } from '@/components/sort';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api';
@@ -159,6 +160,16 @@ export function UsersPage() {
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api.get<Role[]>('/roles') });
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
+  const { sorted, sort, onSort } = useSort(users.data ?? [], {
+    name: (u) => `${u.firstName} ${u.lastName}`,
+    role: (u) => {
+      const r = roles.data?.find((x) => x.id === u.roleId);
+      return r ? pick(r.nameEn, r.nameEs) : '';
+    },
+    status: (u) => u.status,
+    twoStep: (u) => u.totpEnabled,
+    login: (u) => u.lastLoginAt,
+  });
   if (users.isLoading || roles.isLoading) return <Loading />;
   const roleName = (id: string) => {
     const r = roles.data?.find((x) => x.id === id);
@@ -166,7 +177,6 @@ export function UsersPage() {
   };
   const status = (u: User) =>
     u.status === 'active' ? <Badge variant="success">{tx('Active', 'Activo')}</Badge> : u.status === 'invited' ? <Badge variant="warning">{tx('Invited', 'Invitado')}</Badge> : <Badge variant="secondary">{tx('Deactivated', 'Desactivado')}</Badge>;
-  const list = users.data ?? [];
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeader
@@ -184,15 +194,15 @@ export function UsersPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="pl-4">{tx('Name', 'Nombre')}</TableHead>
-              <TableHead>{tx('Role', 'Rol')}</TableHead>
-              <TableHead>{tx('Status', 'Estado')}</TableHead>
-              <TableHead className="max-md:hidden">{tx('Two-step', 'Dos pasos')}</TableHead>
-              <TableHead className="pr-4 max-md:hidden">{tx('Last sign-in', 'Último acceso')}</TableHead>
+              <TableHead className="pl-4" aria-sort={ariaSort(sort, 'name')}><SortButton label={tx('Name', 'Nombre')} sortKey="name" sort={sort} onSort={onSort} /></TableHead>
+              <TableHead aria-sort={ariaSort(sort, 'role')}><SortButton label={tx('Role', 'Rol')} sortKey="role" sort={sort} onSort={onSort} /></TableHead>
+              <TableHead aria-sort={ariaSort(sort, 'status')}><SortButton label={tx('Status', 'Estado')} sortKey="status" sort={sort} onSort={onSort} /></TableHead>
+              <TableHead className="max-md:hidden" aria-sort={ariaSort(sort, 'twoStep')}><SortButton label={tx('Two-step', 'Dos pasos')} sortKey="twoStep" sort={sort} onSort={onSort} /></TableHead>
+              <TableHead className="pr-4 max-md:hidden" aria-sort={ariaSort(sort, 'login')}><SortButton label={tx('Last sign-in', 'Último acceso')} sortKey="login" sort={sort} onSort={onSort} /></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {list.map((u) => (
+            {sorted.map((u) => (
               <TableRow key={u.id} className="cursor-pointer" onClick={() => setEditing(u)}>
                 <TableCell className="pl-4">
                   <div className="flex items-center gap-3">

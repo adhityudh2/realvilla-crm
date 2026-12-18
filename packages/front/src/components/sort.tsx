@@ -90,3 +90,20 @@ export function SortButton({ label, sortKey, sort, onSort, align }: { label: Rea
 /** aria-sort for a th, so screen readers say how the column is sorted. */
 export const ariaSort = (sort: SortState | null, key: string): 'ascending' | 'descending' | undefined =>
   sort?.key === key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined;
+
+/** A column sort kept in the address, as `column:asc` or `column:desc`, which is what the server reads too. */
+export const parseSortParam = (v: string | null | undefined): SortState | null => {
+  const [key, dir] = (v ?? '').split(':');
+  return key && (dir === 'asc' || dir === 'desc') ? { key, dir } : null;
+};
+export const sortParam = (s: SortState | null): string => (s ? `${s.key}:${s.dir}` : '');
+
+/** A sortable heading for the plain tables in reports. */
+export function SortTh({ label, sortKey, sort, onSort, className }: { label: ReactNode; sortKey: string; sort: SortState | null; onSort: (key: string) => void; className?: string }) {
+  const right = className?.split(' ').includes('num');
+  return (
+    <th className={className} aria-sort={ariaSort(sort, sortKey)}>
+      <SortButton label={label} sortKey={sortKey} sort={sort} onSort={onSort} align={right ? 'right' : undefined} />
+    </th>
+  );
+}

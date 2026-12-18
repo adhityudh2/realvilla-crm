@@ -22,7 +22,7 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, useToast } from '../../ui';
 import { formatPrice, useDirectory } from '../properties/shared';
-import { DealStageBadge, DeadlineCell, NewDealModal, dealPrice, useDealStages, useOptionLabel, type DealRow } from './shared';
+import { DealStageBadge, DeadlineCell, NewDealModal, dealPrice, nextDeadline, useDealStages, useOptionLabel, type DealRow } from './shared';
 import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 import { DateField } from '@/components/date-field';
 
@@ -91,12 +91,15 @@ function Commissions() {
   const [to, setTo] = useState(`${year}-12-31`);
   const q = useQuery({ queryKey: ['deals', 'commissions', from, to], queryFn: () => api.get<{ items: DealRow[]; totals: { net: number; mine: number } }>(`/deals/commissions?from=${from}&to=${to}`) });
   const money = (n: number | undefined) => formatPrice(n ?? 0, locale);
+  const { stages: stageList } = useDealStages();
+  const stageOrder = (k: string) => stageList.findIndex((s) => s.key === k);
   const byStatus = (s: string) => (q.data?.items ?? []).filter((d) => (d.commissionStatus ?? 'expected') === s).reduce((t, d) => t + (d.commission?.net ?? 0), 0);
   const columns: Column<DealRow>[] = [
     {
       key: 'deal',
       header: tx('Deal', 'Operación'),
       mobile: 'title',
+      sort: (d) => d.title,
       cell: (d) => (
         <div className="min-w-0">
           <div className="font-medium">{d.title}</div>
@@ -104,12 +107,13 @@ function Commissions() {
         </div>
       ),
     },
-    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (d) => <DealStageBadge stage={d.stage} /> },
-    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'meta', className: 'tabular-nums', cell: (d) => money(d.commission?.price) },
+    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', sort: (d) => stageOrder(d.stage), cell: (d) => <DealStageBadge stage={d.stage} /> },
+    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'meta', className: 'tabular-nums', sort: (d) => d.commission?.price, cell: (d) => money(d.commission?.price) },
     {
       key: 'fees',
       header: tx('Fees', 'Honorarios'),
       align: 'right',
+      sort: (d) => d.commission?.net,
       mobile: 'line',
       className: 'tabular-nums font-medium',
       // A deal with no fee is usually a form left half filled, so it should not pass as a real zero.
@@ -127,6 +131,7 @@ function Commissions() {
       header: tx('Status', 'Estado'),
       mobile: 'meta',
       className: 'text-[13px]',
+      sort: (d) => (d.commissionStatus as string) ?? 'expected',
       cell: (d) => {
         const status = (d.commissionStatus as string) ?? 'expected';
         // A completed sale whose fee is still "expected" is the one to invoice next.
@@ -218,6 +223,7 @@ export function DealsPage() {
       key: 'property',
       header: tx('Property', 'Inmueble'),
       mobile: 'title',
+      sort: (d) => d.property?.reference ?? d.title,
       cell: (d) => (
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 font-medium">
@@ -228,13 +234,14 @@ export function DealsPage() {
         </div>
       ),
     },
-    { key: 'buyer', header: tx('Buyer', 'Comprador'), mobile: 'line', className: 'text-[13px]', cell: (d) => d.buyerName || <span className="text-muted-foreground">—</span> },
-    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (d) => <DealStageBadge stage={d.stage} /> },
-    { key: 'deadline', header: tx('Next deadline', 'Próximo plazo'), mobile: 'meta', className: 'text-[13px]', cell: (d) => <DeadlineCell d={d} /> },
+    { key: 'buyer', header: tx('Buyer', 'Comprador'), mobile: 'line', sort: (d) => d.buyerName, className: 'text-[13px]', cell: (d) => d.buyerName || <span className="text-muted-foreground">—</span> },
+    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', sort: (d) => labels.stages.findIndex((s) => s.key === d.stage), cell: (d) => <DealStageBadge stage={d.stage} /> },
+    { key: 'deadline', header: tx('Next deadline', 'Próximo plazo'), mobile: 'meta', sort: (d) => nextDeadline(d)?.days, className: 'text-[13px]', cell: (d) => <DeadlineCell d={d} /> },
     {
       key: 'price',
       header: tx('Price', 'Precio'),
       align: 'right',
+      sort: (d) => dealPrice(d),
       className: 'tabular-nums lining-nums font-medium',
       cell: (d) => (dealPrice(d) !== null ? formatPrice(dealPrice(d), locale) : ''),
     },
@@ -243,6 +250,7 @@ export function DealsPage() {
       header: tx('Agent', 'Agente'),
       hideBelow: 'lg',
       className: 'text-[13px]',
+      sort: (d) => d.responsibleName,
       cell: (d) => d.responsibleName || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span>,
     },
   ];

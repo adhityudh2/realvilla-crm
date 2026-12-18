@@ -1,3 +1,5 @@
+import { nextSort, parseSortParam, sortParam } from '@/components/sort';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
@@ -226,6 +228,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   const [creating, setCreating] = useState(false);
   useOpenFromUrl(() => setCreating(true), can(object, 'create'));
   const view = params.get('view') === 'board' ? 'board' : 'list';
+  const mobile = useIsMobile();
   const filters = {
     q: params.get('q') ?? '',
     stage: params.get('stage') ?? '',
@@ -348,6 +351,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
       key: 'name',
       header: tx('Name', 'Nombre'),
       mobile: 'title',
+      sort: true,
       cell: (c) => (
         <div className="flex min-w-0 flex-col">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -363,7 +367,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         </div>
       ),
     },
-    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (c) => <StageBadge object={object} stage={c.stage} /> },
+    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', sort: true, cell: (c) => <StageBadge object={object} stage={c.stage} /> },
     {
       key: 'next',
       header: tx('Next step', 'Próximo paso'),
@@ -386,9 +390,9 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         ),
     },
     ...(object === 'buyer'
-      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, className: 'tabular-nums', cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
+      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, sort: true as const, className: 'tabular-nums', cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
       : []),
-    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (c) => agent(c.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', sort: true, className: 'text-[13px]', cell: (c) => agent(c.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
   ];
   // Ready-made views as tabs (audit, "Compradores/Propietarios"). Each sets the same three filters.
   const viewKeys = ['agent', 'needsContact', 'review'] as const;
@@ -454,7 +458,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         active={active}
         onClear={clearFilters}
         sort={
-          view === 'list' && (
+          view === 'list' && mobile && (
             <SelectField
               size="default"
               className="w-auto min-w-0"
@@ -540,6 +544,8 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           columns={columns}
           rowKey={(c) => c.id}
           href={(c) => `${OBJECTS[object].path}/${c.id}`}
+          sort={parseSortParam(filters.sort)}
+          onSort={(key) => set('sort', sortParam(nextSort(parseSortParam(filters.sort), key)))}
           footer={<Pager page={filters.page} pages={pages} onPage={(p) => set('page', String(p))} label={(p, n) => tx(`Page ${p} of ${n}`, `Página ${p} de ${n}`)} />}
           selection={
             canAssign || canExport || can(object, 'edit')

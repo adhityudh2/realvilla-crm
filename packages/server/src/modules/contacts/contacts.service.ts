@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { orderByExpression, parseSort } from '../../common/sort';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   AccessContext,
@@ -87,6 +88,8 @@ const SYSTEM_FIELDS = [
   'updatedAt',
 ] as const;
 
+const CONTACT_SORT_COLUMNS = ['name', 'stage', 'budget', 'agent', 'created', 'updated'] as const;
+
 export interface ContactInput {
   [field: string]: unknown;
   custom?: Record<string, unknown>;
@@ -106,7 +109,8 @@ export interface ContactListQuery {
   needsContact?: boolean;
   review?: boolean;
   advisorUserId?: string;
-  sort?: 'updated' | 'created' | 'name';
+  /** updated, created, name, or a column and direction such as `budget:desc`. */
+  sort?: string;
   page?: number;
   pageSize?: number;
 }
@@ -306,16 +310,28 @@ export class ContactsService {
       const first = await this.firstStage(object);
       qb.andWhere('c.stage = :first AND c.contacted_at IS NULL', { first: first?.key });
     }
-    switch (q.sort) {
-      case 'created':
-        qb.orderBy('c.created_at', 'DESC');
-        break;
-      case 'name':
-        qb.orderBy('LOWER(c.first_name)', 'ASC').addOrderBy('LOWER(c.last_name)', 'ASC');
-        break;
-      default:
-        qb.orderBy('c.updated_at', 'DESC');
-    }
+    const column = parseSort(q.sort, CONTACT_SORT_COLUMNS);
+    if (column) {
+      const expr = {
+        name: `LOWER(c.first_name || ' ' || c.last_name)`,
+        stage: `(SELECT s.position FROM pipeline_stage s JOIN pipeline pl ON pl.id = s.pipeline_id WHERE pl.object_key = '${object}' AND s.key = c.stage)`,
+        budget: object === 'buyer' ? 'c.max_budget' : 'NULL',
+        agent: `(SELECT LOWER(u.first_name || ' ' || u.last_name) FROM "user" u WHERE u.id = c.responsible_user_id)`,
+        created: 'c.created_at',
+        updated: 'c.updated_at',
+      }[column.key];
+      orderByExpression(qb, expr, column.dir, 'c.id');
+    } else
+      switch (q.sort) {
+        case 'created':
+          qb.orderBy('c.created_at', 'DESC');
+          break;
+        case 'name':
+          qb.orderBy('LOWER(c.first_name)', 'ASC').addOrderBy('LOWER(c.last_name)', 'ASC');
+          break;
+        default:
+          qb.orderBy('c.updated_at', 'DESC');
+      }
     const pageSize = Math.min(Math.max(q.pageSize ?? 50, 1), 500);
     const page = Math.max(q.page ?? 1, 1);
     qb.skip((page - 1) * pageSize).take(pageSize);

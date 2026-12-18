@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { orderByExpression, parseSort } from '../../common/sort';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AuditLog } from '../../entities';
@@ -54,10 +55,20 @@ export class AuditService {
     action?: string;
     from?: string;
     to?: string;
+    sort?: string;
     page: number;
     pageSize: number;
   }) {
-    const qb = this.repo.createQueryBuilder('a').orderBy('a.id', 'DESC');
+    const qb = this.repo.createQueryBuilder('a');
+    const column = parseSort(q.sort, ['when', 'who', 'what'] as const);
+    if (!column || column.key === 'when') qb.orderBy('a.id', column?.dir ?? 'DESC');
+    else
+      orderByExpression(
+        qb,
+        column.key === 'what' ? 'a.action' : `(SELECT LOWER(u.first_name || ' ' || u.last_name) FROM "user" u WHERE u.id = a.user_id)`,
+        column.dir,
+        'a.id',
+      );
     if (q.userId) qb.andWhere('a.user_id = :userId', { userId: q.userId });
     if (q.objectKey) qb.andWhere('a.object_key = :objectKey', { objectKey: q.objectKey });
     if (q.recordId) qb.andWhere('a.record_id = :recordId', { recordId: q.recordId });

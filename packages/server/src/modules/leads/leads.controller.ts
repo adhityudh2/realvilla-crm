@@ -114,8 +114,8 @@ export class LeadsController {
   constructor(private readonly leads: LeadsService) {}
 
   @Get('submissions')
-  submissions(@Auth() auth: AuthState, @Query('status') status?: string, @Query('form') form?: string, @Query('page') page?: string) {
-    return this.leads.submissions(auth, { status, form, page: page ? Number(page) || 1 : 1 });
+  submissions(@Auth() auth: AuthState, @Query('status') status?: string, @Query('form') form?: string, @Query('page') page?: string, @Query('sort') sort?: string) {
+    return this.leads.submissions(auth, { status, form, sort, page: page ? Number(page) || 1 : 1 });
   }
 
   @Get('submissions/:id')

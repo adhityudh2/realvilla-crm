@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicationBootstrap, OnApplicationShutdown, UnauthorizedException } from '@nestjs/common';
+import { orderByExpression, parseSort } from '../../common/sort';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   AgencySettings,
@@ -539,9 +540,24 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
   // ---------- inbox ----------
 
   /** The website forms received, for managers (and agents, for their own leads). */
-  async submissions(auth: AuthState, q: { status?: string; form?: string; page?: number }) {
+  async submissions(auth: AuthState, q: { status?: string; form?: string; sort?: string; page?: number }) {
     const ctx = auth.access;
-    const qb = this.db.getRepository(WebsiteSubmission).createQueryBuilder('s').orderBy('s.received_at', 'DESC');
+    const qb = this.db.getRepository(WebsiteSubmission).createQueryBuilder('s');
+    const column = parseSort(q.sort, ['from', 'result', 'form', 'agent', 'received'] as const);
+    if (column)
+      orderByExpression(
+        qb,
+        {
+          from: `LOWER(s.payload->>'name')`,
+          result: 's.status',
+          form: 's.form',
+          agent: `(SELECT LOWER(u.first_name || ' ' || u.last_name) FROM "user" u WHERE u.id = s.assigned_user_id)`,
+          received: 's.received_at',
+        }[column.key],
+        column.dir,
+        's.id',
+      );
+    else qb.orderBy('s.received_at', 'DESC');
     const everything = ctx.role.key === SUPER_ADMIN_ROLE_KEY || ctx.role.key === 'manager' || (ctx.role.objects.buyer?.view === 'all' && ctx.role.objects.owner?.view === 'all');
     if (!everything) {
       if (!canDoAny(ctx, 'buyer', 'view') && !canDoAny(ctx, 'owner', 'view')) return { items: [], total: 0, page: 1, pageSize: 50 };
