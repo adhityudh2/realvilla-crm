@@ -57,7 +57,7 @@
   {
     "file": "12-property-detail.png",
     "who": "admin",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
+    "url": "/properties/88cb4e9b-f58a-4785-bfc8-8e9c26302b65"
   },
   {
     "file": "13-buyers-list.png",
@@ -72,7 +72,7 @@
   {
     "file": "15-buyer-detail.png",
     "who": "agent",
-    "url": "/buyers/504b8ff3-7b41-42c2-9810-a7795dee7cc8"
+    "url": "/buyers/a6418c0d-bb42-4ada-9db5-8e74c4c97f2e"
   },
   {
     "file": "16-owners.png",
@@ -120,178 +120,113 @@
     "url": "/calendar"
   },
   {
-    "file": "25-calendar-month.png",
-    "who": "agent",
-    "url": "/calendar"
-  },
-  {
-    "file": "26-calendar-team.png",
+    "file": "25-calendar-team.png",
     "who": "manager",
     "url": "/calendar"
   },
   {
-    "file": "27-appointment-detail.png",
+    "file": "26-appointment-detail.png",
     "who": "agent",
     "url": "/calendar"
   },
   {
-    "file": "28-tasks.png",
+    "file": "27-tasks.png",
     "who": "agent",
     "url": "/tasks?view=open"
   },
   {
-    "file": "29-tasks-team.png",
+    "file": "28-tasks-team.png",
     "who": "manager",
     "url": "/tasks?view=open&assignee=all"
   },
   {
-    "file": "30-buyer-matches.png",
-    "who": "agent",
-    "url": "/buyers/504b8ff3-7b41-42c2-9810-a7795dee7cc8"
-  },
-  {
-    "file": "31-buyer-tasks-appointments.png",
-    "who": "agent",
-    "url": "/buyers/504b8ff3-7b41-42c2-9810-a7795dee7cc8"
-  },
-  {
-    "file": "32-property-buyers.png",
-    "who": "admin",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
-  },
-  {
-    "file": "33-settings-automations.png",
+    "file": "29-settings-automations.png",
     "who": "admin",
     "url": "/settings/automations"
   },
   {
-    "file": "34-deals-board.png",
+    "file": "30-deals-board.png",
     "who": "manager",
     "url": "/deals?view=board"
   },
   {
-    "file": "35-deal-detail.png",
+    "file": "31-deal-detail.png",
     "who": "agent",
-    "url": "/deals/7d3347f2-e0bb-4c34-a377-0a791a833a09"
+    "url": "/deals/dfd24678-c934-4ac3-9765-585b35dfaf43"
   },
   {
-    "file": "36-commissions.png",
+    "file": "32-commissions.png",
     "who": "manager",
     "url": "/deals?view=commissions"
   },
   {
-    "file": "37-documents.png",
+    "file": "33-documents.png",
     "who": "admin",
     "url": "/documents"
   },
   {
-    "file": "38-settings-commissions.png",
+    "file": "34-settings-commissions.png",
     "who": "admin",
     "url": "/settings/commissions"
   },
   {
-    "file": "39-studio-post.png",
-    "who": "manager",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
-  },
-  {
-    "file": "40-studio-brochure.png",
-    "who": "manager",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
-  },
-  {
-    "file": "41-studio-valuation.png",
-    "who": "manager",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
-  },
-  {
-    "file": "42-studio-agent.png",
-    "who": "agent",
-    "url": "/properties/d249850b-3f89-41dc-984f-e861487e13bd"
-  },
-  {
-    "file": "43-marketing-library.png",
+    "file": "35-marketing-library.png",
     "who": "manager",
     "url": "/marketing"
   },
   {
-    "file": "44-marketing-templates.png",
+    "file": "36-marketing-templates.png",
     "who": "manager",
     "url": "/marketing?tab=templates"
   },
   {
-    "file": "45-marketing-brand.png",
+    "file": "37-marketing-brand.png",
     "who": "admin",
     "url": "/marketing?tab=brand"
   },
   {
-    "file": "46-marketing-library-agent.png",
+    "file": "38-marketing-library-agent.png",
     "who": "agent",
     "url": "/marketing"
   },
   {
-    "file": "47-dashboard-agency.png",
+    "file": "39-dashboard-agency.png",
     "who": "manager",
     "url": "/dashboard"
   },
   {
-    "file": "48-dashboard-year.png",
-    "who": "manager",
-    "url": "/dashboard"
-  },
-  {
-    "file": "49-dashboard-agent.png",
+    "file": "40-dashboard-agent.png",
     "who": "agent",
     "url": "/dashboard"
   },
   {
-    "file": "50-advisor-home.png",
+    "file": "41-advisor-home.png",
     "who": "advisor",
     "url": "/"
   },
   {
-    "file": "51-advisor-buyer.png",
+    "file": "42-advisor-buyer.png",
     "who": "advisor",
-    "url": "/buyers/504b8ff3-7b41-42c2-9810-a7795dee7cc8"
+    "url": "/buyers/a6418c0d-bb42-4ada-9db5-8e74c4c97f2e"
   },
   {
-    "file": "52-settings-integrations.png",
+    "file": "43-settings-integrations.png",
     "who": "admin",
     "url": "/settings/integrations"
   },
   {
-    "file": "53-settings-document-templates.png",
+    "file": "44-settings-document-templates.png",
     "who": "admin",
     "url": "/settings/document-templates"
   },
   {
-    "file": "54-document-template-editor.png",
+    "file": "45-document-template-editor.png",
     "who": "admin",
     "url": "/settings/document-templates"
   },
   {
-    "file": "55-from-template.png",
-    "who": "agent",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
-  },
-  {
-    "file": "56-send-for-signature.png",
-    "who": "admin",
-    "url": "/documents"
-  },
-  {
-    "file": "57-whatsapp-alert.png",
-    "who": "admin",
-    "url": "/properties/412fd7a5-bf44-4642-9f8e-80445c7f968e"
-  },
-  {
-    "file": "58-profile-calendars.png",
+    "file": "46-profile-calendars.png",
     "who": "agent",
     "url": "/settings/profile"
-  },
-  {
-    "file": "59-publish-social.png",
-    "who": "manager",
-    "url": "/marketing"
   }
 ]
