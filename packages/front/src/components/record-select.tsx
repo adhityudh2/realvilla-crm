@@ -1,5 +1,6 @@
+import { municipalityName } from '@realvilla/shared';
 import { useQuery } from '@tanstack/react-query';
-import { BriefcaseBusinessIcon, CheckIcon, PlusIcon, XIcon } from 'lucide-react';
+import { BriefcaseBusinessIcon, CheckIcon, HouseIcon, PlusIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -18,6 +19,8 @@ export interface PickResult {
   id: string;
   name: string;
   description?: string;
+  reference?: string;
+  municipality?: string | null;
   image?: string | null;
   /** The whole row the search returned. */
   row?: Record<string, unknown>;
@@ -30,11 +33,11 @@ const PALETTE = ['#8a7a55', '#4f7a6b', '#6b5b95', '#b5651d', '#3f6e9c', '#9c3f5a
 export const colorFor = (s: string) => PALETTE[[...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETTE.length]!;
 
 /** Turns a search row into what a picker shows. */
-function useToResult(object: RecordObject) {
+function useRecordFormatting(object: RecordObject) {
   const { pick, locale } = useI18n();
   const labels = useLabels();
   const img = useImageSources();
-  return (r: Record<string, unknown>): PickResult & { option: Option } => {
+  const toResult = (r: Record<string, unknown>): PickResult & { option: Option } => {
     const id = String(r.id);
     if (object === 'property') {
       const title = pick(r.titleEn as string, r.titleEs as string);
@@ -42,13 +45,13 @@ function useToResult(object: RecordObject) {
       const description = [
         r.price != null ? formatMoney(Number(r.price), locale) : '',
         labels.item('property_types', r.propertyType as string),
-        r.municipality as string,
+        municipalityName(labels.item('municipalities', r.municipality as string)),
       ]
         .filter(Boolean)
         .join(' · ');
       const images = img(r.cover as never, 160);
       const image = images[0] ?? null;
-      return { id, name, description, image, row: r, option: { value: id, label: name, description, image, images } };
+      return { id, name, description, image, row: r, option: { value: id, label: name, description, ...(image ? { image, images } : { icon: <HouseIcon /> }) } };
     }
     if (object === 'deal') {
       const name = String(r.title ?? '');
@@ -59,6 +62,22 @@ function useToResult(object: RecordObject) {
     const description = [r.phone, r.email].filter(Boolean).join(' · ');
     return { id, name, description, row: r, option: { value: id, label: name, description, avatar: { name, color: colorFor(name) } } };
   };
+
+  // Calendar and task responses contain lightweight labels instead of the original search rows.
+  const optionFor = (record: PickResult): Option => {
+    if (record.row) return toResult(record.row).option;
+    const { id: value, name, description, reference, image, municipality } = record;
+    const base = { value, label: name, description };
+    if (object === 'buyer' || object === 'owner') return { ...base, avatar: { name, color: colorFor(name), src: image } };
+    if (object === 'deal') return { ...base, icon: <BriefcaseBusinessIcon /> };
+    return {
+      ...base,
+      label: reference && !name.startsWith(reference) ? `${reference} · ${name}` : name,
+      description: description || municipalityName(labels.item('municipalities', municipality)),
+      ...(image ? { image } : { icon: <HouseIcon /> }),
+    };
+  };
+  return { toResult, optionFor };
 }
 
 /** The first records straight away, then the matches as the search is typed. */
@@ -69,7 +88,7 @@ function useRecordSearch(object: RecordObject, q: string, enabled: boolean, extr
     queryFn: () => api.get<{ items: Record<string, unknown>[] }>(`${URL_OF[object]}?pageSize=8${term ? `&q=${encodeURIComponent(term)}` : ''}${extra ? `&${extra}` : ''}`),
     enabled,
     staleTime: 15_000,
-    placeholderData: (prev) => prev,
+    placeholderData: (prev, query) => query?.queryKey[1] === object && query.queryKey[3] === (extra ?? '') ? prev : undefined,
   });
 }
 
@@ -85,24 +104,33 @@ function RecordList({
   selectedId,
   exclude,
   extra,
+  linked,
   onPick,
 }: {
   object: RecordObject;
   selectedId?: string;
   exclude?: string[];
   extra?: string;
+  /** Restrict the list to these already authorized records, including an empty list. */
+  linked?: PickResult[];
   onPick: (r: PickResult) => void;
 }) {
   const { tx } = useI18n();
   const [q, setQ] = useState('');
-  const search = useRecordSearch(object, q, true, extra);
-  const toResult = useToResult(object);
-  const rows = (search.data?.items ?? []).map(toResult).filter((r) => !exclude?.includes(r.id));
+  const search = useRecordSearch(object, q, !linked, extra);
+  const { optionFor, toResult } = useRecordFormatting(object);
+  const rows = linked
+    ? linked.map((r) => ({ ...r, option: optionFor(r) }))
+    : (search.data?.items ?? [])
+        // Colleague previews can be read but cannot be attached to work records.
+        .filter((row) => (object !== 'owner' && object !== 'buyer') || !row.visibility || row.visibility === 'full')
+        .map(toResult)
+        .filter((r) => !exclude?.includes(r.id));
   return (
-    <Command shouldFilter={false}>
+    <Command shouldFilter={!!linked}>
       <CommandInput placeholder={tx(...HINT[object])} value={q} onValueChange={setQ} />
       <CommandList className="max-h-80">
-        {search.isFetching && !rows.length ? (
+        {!linked && search.isFetching && !rows.length ? (
           <div className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
             <Spinner /> {tx('Loading…', 'Cargando…')}
           </div>
@@ -110,16 +138,16 @@ function RecordList({
           <CommandEmpty>{q.trim() ? tx('Nothing found.', 'No se ha encontrado nada.') : tx('Nothing here yet.', 'Aún no hay nada.')}</CommandEmpty>
         )}
         {rows.length > 0 && (
-          <CommandGroup heading={q.trim() ? tx('Matches', 'Coincidencias') : tx('Recent', 'Recientes')}>
+          <CommandGroup heading={linked ? tx('Linked records', 'Registros vinculados') : q.trim() ? tx('Matches', 'Coincidencias') : tx('Recent', 'Recientes')}>
             {rows.map((r) => (
-              <CommandItem key={r.id} value={r.id} onSelect={() => onPick(r)} className="py-2">
+              <CommandItem key={r.id} value={r.id} keywords={[r.option.label, r.option.description ?? '']} onSelect={() => onPick(r)} className="py-2">
                 <OptionRow o={r.option} />
                 {r.id === selectedId && <CheckIcon className="size-4 shrink-0" />}
               </CommandItem>
             ))}
           </CommandGroup>
         )}
-        {search.isFetching && rows.length > 0 && <div className="flex justify-center py-1"><Spinner className="size-3" /></div>}
+        {!linked && search.isFetching && rows.length > 0 && <div className="flex justify-center py-1"><Spinner className="size-3" /></div>}
       </CommandList>
     </Command>
   );
@@ -136,6 +164,7 @@ export function RecordPicker({
   value,
   exclude,
   extra,
+  linked,
   size = 'default',
   disabled,
   className,
@@ -152,14 +181,16 @@ export function RecordPicker({
   exclude?: string[];
   /** Extra filters for the search, as a query string. */
   extra?: string;
+  /** Restrict the list to these already authorized records, including an empty list. */
+  linked?: PickResult[];
   size?: 'sm' | 'default';
   disabled?: boolean;
   className?: string;
 }) {
   const { tx } = useI18n();
   const [open, setOpen] = useState(false);
-  const toResult = useToResult(object);
-  const shown = value ? (value.row ? toResult(value.row).option : { value: value.id, label: value.name, description: value.description, image: value.image }) : null;
+  const { optionFor } = useRecordFormatting(object);
+  const shown = value ? optionFor(value) : null;
   const label =
     placeholder ??
     (object === 'property' ? tx('Choose a property', 'Elige un inmueble') : object === 'deal' ? tx('Choose a deal', 'Elige una operación') : object === 'buyer' ? tx('Choose a buyer', 'Elige un comprador') : tx('Choose an owner', 'Elige un propietario'));
@@ -204,6 +235,7 @@ export function RecordPicker({
           selectedId={value?.id}
           exclude={exclude}
           extra={extra}
+          linked={linked}
           onPick={(r) => {
             onPick(r);
             setOpen(false);

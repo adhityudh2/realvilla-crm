@@ -30,6 +30,7 @@ export interface DealRow extends Record<string, unknown> {
   ownerName: string;
   property: { id: string; reference: string; title: string; price: number | null; status: string } | null;
   responsibleName: string;
+  sellingAgentId?: string | null;
   sellingAgentName: string;
   listingAgentId: string | null;
   listingAgentName: string;

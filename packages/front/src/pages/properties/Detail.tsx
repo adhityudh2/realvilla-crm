@@ -1,3 +1,4 @@
+import { PropertyOwners } from './Owners';
 import { stageOptions } from '@/components/status-options';
 import { ChevronRightIcon, ExternalLinkIcon, EyeIcon, KeyRoundIcon, TagIcon, TriangleAlertIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon, XIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
@@ -1087,6 +1088,7 @@ export function PropertyDetailPage() {
                 )}
               </CardContent>
             </Card>
+            {can('owner', 'view') && <PropertyOwners key={p.id} propertyId={p.id} />}
             {(can('task', 'view')) && (
               <div className="card card-pad"><RecordTasks objectKey="property" recordId={p.id} recordName={p.reference} compact /></div>
             )}

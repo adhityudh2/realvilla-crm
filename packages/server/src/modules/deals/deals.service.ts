@@ -1,3 +1,4 @@
+import { requireOwnerProperty } from '../contacts/owner-property';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
@@ -337,6 +338,7 @@ export class DealsService {
     actorId: string | null,
   ) {
     const [buyer, property] = await Promise.all([tx.getRepository(Buyer).findOneOrFail({ where: { id: input.buyerId } }), tx.getRepository(Property).findOneOrFail({ where: { id: input.propertyId } })]);
+    if (input.ownerId) await requireOwnerProperty(tx, input.ownerId, property.id);
     const owner = input.ownerId ? await tx.getRepository(Owner).findOne({ where: { id: input.ownerId } }) : await this.ownerOf(property.id, tx);
     const stages = await this.stages(tx);
     const first = stages.find((s) => s.isActive) ?? stages[0];

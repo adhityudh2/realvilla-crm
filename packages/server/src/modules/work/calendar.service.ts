@@ -1,3 +1,4 @@
+import { requireOwnerProperty } from '../contacts/owner-property';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
@@ -183,6 +184,10 @@ export class CalendarService {
     const changedLinks = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
     if (input.propertyId && (!existing || changedLinks(existing.propertyId, input.propertyId))) await this.links.check(auth, 'property', input.propertyId);
     if (input.ownerId && (!existing || changedLinks(existing.ownerId, input.ownerId))) await this.links.check(auth, 'owner', input.ownerId);
+    // An old appointment can outlive the ownership link. Only validate new or changed pairs.
+    if (input.propertyId && input.ownerId && (existing?.propertyId !== input.propertyId || existing.ownerId !== input.ownerId)) {
+      await requireOwnerProperty(this.db.manager, input.ownerId, input.propertyId);
+    }
     for (const b of buyerIds) if (!existing || !existing.buyerIds.includes(b)) await this.links.check(auth, 'buyer', b);
     if (input.type === VIEWING_EVENT_TYPE && (!input.propertyId || !buyerIds.length)) {
       throw new BadRequestException({ code: 'VIEWING_LINKS', message: 'A viewing needs a property and at least one buyer.' });

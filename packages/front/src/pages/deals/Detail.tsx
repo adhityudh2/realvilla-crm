@@ -27,7 +27,7 @@ import { RecordTasks } from '../work/shared';
 import { DealStageBadge, SPLIT_ROLE_LABELS, daysFromToday, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
 import { RecordComments } from '@/components/record-comments';
 import { DateTimeField } from '@/components/date-field';
-import { UserSelect } from '@/components/record-select';
+import { colorFor, UserSelect } from '@/components/record-select';
 import { SelectField } from '@/components/select-field';
 import { SaveBar } from '@/components/save-bar';
 
@@ -451,13 +451,13 @@ function People({ d }: { d: DealDetail }) {
   const { tx } = useI18n();
   const { can } = useSession();
   const directory = useDirectory();
-  const photo = (id?: string | null) => (id ? directory.data?.find((u) => u.id === id)?.avatarUrl : null);
+  const users = new Map(directory.data?.map((u) => [u.id, u]));
   const rows: { role: string; name: string; to?: string; userId?: string | null }[] = [
     { role: tx('Buyer', 'Comprador'), name: d.buyerName || '—', to: can('buyer', 'view') ? `/buyers/${d.buyerId}` : undefined },
     ...(d.ownerId ? [{ role: tx('Owner', 'Propietario'), name: d.ownerName || '—', to: can('owner', 'view') ? `/owners/${d.ownerId}` : undefined }] : []),
     { role: tx('Responsible agent', 'Agente responsable'), name: d.responsibleName || tx('Unassigned', 'Sin asignar'), userId: d.responsibleUserId },
     ...(d.listingAgentName ? [{ role: tx('Listing agent', 'Captador'), name: d.listingAgentName, userId: d.listingAgentId }] : []),
-    ...(d.sellingAgentName ? [{ role: tx('Buyer’s agent', 'Agente del comprador'), name: d.sellingAgentName }] : []),
+    ...(d.sellingAgentName ? [{ role: tx('Buyer’s agent', 'Agente del comprador'), name: d.sellingAgentName, userId: d.sellingAgentId }] : []),
   ];
   return (
     <Card className="gap-3 py-4">
@@ -466,7 +466,8 @@ function People({ d }: { d: DealDetail }) {
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
           {rows.map((r) => (
             <li key={r.role} className="flex items-center gap-2.5">
-              <Avatar name={r.name} size={28} src={photo(r.userId)} />
+              <Avatar name={r.name} size={28} src={r.userId ? users.get(r.userId)?.avatarUrl : null}
+                color={r.userId ? users.get(r.userId)?.avatarColor : colorFor(r.name)} />
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{r.to ? <Link to={r.to}>{r.name}</Link> : r.name}</div>
                 <div className="text-xs text-muted-foreground">{r.role}</div>

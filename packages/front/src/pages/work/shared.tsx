@@ -1,3 +1,4 @@
+import { useAppointmentLinks } from './appointment-links';
 import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -25,10 +26,10 @@ import { cn } from '@/lib/utils';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
-import { ErrorAlert, Field, Modal, useToast } from '../../ui';
+import { Avatar, ErrorAlert, Field, Modal, useToast } from '../../ui';
 import { DateField, DateTimeField } from '../../components/date-field';
 import { listIcon } from '../../components/list-options';
-import { userOption } from '../../components/record-select';
+import { colorFor, userOption, RecordPicker, type PickResult } from '../../components/record-select';
 import { MultiSelectField, Segmented, SelectField, StarRating } from '../../components/select-field';
 import { waNumber } from '../contacts/shared';
 import { useDirectory, useLabels, useMeta } from '../properties/shared';
@@ -197,7 +198,6 @@ export function useEventName() {
 
 // ---------- record picker ----------
 
-import { RecordPicker, type PickResult } from '../../components/record-select';
 import { LinkNotice, type Unlinked } from '../../components/link-notice';
 export { RecordPicker, type PickResult };
 
@@ -210,6 +210,9 @@ function Chip({ label, onRemove, to }: { label: string; onRemove?: () => void; t
   const open = to && (!object || can(object, 'view'));
   return (
     <span className="badge gold" style={{ gap: 6 }}>
+      <span aria-hidden="true" className="inline-flex">
+        {object === 'property' ? <HomeIcon className="size-4" /> : <Avatar name={label} size={20} color={colorFor(label)} />}
+      </span>
       {open ? <Link to={to} style={{ color: 'inherit' }}>{label}</Link> : label}
       {onRemove && (
         <button type="button" onClick={onRemove} style={{ border: 0, background: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }} aria-label="✕">
@@ -248,9 +251,12 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   const [notes, setNotes] = useState(event?.notes ?? '');
   const [userId, setUserId] = useState(event?.userId ?? me!.user.id);
   const [attendees, setAttendees] = useState<string[]>(event?.attendeeUserIds ?? []);
-  const [property, setProperty] = useState<PickResult | null>(event?.property ?? defaults?.property ?? null);
+  const links = useAppointmentLinks({
+    property: event?.property ?? defaults?.property ?? null,
+    owner: event?.owner ?? defaults?.owner ?? null,
+  }, !!event);
+  const { property, owner } = links;
   const [buyers, setBuyers] = useState<PickResult[]>(event?.buyers ?? defaults?.buyers ?? []);
-  const [owner, setOwner] = useState<PickResult | null>(event?.owner ?? defaults?.owner ?? null);
   const [clashes, setClashes] = useState<Clash[] | null>(null);
   const { time, day } = useTime();
   useEffect(() => {
@@ -287,20 +293,15 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
       onSaved?.(saved);
       onClose();
     },
-    onError: async (e) => {
-      if (e instanceof ApiError && e.code === 'CLASH') {
-        // The server lists what it clashes with; ask before booking on top of it.
-        const res = await fetch('/api/calendar/events' + (event ? `/${event.id}` : ''), {
-          method: event ? 'PATCH' : 'POST',
-          credentials: 'include',
-          headers: { 'X-Requested-With': 'realvilla-crm', 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...body(false) }),
-        }).catch(() => null);
-        const data = res ? await res.json().catch(() => null) : null;
-        setClashes((data?.clashes as Clash[]) ?? []);
-      }
+    onError: (e) => {
+      // The failed write already contains the conflicts. Replaying it could create a second booking.
+      if (e instanceof ApiError && e.code === 'CLASH') setClashes((e.details.clashes as Clash[]) ?? []);
     },
   });
+  const changeLink = (field: 'owner' | 'property', record: PickResult | null) => {
+    links.change(field, record);
+    setClashes(null);
+  };
   const viewing = type === VIEWING_EVENT_TYPE;
   const missingLinks = viewing && (!property || !buyers.length);
   const error = save.error instanceof ApiError && save.error.code === 'CLASH' ? null : save.error;
@@ -314,9 +315,9 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
         <>
           <button className="btn" onClick={onClose}>{tx('Cancel', 'Cancelar')}</button>
           {clashes ? (
-            <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate(true)}>{tx('Book anyway', 'Reservar igualmente')}</button>
+            <button className="btn primary" disabled={save.isPending || !type || missingLinks || links.blocked} onClick={() => save.mutate(true)}>{tx('Book anyway', 'Reservar igualmente')}</button>
           ) : (
-            <button className="btn primary" disabled={save.isPending || !type || missingLinks} onClick={() => save.mutate(false)}>{tx('Save', 'Guardar')}</button>
+            <button className="btn primary" disabled={save.isPending || !type || missingLinks || links.blocked} onClick={() => save.mutate(false)}>{tx('Save', 'Guardar')}</button>
           )}
         </>
       }
@@ -360,13 +361,19 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
         </label>
 
         <div className="grid2">
-          <Field label={tx('Property', 'Inmueble')}>
-            <RecordPicker object="property" value={property} onPick={setProperty} onClear={() => setProperty(null)} />
+          <Field label={tx('Property', 'Inmueble')} hint={links.propertyHint}>
+            <RecordPicker object="property" value={property} linked={links.propertyChoices} disabled={!property && links.propertyChoices?.length === 0}
+              onPick={(p) => changeLink('property', p)} onClear={() => changeLink('property', null)} />
           </Field>
-          <Field label={tx('Owner', 'Propietario')}>
-            <RecordPicker object="owner" value={owner} onPick={setOwner} onClear={() => setOwner(null)} />
+          <Field label={tx('Owner', 'Propietario')} hint={links.ownerHint}>
+            <RecordPicker object="owner" value={owner} linked={links.ownerChoices} disabled={!owner && links.ownerChoices?.length === 0}
+              onPick={(o) => changeLink('owner', o)} onClear={() => changeLink('owner', null)} />
           </Field>
         </div>
+        {property && owner && !links.mismatch && (
+          <p className="m-0 text-xs text-muted-foreground">{tx('Showing linked records only. Clear either field to search beyond this pair.', 'Solo se muestran registros vinculados. Borra un campo para ampliar la búsqueda.')}</p>
+        )}
+        {links.mismatch && <div className="alert info">{tx('This owner is no longer linked to this property. Clear either field to change the pair.', 'Este propietario ya no está vinculado al inmueble. Borra un campo para cambiar la selección.')}</div>}
         <Field label={tx('Buyers', 'Compradores')}>
           <div className="stack tight">
             {buyers.length > 0 && (
@@ -381,7 +388,7 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
 
         <div className="grid2">
           <Field label={tx('In the calendar of', 'En la agenda de')}>
-            <SelectField value={userId} disabled={!canOthers} onChange={(v) => (setUserId(v), setClashes(null))} options={people.map(userOption)} />
+            <SelectField value={userId} disabled={!canOthers} onChange={(v) => { setUserId(v); setAttendees((ids) => ids.filter((id) => id !== v)); setClashes(null); }} options={people.map(userOption)} />
           </Field>
           <Field label={tx('Location', 'Lugar')}>
             <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={300} placeholder={property ? tx('The property, if left empty', 'El inmueble, si se deja vacío') : ''} />
@@ -446,9 +453,15 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
   const e = q.data;
   if (editing && e) return <EventModal event={e} onClose={() => setEditing(false)} />;
   if (reporting && e) return <ReportModal event={e} onClose={() => setReporting(false)} />;
-  const userName = (uid: string) => {
+  const member = (uid: string) => {
     const u = directory.data?.find((x) => x.id === uid);
-    return u ? `${u.firstName} ${u.lastName}`.trim() : '';
+    const name = u ? userOption(u).label : tx('Former user', 'Usuario anterior');
+    return (
+      <span key={uid} className="inline-flex items-center gap-1.5 font-medium">
+        <span aria-hidden="true"><Avatar name={name} src={u?.avatarUrl} color={u?.avatarColor} size={22} /></span>
+        {name}
+      </span>
+    );
   };
   const viewing = e?.type === VIEWING_EVENT_TYPE;
   return (
@@ -485,9 +498,9 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
             <strong>{longDay(e.startAt)}</strong>
             {!e.allDay && <span> · {time(e.startAt)}–{time(e.endAt)}</span>}
           </div>
-          <div className="small">
-            {tx('Calendar of', 'Agenda de')} <strong>{userName(e.userId)}</strong>
-            {e.attendeeUserIds.length > 0 && <> · {tx('with', 'con')} {e.attendeeUserIds.map(userName).join(', ')}</>}
+          <div className="row small">
+            {tx('Calendar of', 'Agenda de')} {member(e.userId)}
+            {e.attendeeUserIds.length > 0 && <> · {tx('with', 'con')} {e.attendeeUserIds.map(member)}</>}
           </div>
           {(e.location || e.property) && <div className="small">{e.location || [e.property?.address, labels.item('municipalities', e.property?.municipality)].filter(Boolean).join(', ')}</div>}
           <div className="row">

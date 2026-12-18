@@ -84,6 +84,7 @@ export class LinksService {
         name: vis === 'none' ? null : displayName(o),
         stage: vis === 'none' ? null : o.stage,
         canOpen: vis !== 'none',
+        canLink: vis === 'full',
       });
     }
     return out;

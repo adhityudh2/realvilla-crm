@@ -1,3 +1,4 @@
+import { ROLE_ICON, ROLE_LABELS, useOwnerProperties, invalidateOwnership } from '@/components/ownership';
 import { useActivityActor } from '@/components/activity-actor';
 import { fixedOption } from '@/components/list-options';
 import { statusOption, StatusIcon } from '@/components/status-options';
@@ -6,7 +7,7 @@ import { CONSENT_CHANNELS, MANUAL_ACTIVITY_TYPES, OWNER_PROPERTY_ROLES, PORTAL_L
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { BuildingIcon, CalendarDaysIcon, EyeIcon, GavelIcon, GlobeIcon, MailIcon, MegaphoneIcon, MessageCircleIcon, PencilIcon, PhoneIcon, ScaleIcon, ShieldCheckIcon, StickyNoteIcon, UserCheckIcon, UserIcon, UsersIcon } from 'lucide-react';
+import { CalendarDaysIcon, EyeIcon, GlobeIcon, MailIcon, MegaphoneIcon, MessageCircleIcon, PencilIcon, PhoneIcon, ShieldCheckIcon, StickyNoteIcon, UserCheckIcon } from 'lucide-react';
 import { DateTimeField } from '../../components/date-field';
 import { UserSelect, RecordPicker, type PickResult } from '../../components/record-select';
 import { Segmented, SelectField } from '../../components/select-field';
@@ -369,34 +370,6 @@ export function PortalLinksTab({ c }: { c: ContactDetail }) {
 
 // ---------- owner properties ----------
 
-interface OwnerPropertyLink {
-  id: string;
-  propertyId: string;
-  role: string;
-  sharePercent: number | null;
-  reference: string;
-  canOpen: boolean;
-  title?: string;
-  status?: string;
-  price?: number | null;
-}
-
-export const ROLE_LABELS: Record<string, [string, string]> = {
-  owner: ['Owner', 'Propietario'],
-  co_owner: ['Co-owner', 'Copropietario'],
-  heir: ['Heir', 'Heredero'],
-  company: ['Company', 'Empresa'],
-  legal_representative: ['Legal representative', 'Representante legal'],
-};
-
-const ROLE_ICON: Record<string, React.ReactNode> = {
-  owner: <UserIcon />,
-  co_owner: <UsersIcon />,
-  heir: <ScaleIcon />,
-  company: <BuildingIcon />,
-  legal_representative: <GavelIcon />,
-};
-
 const CONSENT_ICONS: Record<string, React.ReactNode> = {
   privacy: <ShieldCheckIcon />,
   contact: <PhoneIcon />,
@@ -409,20 +382,21 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
   const { tx, locale } = useI18n();
   const qc = useQueryClient();
   const base = `/contacts/owners/${c.id}/properties`;
-  const key = ['contact', 'owner', c.id, 'properties'];
-  const list = useQuery({ queryKey: key, queryFn: () => api.get<OwnerPropertyLink[]>(base) });
+  const list = useOwnerProperties(c.id);
   const [pick, setPick] = useState<PickResult | null>(null);
   const [role, setRole] = useState('owner');
   const [share, setShare] = useState('');
-  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const refresh = (propertyId?: string) => invalidateOwnership(qc, c.id, propertyId);
   const add = useMutation({
-    mutationFn: () => api.post(base, { propertyId: pick!.id, role, sharePercent: share === '' ? null : Number(share) }),
-    onSuccess: () => (setPick(null), setShare(''), refresh()),
+    mutationFn: (propertyId: string) => api.post(base, { propertyId, role, sharePercent: share === '' ? null : Number(share) }),
+    onSuccess: (_, propertyId) => (setPick(null), setShare(''), refresh(propertyId)),
   });
-  const patch = useMutation({ mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`${base}/${id}`, body), onSuccess: refresh });
-  const remove = useMutation({ mutationFn: (id: string) => api.del(`${base}/${id}`), onSuccess: refresh });
+  const refreshLink = (id: string) => refresh(list.data?.find((l) => l.id === id)?.propertyId);
+  const patch = useMutation({ mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`${base}/${id}`, body), onSuccess: (_, { id }) => refreshLink(id) });
+  const remove = useMutation({ mutationFn: (id: string) => api.del(`${base}/${id}`), onSuccess: (_, id) => refreshLink(id) });
   const roleLabel = (r: string) => (ROLE_LABELS[r] ? tx(ROLE_LABELS[r][0], ROLE_LABELS[r][1]) : r);
   if (list.isLoading) return <Loading />;
+  if (list.isError) return <ErrorAlert error={list.error} />;
   return (
     <div className="stack">
       {list.data?.length ? (
@@ -460,7 +434,7 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
           <div className="row">
             <SelectField className="w-auto min-w-40" value={role} onChange={setRole} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r), icon: ROLE_ICON[r] }))} />
             <input className="input" style={{ width: 120 }} type="number" min={0} max={100} placeholder={tx('Share %', '% propiedad')} value={share} onChange={(e) => setShare(e.target.value)} />
-            <button className="btn primary small" disabled={!pick || add.isPending} onClick={() => add.mutate()}>{tx('Link', 'Vincular')}</button>
+            <button className="btn primary small" disabled={!pick || add.isPending} onClick={() => pick && add.mutate(pick.id)}>{tx('Link', 'Vincular')}</button>
           </div>
           <ErrorAlert error={add.error} />
         </div>

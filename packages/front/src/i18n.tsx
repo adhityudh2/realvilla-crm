@@ -146,6 +146,7 @@ const ERRORS_ES: Record<string, string> = {
   OPERATION_REQUIRED: 'Elige la operación (venta o alquiler) antes de enviar el inmueble a los portales.',
   PRODUCTION: 'Los datos de prueba solo se pueden eliminar fuera de producción.',
   VALIDATION: 'Revisa los datos: hay campos vacíos o con un valor no válido.',
+  OWNER_PROPERTY_MISMATCH: 'Este propietario no está vinculado al inmueble. Elige un registro vinculado o actualiza la relación primero.',
   VIEWING_LINKS: 'Una visita necesita un inmueble y al menos un comprador.',
   WEBSITE_ERROR: 'La web ha devuelto un error. Inténtalo de nuevo en un momento.',
 };
