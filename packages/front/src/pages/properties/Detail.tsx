@@ -40,6 +40,7 @@ import {
   type PropertyDetail,
   type WebsiteAttribute,
 } from './shared';
+import { RecordComments } from '@/components/record-comments';
 
 type Draft = Record<string, unknown>;
 const NOT_IN_FORM = new Set(['reference', 'status', 'responsibleUserId', 'attributes', 'media']);
@@ -693,7 +694,7 @@ export function PropertyDetailPage() {
         </section>
 
         {/* Side column: publication and status on every tab, so the main job is always one click away. */}
-        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:row-span-2 lg:self-start">
+        <aside className="flex min-w-0 flex-col gap-4 max-lg:order-last lg:sticky lg:top-4 lg:row-span-2 lg:self-start">
           <PublicationPanel p={p} dirty={dirty} onSaved={setSaved} />
           <Card className="gap-3 py-4">
             <CardHeader className="px-4"><CardTitle>{tx('Status', 'Estado')}</CardTitle></CardHeader>
@@ -824,6 +825,7 @@ export function PropertyDetailPage() {
           )}
 
           <TabsContent value="activity" className="flex flex-col gap-4">
+            <RecordComments object="property" recordId={p.id} />
             {(can('task', 'view') || can('event', 'view')) && (
               <div className="card card-pad stack">
                 {can('task', 'view') && <RecordTasks objectKey="property" recordId={p.id} recordName={p.reference} />}

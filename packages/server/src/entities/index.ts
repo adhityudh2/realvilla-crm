@@ -1031,7 +1031,22 @@ export class SocialPost {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** A colleague's comment on a record, with the people it @mentions (team conversation, not client history). */
+@Entity('record_comment')
+@Index(['objectKey', 'recordId', 'createdAt'])
+export class RecordComment {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: string;
+  @Column('uuid') recordId: string;
+  @Column({ type: 'uuid', nullable: true }) authorId: string | null;
+  @Column({ type: 'text' }) body: string;
+  @Column({ type: 'jsonb', default: [] }) mentions: string[];
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @Column({ type: 'timestamptz', nullable: true }) editedAt: Date | null;
+}
+
 export const ENTITIES = [
+  RecordComment,
   SignatureRequest,
   WhatsappMessage,
   Role,

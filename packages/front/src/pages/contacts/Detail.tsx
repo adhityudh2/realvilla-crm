@@ -24,6 +24,7 @@ import { RecordDocuments } from '../documents/shared';
 import { OwnerReportModal } from './OwnerReport';
 import { ContactActions, FactsCard, NextStepCard, RecentActivity, SearchSummary, StageStepper, TopMatches } from './Overview';
 import { OBJECTS, useAgentName, useStages, type ContactDetail, type DuplicateMatch } from './shared';
+import { RecordComments } from '@/components/record-comments';
 
 type Draft = Record<string, unknown>;
 
@@ -398,6 +399,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="card card-pad min-w-0"><TimelineTab object={object} c={c} /></div>
             <div className="flex min-w-0 flex-col gap-4">
+              <RecordComments object={object} recordId={c.id} />
               {(can('task', 'view') || can('event', 'view')) && (
                 <div className="card card-pad stack">
                   <RecordTasks objectKey={object} recordId={c.id} recordName={name} compact />

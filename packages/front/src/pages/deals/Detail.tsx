@@ -22,6 +22,7 @@ import { RecordDocuments } from '../documents/shared';
 import { formatPrice, useDirectory, useLabels } from '../properties/shared';
 import { RecordTasks } from '../work/shared';
 import { DealStageBadge, SPLIT_ROLE_LABELS, daysFromToday, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
+import { RecordComments } from '@/components/record-comments';
 
 type Draft = Record<string, unknown>;
 
@@ -338,6 +339,7 @@ export function DealDetailPage() {
             <TabsContent value="documents"><div className="card card-pad"><RecordDocuments objectKey="deal" recordId={d.id} canAdd={d.can.edit} missing={missingDocs} /></div></TabsContent>
           )}
           <TabsContent value="activity" className="flex flex-col gap-4">
+            <RecordComments object="deal" recordId={d.id} />
             {can('task', 'view') && <div className="card card-pad"><RecordTasks objectKey="deal" recordId={d.id} recordName={d.title} /></div>}
             <div className="card card-pad"><DealTimeline id={d.id} /></div>
           </TabsContent>
