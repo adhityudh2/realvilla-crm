@@ -69,6 +69,13 @@ pnpm dev    # API on :3001, app on :5173
 Without `RESEND_API_KEY`, all emails (invitations, password resets) are printed in the server log instead
 of being sent.
 
+### Property location map
+
+Set `VITE_GOOGLE_MAPS_API_KEY` in `packages/front/.env.local` for local development and in the Vercel project before building.
+Use a Maps JavaScript API browser key restricted to the CRM's website origins. Vite includes this key in the browser bundle.
+Optionally set `VITE_GOOGLE_MAPS_MAP_ID` to your own Google map ID for advanced markers. The picker defaults to Google's
+demo map ID. Latitude and longitude can still be entered manually if the map is unavailable.
+
 ## The app
 
 `packages/front` is a React app (Vite). In development it calls the API through Vite's proxy, so the session
