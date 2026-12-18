@@ -87,7 +87,16 @@ export function LogoMark({ size = 24, className }: { size?: number; className?: 
 
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <label className={cn('field', className)}>
+    <label
+      className={cn('field', className)}
+      onClick={(e) => {
+        // A click on the label's own text would press the first button of a rich text editor (Bold). Focus the text instead.
+        const editor = e.currentTarget.querySelector<HTMLElement>('[data-rich-text-editor]');
+        if (!editor || e.defaultPrevented || (e.target as Element).closest('button, a, input, select, textarea, [contenteditable]')) return;
+        e.preventDefault();
+        editor.querySelector<HTMLElement>('[contenteditable="true"]')?.focus();
+      }}
+    >
       <span>{label}</span>
       {children}
       {hint && <small>{hint}</small>}

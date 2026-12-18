@@ -147,7 +147,15 @@ export function RichTextEditor({
   }, [disabled, editor]);
   if (!editor) return null;
   return (
-    <div className={cn('overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30', disabled && 'opacity-60', className)}>
+    <div
+      data-rich-text-editor=""
+      // Form fields are wrapped in a <label>, and a click inside a label is passed on to the first button in it, which
+      // here is Bold: a double click on a word selected it and then made it bold. Clicks on the text are kept out of that.
+      onClick={(e) => {
+        if (!(e.target as Element).closest('button')) e.preventDefault();
+      }}
+      className={cn('overflow-hidden rounded-md border border-input bg-card shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30', disabled && 'opacity-60', className)}
+    >
       {!disabled && <Toolbar editor={editor} />}
       <EditorContent editor={editor} style={{ minHeight }} className="max-h-[60vh] overflow-y-auto text-sm [&_.ProseMirror]:min-h-[inherit]" />
     </div>
