@@ -4,109 +4,109 @@
       "file": "01-getting-started.mp4",
       "title": "Getting started",
       "subtitle": "Home, the menu, search with Ctrl K, and Help",
-      "bytes": 831213
+      "bytes": 836358
     },
     {
       "file": "02-buyers-and-stages.mp4",
       "title": "Buyers and their stages",
       "subtitle": "The list, the board and a buyer’s record",
-      "bytes": 732968
+      "bytes": 774923
     },
     {
       "file": "03-website-leads.mp4",
       "title": "Website leads",
       "subtitle": "Every form sent on the website, and what it created",
-      "bytes": 546841
+      "bytes": 494603
     },
     {
       "file": "04-new-deal-from-stage.mp4",
       "title": "Moving a buyer to a deal stage",
       "subtitle": "Negotiating, Reserved and Purchased follow the deal",
-      "bytes": 517700
+      "bytes": 527647
     },
     {
       "file": "05-deal-steps-and-commission.mp4",
       "title": "Deals, from offer to completion",
       "subtitle": "Steps, offers, terms and commission",
-      "bytes": 595808
+      "bytes": 619485
     },
     {
       "file": "06-properties-and-listing.mp4",
       "title": "Properties and the website listing",
       "subtitle": "List, record, listing and publishing",
-      "bytes": 612146
+      "bytes": 646120
     },
     {
       "file": "07-property-version-history.mp4",
       "title": "Version history",
       "subtitle": "See every change to a property and put earlier values back",
-      "bytes": 1356308
+      "bytes": 1344884
     },
     {
       "file": "08-matching-buyers.mp4",
       "title": "Matching buyers and properties",
       "subtitle": "Who fits which home, and sending it to them",
-      "bytes": 484456
+      "bytes": 435492
     },
     {
       "file": "09-tasks-and-calendar.mp4",
       "title": "Tasks and the calendar",
       "subtitle": "What to do and when, linked to the record",
-      "bytes": 407926
+      "bytes": 405797
     },
     {
       "file": "10-documents-and-templates.mp4",
       "title": "Documents and templates",
       "subtitle": "Files, expiry dates and documents made from templates",
-      "bytes": 289182
+      "bytes": 265489
     },
     {
       "file": "11-marketing-studio.mp4",
       "title": "Marketing studio",
       "subtitle": "Posts, brochures and the library",
-      "bytes": 531074
+      "bytes": 538698
     },
     {
       "file": "12-owners-and-owner-report.mp4",
       "title": "Owners and the owner report",
       "subtitle": "Agreements, properties and keeping owners informed",
-      "bytes": 470041
+      "bytes": 470699
     },
     {
       "file": "13-pipelines-settings.mp4",
       "title": "Pipelines and stages",
       "subtitle": "Stages, required fields and what a deal moves",
-      "bytes": 285101
+      "bytes": 303782
     },
     {
       "file": "14-users-and-roles.mp4",
       "title": "Users and roles",
       "subtitle": "Who can sign in and what each role can do",
-      "bytes": 324615
+      "bytes": 306403
     },
     {
       "file": "15-import-contacts.mp4",
       "title": "Importing buyers and owners",
       "subtitle": "From Excel or CSV, checked before anything is saved",
-      "bytes": 268050
+      "bytes": 230337
     },
     {
       "file": "16-website-sync-settings.mp4",
       "title": "The website connection",
       "subtitle": "Writing to the website and importing its listings",
-      "bytes": 347508
+      "bytes": 353599
     },
     {
       "file": "17-integrations-and-whatsapp.mp4",
       "title": "Integrations and WhatsApp",
       "subtitle": "Services set up once for the whole agency",
-      "bytes": 415600
+      "bytes": 397656
     },
     {
       "file": "18-phone-navigation.mp4",
       "title": "Using the CRM on a phone",
       "subtitle": "The menu and the Back button",
-      "bytes": 307823
+      "bytes": 286130
     }
   ],
   "failures": []
