@@ -1,13 +1,16 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { KanbanIcon, ListIcon, PlusIcon, UploadIcon, UsersIcon } from 'lucide-react';
+import { DownloadIcon, KanbanIcon, ListIcon, PlusIcon, UploadIcon, UserRoundPenIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 import { DataList, Pager, type Column } from '@/components/data-list';
+import { SavedViews } from '@/components/saved-views';
 import { FilterBar, FilterChip } from '@/components/filter-bar';
 import { Kanban } from '@/components/kanban';
 import { PageHeader, PageMenu } from '@/components/page-header';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { BulkBar } from '@/components/bulk-bar';
+import { downloadCsv, fetchAllPages } from '@/lib/csv';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SelectField } from '@/components/select-field';
 import { Badge } from '@/components/ui/badge';
@@ -262,6 +265,85 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1;
   const many = OBJECTS[object].many;
   const one = OBJECTS[object].one;
+  const qc = useQueryClient();
+  const toast = useToast();
+
+  // Ticked rows for bulk actions. A new search, filter or page starts a fresh selection.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const queryKey = query.toString();
+  useEffect(() => setSelected(new Set()), [queryKey]);
+  const rows = list.data?.items ?? [];
+  const picked = rows.filter((r) => selected.has(r.id));
+  const canAssign = can(object, 'assign') || flag('records.reassign');
+  const canExport = can(object, 'export');
+  // The whole list at once is the role's "bulk export" switch; ticked rows only need export.
+  const canExportAll = canExport && flag('records.bulk_export');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const runBulk = async (label: string, run: (r: ContactRow) => Promise<unknown>) => {
+    setBulkBusy(true);
+    let ok = 0;
+    const failed: string[] = [];
+    for (const r of picked) {
+      try {
+        await run(r);
+        ok++;
+      } catch {
+        failed.push(r.name);
+      }
+    }
+    setBulkBusy(false);
+    qc.invalidateQueries({ queryKey: ['contacts', object] });
+    if (failed.length) {
+      toast(
+        tx(`${label}: ${ok} done. Not changed: ${failed.join(', ')}. Open them to see why.`, `${label}: ${ok} hechos. Sin cambiar: ${failed.join(', ')}. Ábrelos para ver por qué.`),
+        true,
+      );
+    } else {
+      toast(tx(`${label}: ${ok} done`, `${label}: ${ok} hechos`));
+      setSelected(new Set());
+    }
+  };
+  const csvRows = (items: ContactRow[]) =>
+    items.map((c) => [
+      c.name,
+      c.phone ?? '',
+      c.email ?? '',
+      labels.stage(c.stage) ? pick(labels.stage(c.stage)!.labelEn, labels.stage(c.stage)!.labelEs) : c.stage,
+      agent(c.responsibleUserId) || '',
+      c.leadSource ? labels.item('lead_sources', c.leadSource) : '',
+      ...(object === 'buyer' ? [c.maxBudget ?? ''] : []),
+      c.nextStep?.title ?? '',
+      c.nextStep?.dueAt ? formatDate(c.nextStep.dueAt, !c.nextStep.dueAllDay) : '',
+      c.createdAt ? formatDate(c.createdAt) : '',
+    ]);
+  const csvHeaders = [
+    tx('Name', 'Nombre'),
+    tx('Phone', 'Teléfono'),
+    'Email',
+    tx('Stage', 'Etapa'),
+    tx('Agent', 'Agente'),
+    tx('Lead source', 'Origen del lead'),
+    ...(object === 'buyer' ? [tx('Budget (EUR)', 'Presupuesto (EUR)')] : []),
+    tx('Next step', 'Próximo paso'),
+    tx('Next step date', 'Fecha del próximo paso'),
+    tx('Added', 'Alta'),
+  ];
+  const fileName = tx(many[0], many[1]).toLowerCase();
+  const exportSelected = () => downloadCsv(fileName, csvHeaders, csvRows(picked), locale);
+  const [exporting, setExporting] = useState(false);
+  // The whole filtered list, a page of 500 at a time, so the file matches what the filters show.
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAllPages((q) => api.get<{ items: ContactRow[]; total: number }>(`${OBJECTS[object].api}?${q}`), query, 500);
+      downloadCsv(fileName, csvHeaders, csvRows(all), locale);
+      toast(tx(`${all.length} rows exported`, `${all.length} filas exportadas`));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const now = new Date();
   const isLate = (n: NonNullable<ContactRow['nextStep']>) =>
@@ -340,11 +422,19 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         description={list.data ? tx(`${list.data.total} ${many[0].toLowerCase()}`, `${list.data.total} ${many[1].toLowerCase()}`) : ' '}
         actions={
           <>
-            {flag('settings.manage') && (
+            {(flag('settings.manage') || canExportAll) && (
               <PageMenu label={tx('More', 'Más')}>
-                <DropdownMenuItem asChild>
-                  <Link to="/settings/import"><UploadIcon />{tx('Import a spreadsheet', 'Importar hoja de cálculo')}</Link>
-                </DropdownMenuItem>
+                {canExportAll && (
+                  <DropdownMenuItem disabled={exporting || !list.data?.total} onSelect={() => void exportAll()}>
+                    <DownloadIcon />
+                    {active || filters.q ? tx('Export these to CSV', 'Exportar estos a CSV') : tx('Export all to CSV', 'Exportar todos a CSV')}
+                  </DropdownMenuItem>
+                )}
+                {flag('settings.manage') && (
+                  <DropdownMenuItem asChild>
+                    <Link to="/settings/import"><UploadIcon />{tx('Import a spreadsheet', 'Importar hoja de cálculo')}</Link>
+                  </DropdownMenuItem>
+                )}
               </PageMenu>
             )}
             {can(object, 'create') && (
@@ -384,6 +474,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
               ]}
             />
           )}
+          <SavedViews page={object === 'buyer' ? 'buyers' : 'owners'} />
           <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
             <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="max-sm:sr-only">{tx('List', 'Lista')}</span></ToggleGroupItem>
             <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon /><span className="max-sm:sr-only">{tx('Board', 'Tablero')}</span></ToggleGroupItem>
@@ -453,7 +544,72 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           rowKey={(c) => c.id}
           href={(c) => `${OBJECTS[object].path}/${c.id}`}
           footer={<Pager page={filters.page} pages={pages} onPage={(p) => set('page', String(p))} label={(p, n) => tx(`Page ${p} of ${n}`, `Página ${p} de ${n}`)} />}
+          selection={
+            canAssign || canExport || can(object, 'edit')
+              ? {
+                  selected,
+                  onChange: setSelected,
+                  canSelect: (c) => c.visibility === 'full',
+                  rowLabel: (c) => tx(`Select ${c.name}`, `Seleccionar a ${c.name}`),
+                  allLabel: tx('Select all on this page', 'Seleccionar todos en esta página'),
+                }
+              : undefined
+          }
         />
+      )}
+      {view === 'list' && (
+        <BulkBar
+          count={picked.length}
+          label={tx(`${picked.length} selected`, `${picked.length} seleccionados`)}
+          clearLabel={tx('Clear selection', 'Quitar selección')}
+          onClear={() => setSelected(new Set())}
+        >
+          {canAssign && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={bulkBusy}><UserRoundPenIcon />{tx('Assign', 'Asignar')}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" className="max-h-80 overflow-y-auto">
+                <DropdownMenuLabel>{tx('Responsible agent', 'Agente responsable')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(directory.data ?? []).map((u) => {
+                  const who = `${u.firstName} ${u.lastName}`.trim();
+                  return (
+                    <DropdownMenuItem
+                      key={u.id}
+                      onSelect={() => void runBulk(tx(`Assigned to ${who}`, `Asignados a ${who}`), (r) => (r.responsibleUserId === u.id ? Promise.resolve() : api.put(`${OBJECTS[object].api}/${r.id}/responsible`, { userId: u.id })))}
+                    >
+                      {who}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {can(object, 'edit') && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={bulkBusy}><WorkflowIcon />{tx('Stage', 'Etapa')}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" className="max-h-80 overflow-y-auto">
+                <DropdownMenuLabel>{tx('Move to', 'Mover a')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {labels.stages.filter((st) => st.isActive).map((st) => {
+                  const name = pick(st.labelEn, st.labelEs);
+                  return (
+                    <DropdownMenuItem
+                      key={st.key}
+                      onSelect={() => void runBulk(tx(`Moved to ${name}`, `Movidos a ${name}`), (r) => (r.stage === st.key ? Promise.resolve() : api.patch(`${OBJECTS[object].api}/${r.id}`, { stage: st.key })))}
+                    >
+                      {name}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {canExport && <Button variant="outline" size="sm" onClick={exportSelected}><DownloadIcon />CSV</Button>}
+        </BulkBar>
       )}
       {creating && <NewContactModal object={object} onClose={() => setCreating(false)} />}
     </div>

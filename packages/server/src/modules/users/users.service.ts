@@ -29,6 +29,7 @@ export const publicUser = (u: User) => ({
   avatarColor: u.avatarColor,
   avatarUrl: avatarUrl(u),
   mutedNotifications: u.mutedNotifications ?? [],
+  savedViews: u.savedViews ?? [],
   createdAt: u.createdAt,
 });
 
@@ -251,7 +252,7 @@ export class UsersService {
 
   async updateProfile(
     auth: AuthState,
-    patch: Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'locale' | 'mutedNotifications'>>,
+    patch: Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'locale' | 'mutedNotifications' | 'savedViews'>>,
     meta: RequestMeta,
   ) {
     await this.users.update({ id: auth.user.id }, patch);

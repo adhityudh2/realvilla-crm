@@ -1,11 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CoinsIcon, HandshakeIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { CoinsIcon, DownloadIcon, HandshakeIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
 import { DataList, type Column } from '@/components/data-list';
+import { SavedViews } from '@/components/saved-views';
 import { FilterBar, FilterChip } from '@/components/filter-bar';
 import { Kanban } from '@/components/kanban';
-import { PageHeader } from '@/components/page-header';
+import { PageHeader, PageMenu } from '@/components/page-header';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { downloadCsv } from '@/lib/csv';
 import { SelectField } from '@/components/select-field';
 import { StatCard, StatGrid } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -176,8 +179,9 @@ function Commissions() {
 }
 
 export function DealsPage() {
-  const { tx, count, pick, locale } = useI18n();
-  const { can } = useSession();
+  const { tx, count, pick, locale, formatDate } = useI18n();
+  const { can, flag } = useSession();
+  const toast = useToast();
   const labels = useDealStages();
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
@@ -243,18 +247,55 @@ export function DealsPage() {
     },
   ];
 
+  // The server sends the whole filtered list (up to 500), so the file is what the list shows.
+  const canExportAll = can('deal', 'export') && flag('records.bulk_export');
+  const exportAll = () => {
+    downloadCsv(
+      tx('deals', 'operaciones'),
+      [tx('Reference', 'Referencia'), tx('Property', 'Inmueble'), tx('Buyer', 'Comprador'), tx('Owner', 'Propietario'), tx('Stage', 'Etapa'), tx('Price (EUR)', 'Precio (EUR)'), tx('Agent', 'Agente'), tx('Selling agent', 'Agente vendedor'), tx('Source', 'Origen'), tx('Stage since', 'En la etapa desde'), tx('Added', 'Alta')],
+      items.map((d) => {
+        const st = labels.stage(d.stage);
+        return [
+          d.property?.reference ?? '',
+          d.property?.title ?? d.title,
+          d.buyerName,
+          d.ownerName,
+          st ? pick(st.labelEn, st.labelEs) : d.stage,
+          dealPrice(d),
+          d.responsibleName,
+          d.sellingAgentName,
+          d.source === 'website' ? tx('Website', 'Web') : tx('Manual', 'Manual'),
+          formatDate(d.stageChangedAt),
+          formatDate(d.createdAt),
+        ];
+      }),
+      locale,
+    );
+    toast(tx(`${items.length} rows exported`, `${items.length} filas exportadas`));
+  };
+
   return (
     <div className="page wide">
       <PageHeader
         title={tx('Deals', 'Operaciones')}
         description={view !== 'commissions' && list.data ? count(items.length, ['deal', 'deals'], ['operación', 'operaciones']) : ' '}
         actions={
-          can('deal', 'create') && (
-            <Button onClick={() => setCreating(true)}>
-              <PlusIcon />
-              {tx('New deal', 'Nueva operación')}
-            </Button>
-          )
+          <>
+            {canExportAll && view !== 'commissions' && (
+              <PageMenu label={tx('More', 'Más')}>
+                <DropdownMenuItem disabled={!items.length} onSelect={exportAll}>
+                  <DownloadIcon />
+                  {tx('Export these to CSV', 'Exportar estas a CSV')}
+                </DropdownMenuItem>
+              </PageMenu>
+            )}
+            {can('deal', 'create') && (
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon />
+                {tx('New deal', 'Nueva operación')}
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -276,10 +317,13 @@ export function DealsPage() {
             active={active}
             onClear={clearFilters}
             extra={
+              <>
+              <SavedViews page="deals" />
               <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'list' ? '' : v)} className="bg-card">
                 <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="hidden sm:inline">{tx('List', 'Lista')}</span></ToggleGroupItem>
                 <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon /><span className="hidden sm:inline">{tx('Board', 'Tablero')}</span></ToggleGroupItem>
               </ToggleGroup>
+              </>
             }
           >
             {view === 'list' && (

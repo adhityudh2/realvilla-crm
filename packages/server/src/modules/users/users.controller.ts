@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { NOTIFICATION_GROUP_KEYS } from '@realvilla/shared';
+import { NOTIFICATION_GROUP_KEYS, SAVED_VIEW_PAGES, SAVED_VIEWS_MAX } from '@realvilla/shared';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { Auth, AuthState, Meta, RequestMeta, RequireFlags } from '../../common/request-context';
@@ -36,7 +36,19 @@ const updateSchema = z
   .partial();
 const profileSchema = updateSchema
   .omit({ roleId: true })
-  .extend({ mutedNotifications: z.array(z.enum(NOTIFICATION_GROUP_KEYS as [string, ...string[]])).max(20) })
+  .extend({
+    mutedNotifications: z.array(z.enum(NOTIFICATION_GROUP_KEYS as [string, ...string[]])).max(20),
+    savedViews: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1).max(40),
+          page: z.enum(SAVED_VIEW_PAGES),
+          name: z.string().trim().min(1).max(60),
+          query: z.string().max(1000),
+        }),
+      )
+      .max(SAVED_VIEWS_MAX),
+  })
   .partial();
 
 /** Profile photos are made small in the browser; this is a generous ceiling. */

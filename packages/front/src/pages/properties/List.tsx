@@ -1,10 +1,13 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2Icon, LayoutGridIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { Building2Icon, DownloadIcon, LayoutGridIcon, ListIcon, PlusIcon } from 'lucide-react';
 import { DataList, Pager, type Column } from '@/components/data-list';
+import { SavedViews } from '@/components/saved-views';
 import { FilterBar } from '@/components/filter-bar';
-import { PageHeader } from '@/components/page-header';
+import { PageHeader, PageMenu } from '@/components/page-header';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { downloadCsv, fetchAllPages } from '@/lib/csv';
 import { SelectField } from '@/components/select-field';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -12,7 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
-import { ErrorAlert, Field, Loading, Modal } from '../../ui';
+import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { formatPrice, ListingBadge, PropertyImage, useDirectory, useLabels, type PropertyRow } from './shared';
 import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
@@ -69,8 +72,9 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
 
 export function PropertiesPage() {
   const { tx, count, pick, locale } = useI18n();
-  const { can } = useSession();
+  const { can, flag } = useSession();
   const labels = useLabels();
+  const toast = useToast();
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
@@ -146,12 +150,60 @@ export function PropertiesPage() {
     { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', className: 'text-[13px]', cell: (p) => agentName(p.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
   ];
 
+  const canExportAll = can('property', 'export') && flag('records.bulk_export');
+  const [exporting, setExporting] = useState(false);
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAllPages((q) => api.get<{ items: PropertyRow[]; total: number }>(`/properties?${q}`), query, 200);
+      downloadCsv(
+        tx('properties', 'inmuebles'),
+        [tx('Reference', 'Referencia'), tx('Title', 'Título'), tx('Status', 'Estado'), tx('Price (EUR)', 'Precio (EUR)'), tx('Type', 'Tipo'), tx('Municipality', 'Municipio'), tx('Complex', 'Urbanización'), tx('Bedrooms', 'Dormitorios'), tx('Bathrooms', 'Baños'), tx('Built area (m²)', 'Superficie construida (m²)'), tx('Agent', 'Agente'), tx('On the website', 'En la web')],
+        all.map((p) => {
+          const st = labels.stages.find((x) => x.key === p.status);
+          return [
+            p.reference,
+            title(p),
+            st ? pick(st.labelEn, st.labelEs) : p.status,
+            p.price,
+            p.propertyType ? labels.item('property_types', p.propertyType) : '',
+            p.municipality ? labels.item('municipalities', p.municipality) : '',
+            p.complexName ?? '',
+            p.bedrooms,
+            p.bathrooms,
+            p.builtArea,
+            agentName(p.responsibleUserId),
+            p.websiteState === 'published' ? tx('Yes', 'Sí') : tx('No', 'No'),
+          ];
+        }),
+        locale,
+      );
+      toast(tx(`${all.length} rows exported`, `${all.length} filas exportadas`));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="page wide">
       <PageHeader
         title={tx('Properties', 'Inmuebles')}
         description={list.data ? count(list.data.total, ['property', 'properties'], ['inmueble', 'inmuebles']) : ' '}
-        actions={can('property', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New property', 'Nuevo inmueble')}</Button>}
+        actions={
+          <>
+            {canExportAll && (
+              <PageMenu label={tx('More', 'Más')}>
+                <DropdownMenuItem disabled={exporting || !list.data?.total} onSelect={() => void exportAll()}>
+                  <DownloadIcon />
+                  {active || filters.q ? tx('Export these to CSV', 'Exportar estos a CSV') : tx('Export all to CSV', 'Exportar todos a CSV')}
+                </DropdownMenuItem>
+              </PageMenu>
+            )}
+            {can('property', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New property', 'Nuevo inmueble')}</Button>}
+          </>
+        }
       />
 
       <FilterBar
@@ -174,6 +226,7 @@ export function PropertiesPage() {
               { value: 'price_desc', label: tx('Price, high to low', 'Precio, de mayor a menor') },
             ]}
           />
+          <SavedViews page="properties" />
           <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && changeView(v as 'grid' | 'list')} className="bg-card">
             <ToggleGroupItem value="grid" aria-label={tx('Photos', 'Fotos')}><LayoutGridIcon /><span className="max-sm:sr-only">{tx('Photos', 'Fotos')}</span></ToggleGroupItem>
             <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="max-sm:sr-only">{tx('List', 'Lista')}</span></ToggleGroupItem>

@@ -216,6 +216,14 @@ describe('Phase 3: calendar, tasks, follow-ups and matching', () => {
     await as('manager').post('/api/tasks', { title: 'Enviar nota simple', assigneeId: userId.agent2, dueAt: at(6), dueAllDay: false }).expect(201);
     expect(await notes('agent2', 'task_assigned')).toHaveLength(1);
 
+    // Saved list filters stay with the person.
+    const view = { id: 'v1', page: 'buyers', name: 'Mis calientes', query: 'agent=me&stage=negotiating' };
+    const saved = await as('agent2').patch('/api/me', { savedViews: [view] }).expect(200);
+    expect(saved.body.savedViews).toEqual([view]);
+    await as('agent2').patch('/api/me', { savedViews: [{ ...view, page: 'nowhere' }] }).expect(400);
+    expect((await as('agent').get('/api/auth/me').expect(200)).body.user.savedViews).toEqual([]);
+    expect((await as('agent2').get('/api/auth/me').expect(200)).body.user.savedViews).toEqual([view]);
+
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
     await http().post('/api/me/avatar').set(H).set('Cookie', cookie.agent).attach('file', Buffer.from('not a picture'), 'x.png').expect(400);
     const up = await http().post('/api/me/avatar').set(H).set('Cookie', cookie.agent).attach('file', png, 'me.png').expect(201);

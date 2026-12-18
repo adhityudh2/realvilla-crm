@@ -55,6 +55,7 @@ import type {
   CalendarProvider,
   SocialNetwork,
   SocialPostStatus,
+  SavedView,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -102,6 +103,8 @@ export class User {
   @Column({ type: 'varchar', nullable: true }) avatarPath: string | null;
   /** Notification groups (see NOTIFICATION_GROUPS) this person turned off for themselves. */
   @Column({ type: 'jsonb', default: [] }) mutedNotifications: string[];
+  /** Filters the person saved on a list, under a name of their own. */
+  @Column({ type: 'jsonb', default: [] }) savedViews: SavedView[];
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }

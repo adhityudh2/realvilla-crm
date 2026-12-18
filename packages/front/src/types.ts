@@ -1,5 +1,6 @@
 import type {
   AgencySettings,
+  SavedView,
   FieldAccess,
   ObjectKey,
   ObjectPermissions,
@@ -27,6 +28,7 @@ export interface User {
   avatarUrl: string | null;
   /** Notification groups this person turned off. */
   mutedNotifications: string[];
+  savedViews?: SavedView[];
   createdAt: string;
 }
 

@@ -12,3 +12,4 @@ export * from './dashboard';
 export * from './integrations';
 export * from './notifications';
 export * from './money';
+export * from './saved-views';
