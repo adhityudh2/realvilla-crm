@@ -1,4 +1,4 @@
-import { ChevronRightIcon, ExternalLinkIcon, EyeIcon, KeyRoundIcon, TagIcon, TriangleAlertIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon } from 'lucide-react';
+import { ChevronRightIcon, ExternalLinkIcon, EyeIcon, KeyRoundIcon, TagIcon, TriangleAlertIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon, XIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { MultiSelectField, Segmented, SelectField, TriToggle } from '@/components/select-field';
 import { UserSelect } from '@/components/record-select';
@@ -8,13 +8,14 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { emptyMedia, MAPPED_CHARACTERISTICS, PORTALS, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useSession } from '../../auth';
@@ -164,6 +165,18 @@ function AttributesEditor({ value, onChange, disabled }: { value: PropertyAttrib
   );
 }
 
+function SheetSection({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div className="space-y-1">
+        <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h4>
+        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetail) => void }) {
   const { tx } = useI18n();
   const directory = useDirectory();
@@ -173,61 +186,94 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
   const saveShares = useMutation({ mutationFn: () => api.put<PropertyDetail>(`/properties/${p.id}/shares`, { shares }), onSuccess: onSaved });
   const reassign = useMutation({ mutationFn: () => api.post<PropertyDetail>(`/properties/${p.id}/reassign`, { userId: agent }), onSuccess: onSaved });
   const users = directory.data ?? [];
+  const user = (id: string) => users.find((x) => x.id === id);
   const name = (id: string) => {
-    const u = users.find((x) => x.id === id);
+    const u = user(id);
     return u ? `${u.firstName} ${u.lastName}`.trim() : tx('Former user', 'Usuario anterior');
   };
+  const canAssign = p.permissions.assign;
+  const agentChanged = agent !== p.responsibleUserId;
+  const sharesChanged = JSON.stringify(shares) !== JSON.stringify(p.shares);
   return (
-    <div className="stack">
-      <div>
-        <h3>{tx('Responsible agent', 'Agente responsable')}</h3>
-        <div className="row">
-          <UserSelect className="w-72 max-w-full" value={agent} disabled={!p.permissions.assign} placeholder={name(agent)} onChange={setAgent} />
-          {p.permissions.assign && agent !== p.responsibleUserId && (
-            <button className="btn primary small" disabled={reassign.isPending} onClick={() => reassign.mutate()}>{tx('Reassign', 'Reasignar')}</button>
-          )}
-        </div>
-        <ErrorAlert error={reassign.error} />
-      </div>
-      <div>
-        <h3>{tx('Shared with', 'Compartido con')}</h3>
-        <p className="muted small">{tx('Colleagues who can see or work on this property besides the responsible agent.', 'Compañeros que pueden ver o trabajar este inmueble además del agente responsable.')}</p>
-        <div className="stack tight">
-          {shares.map((s, i) => (
-            <div className="row" key={s.userId}>
-              <Avatar name={name(s.userId)} size={26} color={users.find((u) => u.id === s.userId)?.avatarColor} src={users.find((u) => u.id === s.userId)?.avatarUrl} />
-              <span style={{ flex: 1 }}>{name(s.userId)}</span>
-              <Segmented
-                size="sm"
-                disabled={!p.permissions.assign}
-                value={s.access}
-                onChange={(v) => setShares(shares.map((x, j) => (j === i ? { ...x, access: v } : x)))}
-                options={[
-                  { value: 'view', label: tx('Can view', 'Puede ver'), icon: <EyeIcon /> },
-                  { value: 'edit', label: tx('Can edit', 'Puede editar'), icon: <PencilIcon /> },
-                ]}
-              />
-              {p.permissions.assign && <button className="btn small ghost" onClick={() => setShares(shares.filter((_, j) => j !== i))} aria-label={tx('Remove', 'Quitar')}>✕</button>}
+    <div className="flex min-h-full flex-col gap-6">
+      <SheetSection
+        title={tx('Responsible agent', 'Agente responsable')}
+        description={tx('Owns the property and gets its tasks and enquiries.', 'Lleva el inmueble y recibe sus tareas y consultas.')}
+      >
+        <UserSelect className="w-full" value={agent} disabled={!canAssign} placeholder={name(agent)} onChange={setAgent} />
+        {canAssign && agentChanged && (
+          <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+            <span className="min-w-0 text-muted-foreground">{tx(`Hand it over to ${name(agent)}?`, `¿Pasárselo a ${name(agent)}?`)}</span>
+            <div className="flex shrink-0 gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setAgent(p.responsibleUserId)}>{tx('Cancel', 'Cancelar')}</Button>
+              <Button size="sm" disabled={reassign.isPending} onClick={() => reassign.mutate()}>{tx('Reassign', 'Reasignar')}</Button>
             </div>
-          ))}
-          {!shares.length && <span className="muted small">{tx('Not shared with anyone.', 'No se comparte con nadie.')}</span>}
-        </div>
-        {p.permissions.assign && (
-          <div className="row" style={{ marginTop: 10 }}>
-            <UserSelect
-              className="w-72 max-w-full"
-              value=""
-              placeholder={tx('Add a colleague…', 'Añadir un compañero…')}
-              only={(u) => u.id !== p.responsibleUserId && !shares.some((s) => s.userId === u.id)}
-              onChange={(v) => v && setShares([...shares, { userId: v, access: 'view' }])}
-            />
-            {JSON.stringify(shares) !== JSON.stringify(p.shares) && (
-              <button className="btn primary small" disabled={saveShares.isPending} onClick={() => saveShares.mutate()}>{tx('Save sharing', 'Guardar')}</button>
-            )}
           </div>
         )}
+        <ErrorAlert error={reassign.error} />
+      </SheetSection>
+
+      <Separator />
+
+      <SheetSection
+        title={tx('Shared with', 'Compartido con')}
+        description={tx('Colleagues who can see or work on this property besides the responsible agent.', 'Compañeros que pueden ver o trabajar este inmueble además del agente responsable.')}
+      >
+        {shares.length ? (
+          <ul className="divide-y rounded-lg border">
+            {shares.map((s, i) => {
+              const u = user(s.userId);
+              return (
+                <li key={s.userId} className="flex items-center gap-3 px-3 py-2.5">
+                  <Avatar name={name(s.userId)} size={32} color={u?.avatarColor} src={u?.avatarUrl} />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{name(s.userId)}</span>
+                  <Segmented
+                    size="sm"
+                    disabled={!canAssign}
+                    value={s.access}
+                    onChange={(v) => setShares(shares.map((x, j) => (j === i ? { ...x, access: v } : x)))}
+                    options={[
+                      { value: 'view', label: tx('Can view', 'Puede ver'), icon: <EyeIcon /> },
+                      { value: 'edit', label: tx('Can edit', 'Puede editar'), icon: <PencilIcon /> },
+                    ]}
+                  />
+                  {canAssign && (
+                    <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => setShares(shares.filter((_, j) => j !== i))} aria-label={tx(`Remove ${name(s.userId)}`, `Quitar a ${name(s.userId)}`)} title={tx('Remove', 'Quitar')}>
+                      <XIcon />
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="flex items-center gap-3 rounded-lg border border-dashed px-4 py-5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-4"><UsersIcon /></span>
+            <div className="min-w-0 text-sm">
+              <p className="font-medium">{tx('Not shared yet', 'Aún no se comparte')}</p>
+              <p className="text-muted-foreground">{tx('Only the responsible agent works on it.', 'Solo lo trabaja el agente responsable.')}</p>
+            </div>
+          </div>
+        )}
+        {canAssign && (
+          <UserSelect
+            className="w-full"
+            value=""
+            placeholder={tx('Add a colleague…', 'Añadir un compañero…')}
+            only={(u) => u.id !== p.responsibleUserId && !shares.some((s) => s.userId === u.id)}
+            onChange={(v) => v && setShares([...shares, { userId: v, access: 'view' }])}
+          />
+        )}
         <ErrorAlert error={saveShares.error} />
-      </div>
+      </SheetSection>
+
+      {canAssign && sharesChanged && (
+        <div className="sticky bottom-0 -mx-4 mt-auto -mb-4 flex items-center justify-end gap-2 border-t bg-background px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5">
+          <span className="mr-auto text-sm text-muted-foreground">{tx('Sharing has changes.', 'Hay cambios en los permisos.')}</span>
+          <Button variant="ghost" size="sm" onClick={() => setShares(p.shares)}>{tx('Discard', 'Descartar')}</Button>
+          <Button size="sm" disabled={saveShares.isPending} onClick={() => saveShares.mutate()}>{tx('Save sharing', 'Guardar permisos')}</Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -925,7 +971,7 @@ export function PropertyDetailPage() {
             <SheetTitle>{tx('Agent and sharing', 'Agente y permisos')}</SheetTitle>
             <SheetDescription className="tabular-nums">{p.reference}</SheetDescription>
           </SheetHeader>
-          <div className="flex-1 overflow-y-auto p-4"><TeamTab p={p} onSaved={setSaved} /></div>
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5"><TeamTab p={p} onSaved={setSaved} /></div>
         </SheetContent>
       </Sheet>
 

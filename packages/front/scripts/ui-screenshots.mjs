@@ -402,6 +402,35 @@ async function shoot(data) {
   await run('admin', 'settings-import', '/settings/import');
   await run('admin', 'settings-agency-dark', '/settings/agency', { theme: 'dark' });
   await run('admin', 'mobile-settings', '/settings/roles', { mobile: true, full: true });
+  // Agent and sharing panel: one property shared with a colleague, one not shared.
+  if (firstProperty) {
+    const openTeam = menu('Agente y permisos');
+    await tryCall('admin', 'PUT', `/properties/${firstProperty.id}/shares`, { shares: [{ userId: users.agent2.id, access: 'edit' }, { userId: users.manager.id, access: 'view' }] });
+    await run('admin', 'property-sharing', `/properties/${firstProperty.id}`, { action: openTeam });
+    const other = data.available[2] ?? data.props[1];
+    if (other) await run('admin', 'property-sharing-empty', `/properties/${other.id}`, { action: openTeam });
+  }
+  // Rich text: a double click on a word must only select it, never make it bold.
+  if (firstProperty) {
+    let checked = null;
+    await run('admin', 'rich-text-double-click', `/properties/${firstProperty.id}?tab=listing`, {
+      action: async (page) => {
+        const editor = page.locator('[data-rich-text-editor] .ProseMirror').first();
+        await editor.waitFor({ timeout: 15_000 });
+        const boldBefore = await editor.locator('strong').count();
+        await editor.click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.type(' palabraprueba');
+        await editor.getByText('palabraprueba').dblclick();
+        await page.waitForTimeout(300);
+        const selected = await page.evaluate(() => String(window.getSelection()));
+        const boldAfter = await editor.locator('strong').count();
+        checked = { boldBefore, boldAfter, selected, ok: boldAfter === boldBefore && selected.includes('palabraprueba') };
+        console.log('  rich text double click:', JSON.stringify(checked));
+      },
+    });
+    if (checked) shots.push({ check: 'rich-text-double-click', ...checked });
+  }
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }
