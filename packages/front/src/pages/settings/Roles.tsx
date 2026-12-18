@@ -118,7 +118,7 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
           <div className="min-w-0">
             <h3>{pick(draft.nameEn, draft.nameEs)}</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              {tx(`${role.userCount ?? 0} people have this role.`, `${role.userCount ?? 0} personas tienen este rol.`)}
+              {(role.userCount ?? 0) === 1 ? tx('1 person has this role.', '1 persona tiene este rol.') : tx(`${role.userCount ?? 0} people have this role.`, `${role.userCount ?? 0} personas tienen este rol.`)}
             </p>
           </div>
           {!role.isSystem && (
@@ -179,7 +179,7 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
                       <TableCell key={a}>
                         <SelectField
                           size="sm"
-                          className="min-w-28"
+                          className="w-full min-w-24"
                           aria-label={`${tx(...OBJECT_LABELS[o])}: ${tx(...ACTION_LABELS[a])}`}
                           disabled={locked}
                           value={locked ? 'all' : draft.objects[o]?.[a] ?? 'none'}

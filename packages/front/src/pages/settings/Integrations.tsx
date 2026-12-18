@@ -13,7 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { AlertTriangleIcon, CopyIcon, ExternalLinkIcon, KeyRoundIcon, PlugZapIcon } from 'lucide-react';
+import { AlertTriangleIcon, CopyIcon, ExternalLinkIcon, KeyRoundIcon, PlugZapIcon, SettingsIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SettingsHeader } from './Layout';
 
@@ -87,6 +87,8 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
   const toast = useToast();
   const [form, setForm] = useState<Form>({ config: view.config, secrets: {} });
   const [confirmNewKey, setConfirmNewKey] = useState(false);
+  // Integrations nobody has set up yet stay one short card until someone chooses to set them up.
+  const [open, setOpen] = useState(view.enabled || view.configured || def.fields.length === 0);
   useEffect(() => setForm({ config: view.config, secrets: {} }), [view]);
   const save = useMutation({
     mutationFn: (enabled?: boolean) => api.put<IntegrationView>(`/integrations/${def.key}`, { enabled, config: form.config, secrets: form.secrets }),
@@ -170,7 +172,15 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
             </Button>
           </div>
         )}
-        {def.fields.length > 0 && (
+        {!open && (
+          <div>
+            <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+              <SettingsIcon />
+              {tx('Set up', 'Configurar')}
+            </Button>
+          </div>
+        )}
+        {open && def.fields.length > 0 && (
           <form
             className="flex flex-col gap-4"
             onSubmit={(e) => {
