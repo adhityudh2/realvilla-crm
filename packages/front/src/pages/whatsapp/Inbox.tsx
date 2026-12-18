@@ -60,7 +60,7 @@ export function WhatsappInboxPage() {
 
   if (!available.whatsappInbox)
     return (
-      <div className="flex flex-col">
+      <div className="page flex flex-col">
         <PageHeader title="WhatsApp" />
         <Empty className="border">
           <EmptyHeader>
@@ -80,7 +80,7 @@ export function WhatsappInboxPage() {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="page wide flex min-h-0 flex-col">
       <PageHeader
         title="WhatsApp"
         description={tx(
@@ -88,7 +88,7 @@ export function WhatsappInboxPage() {
           'Todos los mensajes al número de la agencia, de compradores, propietarios y personas nuevas. Responde aquí: la app de WhatsApp ya no abre este número.',
         )}
       />
-      <div className="grid min-h-[32rem] flex-1 overflow-hidden rounded-xl border bg-card md:grid-cols-[20rem_1fr] md:h-[calc(100dvh-12rem)]">
+      <div className="grid min-h-[32rem] flex-1 overflow-hidden rounded-xl border bg-card md:grid-cols-[20rem_1fr] md:h-[calc(100dvh-16rem)]">
         <aside className={cn('flex min-h-0 flex-col border-r', selected && 'max-md:hidden')}>
           <div className="flex flex-col gap-2 border-b p-3">
             <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Search name or number', 'Buscar nombre o número')} aria-label={tx('Search', 'Buscar')} />
