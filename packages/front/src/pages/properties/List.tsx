@@ -67,7 +67,7 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
 }
 
 export function PropertiesPage() {
-  const { tx, pick, locale } = useI18n();
+  const { tx, count, pick, locale } = useI18n();
   const { can } = useSession();
   const labels = useLabels();
   const directory = useDirectory();
@@ -116,7 +116,7 @@ export function PropertiesPage() {
     [
       p.propertyType && labels.item('property_types', p.propertyType),
       p.bedrooms !== null && tx(`${p.bedrooms} bed`, `${p.bedrooms} dorm.`),
-      p.bathrooms !== null && tx(`${p.bathrooms} bath`, `${p.bathrooms} baños`),
+      p.bathrooms !== null && count(p.bathrooms, ['bath', 'baths'], ['baño', 'baños']),
       p.builtArea !== null && `${p.builtArea} m²`,
     ]
       .filter(Boolean)
@@ -147,7 +147,7 @@ export function PropertiesPage() {
     <div className="page wide">
       <PageHeader
         title={tx('Properties', 'Inmuebles')}
-        description={list.data ? tx(`${list.data.total} properties`, `${list.data.total} inmuebles`) : ' '}
+        description={list.data ? count(list.data.total, ['property', 'properties'], ['inmueble', 'inmuebles']) : ' '}
         actions={
           <>
             <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && changeView(v as 'grid' | 'list')} className="bg-card">

@@ -47,7 +47,7 @@ const STATUS: Record<string, [string, string, 'success' | 'brand' | 'muted' | 'd
 
 /** What arrived from the website forms, and what the CRM did with each one. */
 export function LeadsInboxPage() {
-  const { tx, formatDate } = useI18n();
+  const { tx, count, formatDate } = useI18n();
   const { flag } = useSession();
   const agentName = useAgentName();
   const [status, setStatus] = useState('');
@@ -81,7 +81,7 @@ export function LeadsInboxPage() {
       header: tx('Form', 'Formulario'),
       mobile: 'line',
       className: 'text-[13px]',
-      cell: (s) => `${pair(FORM_LABELS, s.form)}${s.files > 0 ? ` · ${tx(`${s.files} files`, `${s.files} archivos`)}` : ''}`,
+      cell: (s) => `${pair(FORM_LABELS, s.form)}${s.files > 0 ? ` · ${count(s.files, ['file', 'files'], ['archivo', 'archivos'])}` : ''}`,
     },
     { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (s) => agentName(s.assignedUserId) || '—' },
     { key: 'received', header: tx('Received', 'Recibido'), mobile: 'meta', className: 'whitespace-nowrap text-[13px] text-muted-foreground tabular-nums', cell: (s) => formatDate(s.receivedAt, true) },

@@ -74,7 +74,7 @@ function Fit({ m }: { m: MatchBase }) {
 
 /** Properties that fit a buyer's search, to send to them. */
 export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerName: string }) {
-  const { tx, locale, errorText } = useI18n();
+  const { tx, count, locale, errorText } = useI18n();
   const { can } = useSession();
   const qc = useQueryClient();
   const toast = useToast();
@@ -103,7 +103,7 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
   return (
     <div className="stack tight">
       <div className="row between">
-        <h3>{tx(`${d.items.length} matching properties`, `${d.items.length} inmuebles que encajan`)}</h3>
+        <h3>{count(d.items.length, ['matching property', 'matching properties'], ['inmueble que encaja', 'inmuebles que encajan'])}</h3>
         <div className="row">
           <button className="btn ghost small" onClick={() => setShowRejected(!showRejected)}>{showRejected ? tx('Hide rejected', 'Ocultar descartados') : tx('Show rejected', 'Ver descartados')}</button>
           {canSend && (
@@ -276,7 +276,7 @@ function WhatsappAlertModal({ propertyId, buyers, onClose }: { propertyId: strin
 }
 
 export function PropertyMatches({ propertyId }: { propertyId: string }) {
-  const { tx, locale } = useI18n();
+  const { tx, count, locale } = useI18n();
   const agentName = useAgentName();
   const available = useIntegrationsAvailable();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -295,7 +295,7 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
   return (
     <div className="stack tight">
       <div className="row">
-        <h3 style={{ margin: 0 }}>{tx(`${items.length} buyers this property fits`, `${items.length} compradores para este inmueble`)}</h3>
+        <h3 style={{ margin: 0 }}>{count(items.length, ['buyer this property fits', 'buyers this property fits'], ['comprador para este inmueble', 'compradores para este inmueble'])}</h3>
         <span className="spacer" />
         {available.whatsappAlerts && items.length > 0 && (
           <button className="btn small" disabled={!picked.length} onClick={() => setAlerting(true)}>

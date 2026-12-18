@@ -75,7 +75,7 @@ const T = {
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const money = (n: number | null | undefined, lang: Lang) => (n == null ? '-' : new Intl.NumberFormat(lang === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n));
+const money = (n: number | null | undefined, lang: Lang) => (n == null ? '-' : new Intl.NumberFormat(lang === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n));
 const day = /^\d{4}-\d{2}-\d{2}$/;
 
 /**

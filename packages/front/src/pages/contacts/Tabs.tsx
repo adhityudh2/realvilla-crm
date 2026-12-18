@@ -216,7 +216,7 @@ const LINK_STATUS: Record<string, [string, string]> = {
 };
 
 export function PortalLinksTab({ c }: { c: ContactDetail }) {
-  const { tx, locale, formatDate } = useI18n();
+  const { tx, count, locale, formatDate } = useI18n();
   const qc = useQueryClient();
   const base = `/contacts/buyers/${c.id}`;
   const key = ['contact', 'buyer', c.id, 'portal'];
@@ -316,7 +316,7 @@ export function PortalLinksTab({ c }: { c: ContactDetail }) {
       <ErrorAlert error={patch.error || remove.error} />
       {canEdit && selected.length > 0 && (
         <div className="save-bar">
-          <span>{tx(`${selected.length} selected`, `${selected.length} seleccionados`)}</span>
+          <span>{count(selected.length, ['selected', 'selected'], ['seleccionado', 'seleccionados'])}</span>
           <input className="input compact" style={{ width: 200, color: 'var(--ink)' }} placeholder={tx('Collection name', 'Nombre de la colección')} value={collectionName} onChange={(e) => setCollectionName(e.target.value)} />
           <button className="btn small" disabled={!collectionName.trim() || collect.isPending} onClick={() => collect.mutate()}>{tx('Save as collection', 'Guardar como colección')}</button>
           <span className="spacer" />
@@ -332,7 +332,7 @@ export function PortalLinksTab({ c }: { c: ContactDetail }) {
             <tbody>
               {collections.map((col) => (
                 <tr key={col.id}>
-                  <td><strong>{col.name}</strong> <span className="small muted">{tx(`${links.filter((l) => l.collectionId === col.id).length} listings`, `${links.filter((l) => l.collectionId === col.id).length} anuncios`)}{col.sentAt ? ` · ${tx('sent', 'enviada')} ${formatDate(col.sentAt)}` : ''}</span></td>
+                  <td><strong>{col.name}</strong> <span className="small muted">{count(links.filter((l) => l.collectionId === col.id).length, ['listing', 'listings'], ['anuncio', 'anuncios'])}{col.sentAt ? ` · ${tx('sent', 'enviada')} ${formatDate(col.sentAt)}` : ''}</span></td>
                   <td style={{ textAlign: 'right' }}>
                     {canEdit && (
                       <div className="row" style={{ justifyContent: 'flex-end' }}>

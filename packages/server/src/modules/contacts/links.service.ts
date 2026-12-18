@@ -274,7 +274,7 @@ export class LinksService {
     if (!usable.length) throw new BadRequestException({ code: 'VALIDATION', message: 'Pick at least one listing that is still available.' });
     const collection = input.collectionId ? await this.db.getRepository(PortalCollection).findOne({ where: { id: input.collectionId, buyerId } }) : null;
     const es = input.locale === 'es';
-    const money = (n: number | null) => (n === null ? '' : ` · ${new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n)}`);
+    const money = (n: number | null) => (n === null ? '' : ` · ${new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n)}`);
     const lines = usable.map((l, i) => `${i + 1}. ${l.title || detectPortal(l.url).name}${l.location ? ` (${l.location})` : ''}${money(l.price)}\n${l.url}`);
     const greeting = es ? `Hola ${r.firstName}, te paso estas opciones` : `Hi ${r.firstName}, here are some options`;
     const text = `${greeting}${collection ? ` (${collection.name})` : ''}:\n\n${lines.join('\n\n')}`;

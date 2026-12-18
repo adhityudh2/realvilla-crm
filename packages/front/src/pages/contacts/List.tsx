@@ -51,7 +51,7 @@ function DuplicateList({ matches, onAsk, asked = [] }: { matches: DuplicateMatch
 }
 
 function NewContactModal({ object, onClose }: { object: ContactObject; onClose: () => void }) {
-  const { tx, pick } = useI18n();
+  const { tx, pick, errorText } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { list } = useStages(object);
@@ -99,7 +99,7 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
     },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 409) {
-        setBlocked({ code: e.code, message: e.message });
+        setBlocked({ code: e.code, message: errorText(e) });
         if (Array.isArray(e.details.matches)) setFound(e.details.matches as DuplicateMatch[]);
       }
     },

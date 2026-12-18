@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import type { ListItem, Metadata, OptionList, Stage, Tag } from '../../types';
+import { COLOR_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
 
 export const useMetadata = () => useQuery({ queryKey: ['metadata'], queryFn: () => api.get<Metadata>('/metadata') });
@@ -28,9 +29,10 @@ function MoveButtons({ onUp, onDown }: { onUp: () => void; onDown: () => void })
 }
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const { tx } = useI18n();
   return (
     <select className="input compact" value={value} onChange={(e) => onChange(e.target.value)} style={{ width: 110, borderLeft: `6px solid ${STAGE_COLOR_HEX[value]}` }}>
-      {STAGE_COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
+      {STAGE_COLORS.map((c) => <option key={c} value={c}>{COLOR_LABELS[c] ? tx(COLOR_LABELS[c][0], COLOR_LABELS[c][1]) : c}</option>)}
     </select>
   );
 }

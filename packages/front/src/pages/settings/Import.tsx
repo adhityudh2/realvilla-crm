@@ -42,7 +42,7 @@ async function uploadSheet(object: ContactObject, file: File): Promise<Job> {
 
 /** Brings existing contacts in from Excel or CSV: map the columns, check, then import. */
 export function ImportPage() {
-  const { tx, pick } = useI18n();
+  const { tx, count, pick } = useI18n();
   const directory = useDirectory();
   const [object, setObject] = useState<ContactObject>('buyer');
   const stages = useStages(object);
@@ -83,8 +83,8 @@ export function ImportPage() {
         <h2>{tx('Import finished', 'Importación terminada')}</h2>
         <div className="card card-pad stack">
           <div className="row">
-            <span className="badge ok">{tx(`${result.created} added`, `${result.created} añadidos`)}</span>
-            {result.updated > 0 && <span className="badge gold">{tx(`${result.updated} completed`, `${result.updated} completados`)}</span>}
+            <span className="badge ok">{count(result.created, ['added', 'added'], ['añadido', 'añadidos'])}</span>
+            {result.updated > 0 && <span className="badge gold">{count(result.updated, ['completed', 'completed'], ['completado', 'completados'])}</span>}
             {result.skipped > 0 && <span className="badge">{tx(`${result.skipped} skipped as duplicates`, `${result.skipped} omitidos por duplicados`)}</span>}
             {result.failed > 0 && <span className="badge danger">{tx(`${result.failed} with errors`, `${result.failed} con errores`)}</span>}
           </div>
@@ -132,7 +132,7 @@ export function ImportPage() {
           <div className="card card-pad stack">
             <div className="row between">
               <h3>{tx(`Columns in ${job.fileName}`, `Columnas de ${job.fileName}`)}</h3>
-              <span className="small muted">{tx(`${job.rowCount} rows`, `${job.rowCount} filas`)} · <button className="btn ghost small" onClick={reset}>{tx('Use another file', 'Usar otro archivo')}</button></span>
+              <span className="small muted">{count(job.rowCount, ['row', 'rows'], ['fila', 'filas'])} · <button className="btn ghost small" onClick={reset}>{tx('Use another file', 'Usar otro archivo')}</button></span>
             </div>
             <p className="small muted">{tx('Pick the CRM field for each column. Columns left empty are not imported. A single column with the full name is split into first and last name.', 'Elige el campo del CRM para cada columna. Las columnas sin campo no se importan. Una sola columna con el nombre completo se separa en nombre y apellidos.')}</p>
             <div>
@@ -198,7 +198,7 @@ export function ImportPage() {
             <div className="card card-pad stack">
               <h3>{tx('What will happen', 'Qué va a pasar')}</h3>
               <div className="row">
-                <span className="badge ok">{tx(`${preview.counts.new} new`, `${preview.counts.new} nuevos`)}</span>
+                <span className="badge ok">{count(preview.counts.new, ['new', 'new'], ['nuevo', 'nuevos'])}</span>
                 <span className="badge gold">{tx(`${preview.counts.duplicate} already in the CRM or repeated`, `${preview.counts.duplicate} ya en el CRM o repetidos`)}</span>
                 {preview.counts.error > 0 && <span className="badge danger">{tx(`${preview.counts.error} with errors, not imported`, `${preview.counts.error} con errores, no se importan`)}</span>}
               </div>

@@ -52,7 +52,7 @@ export const plainText = (text: string) =>
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-const num = (i: DesignInput, n: number) => new Intl.NumberFormat(i.locale === 'es' ? 'es-ES' : 'en-GB', { maximumFractionDigits: 0 }).format(n);
+const num = (i: DesignInput, n: number) => new Intl.NumberFormat(i.locale === 'es' ? 'es-ES' : 'en-GB', { maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n);
 export const priceText = (i: DesignInput) => (i.ctx.property.price !== null ? `${num(i, i.ctx.property.price)} €` : t(i, 'Price on request', 'Precio a consultar'));
 export const headlineOf = (i: DesignInput) => (i.locale === 'es' ? i.options.headlineEs : i.options.headlineEn) || pick(i, THEME_HEADLINES[i.theme]);
 const titleOf = (i: DesignInput) => pick(i, i.ctx.property.title) || pick(i, i.ctx.property.propertyType);

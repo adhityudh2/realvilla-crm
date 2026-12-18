@@ -324,7 +324,7 @@ export class MatchingService {
   /** The text sent to the buyer: one line per property with its price and website link. */
   async composeMessage(buyer: Buyer, props: Property[], agent: User | null, locale: 'en' | 'es') {
     const es = locale === 'es';
-    const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n));
+    const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n));
     const lines = props.map((p) => {
       const title = (es ? p.titleEs || p.titleEn : p.titleEn || p.titleEs) || p.reference;
       const url = p.websiteState === 'published' ? `${env.WEBSITE_URL}${websitePath(p.reference, locale)}` : '';

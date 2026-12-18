@@ -1,3 +1,4 @@
+import { isValidPhone } from '@realvilla/shared';
 import { formatMoney, formatNumber, useI18n } from './i18n';
 import { OPTION_LABELS } from './labels';
 import { useDirectory, useLabels } from './pages/properties/shared';
@@ -129,8 +130,16 @@ function FieldEditor({ field, value, onChange, disabled }: { field: FieldMeta; v
       return <textarea className="input" rows={8} value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
     case 'EMAIL':
       return <input className="input" type="email" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
-    case 'PHONE':
-      return <input className="input" type="tel" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
+    case 'PHONE': {
+      // Calls and WhatsApp buttons depend on this number, so letters are flagged while typing.
+      const bad = !!str && !isValidPhone(str);
+      return (
+        <>
+          <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="+34 600 000 000" value={str} disabled={disabled} aria-invalid={bad || undefined} onChange={(e) => onChange(e.target.value || null)} />
+          {bad && <span className="small" style={{ color: 'var(--destructive)' }}>{tx('Use digits only, with the country code if it is not Spanish.', 'Usa solo números, con el prefijo del país si no es español.')}</span>}
+        </>
+      );
+    }
     case 'LINK':
       return <input className="input" type="url" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
     default:

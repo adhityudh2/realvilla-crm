@@ -10,6 +10,8 @@ interface I18n {
   locale: Locale;
   setLocale: (l: Locale) => void;
   tx: (en: string, es: string) => string;
+  /** A count with the right singular or plural word: count(1, ['property', 'properties'], ['inmueble', 'inmuebles']). */
+  count: (n: number, en: [string, string], es: [string, string]) => string;
   /** Picks labelEn/labelEs, nameEn/nameEs and similar pairs. */
   pick: (en: string | undefined | null, es: string | undefined | null) => string;
   errorText: (e: unknown) => string;
@@ -108,6 +110,54 @@ const ERRORS_ES: Record<string, string> = {
   ALREADY_IMPORTED: 'Este archivo ya se importó. Súbelo de nuevo para volver a importarlo.',
   FILE_GONE: 'El archivo ya no está disponible. Súbelo de nuevo.',
   ADVISOR_CONSENT: 'Primero registra el consentimiento del comprador para compartir sus datos con el asesor.',
+  INVALID_PHONE: 'Este teléfono no es válido. Usa solo números, con el prefijo del país si no es español.',
+  ALREADY_DECIDED: 'Alguien ya ha respondido a esta solicitud.',
+  ALREADY_SCHEDULED: 'Esto ya está programado allí. Cancela primero esa publicación.',
+  ALREADY_SENT: 'Este documento ya está esperando firmas. Cancela primero esa solicitud.',
+  APPROVAL_PENDING: 'Este material necesita aprobación antes.',
+  BAD_SIGNATURE: 'La firma de la petición no es válida.',
+  BAD_TYPE: 'Este tipo de campo no se puede usar en campos personalizados.',
+  CLASH: 'Ya hay una cita a esa hora.',
+  COLLABORATION_OFF: 'La agencia no acepta solicitudes de colaboración. Pregunta a un responsable.',
+  CSRF: 'La sesión ha caducado. Recarga la página e inténtalo de nuevo.',
+  GROUP_NOT_FOUND: 'No se ha encontrado el grupo de campos.',
+  INTEGRATION_INCOMPLETE: 'Rellena todos los campos obligatorios antes de activarla.',
+  INTEGRATION_OFF: 'Un administrador tiene que activar esta integración en Ajustes, Integraciones.',
+  LEADS_CLOSED: 'La dirección de entrada de contactos no está configurada.',
+  MAIL_FAILED: 'No se ha podido enviar el correo. Inténtalo de nuevo en un momento.',
+  NOT_CUSTOMIZABLE: 'No se pueden añadir campos personalizados a este objeto.',
+  NOT_FAILED: 'Solo se puede reintentar una publicación fallida.',
+  NOT_OPEN: 'Esta solicitud ya está cerrada.',
+  NOT_SCHEDULED: 'Solo se puede cancelar una publicación programada.',
+  NO_EMAIL: 'Este comprador no tiene correo electrónico.',
+  PHOTO_MISSING: 'Falta una foto. Súbela de nuevo.',
+  PROVIDER_ERROR: 'El servicio de firma lo ha rechazado.',
+  ROLE_NOT_FOUND: 'No se ha encontrado el rol.',
+  VALIDATION: 'Revisa los datos: hay campos vacíos o con un valor no válido.',
+  VIEWING_LINKS: 'Una visita necesita un inmueble y al menos un comprador.',
+  WEBSITE_ERROR: 'La web ha devuelto un error. Inténtalo de nuevo en un momento.',
+};
+
+/** Where one code covers several cases, the exact server sentence picks the Spanish one. */
+const MESSAGES_ES: Record<string, string> = {
+  'Only approved material can be published.': 'Solo se puede publicar material aprobado.',
+  'This can be downloaded once it is approved.': 'Se podrá descargar cuando esté aprobado.',
+  'The property already has an appointment at that time.': 'El inmueble ya tiene una cita a esa hora.',
+  'Someone in this appointment is already booked at that time.': 'Alguien de esta cita ya tiene otra a esa hora.',
+  'E-signature is not switched on in Settings, Integrations.': 'La firma electrónica no está activada en Ajustes, Integraciones.',
+  'An admin has to switch on Instagram and Facebook in Settings, Integrations first.': 'Un administrador tiene que activar Instagram y Facebook en Ajustes, Integraciones.',
+  'An admin has to switch this calendar on in Settings, Integrations first.': 'Un administrador tiene que activar este calendario en Ajustes, Integraciones.',
+  'Add at least one person to sign.': 'Añade al menos una persona que firme.',
+  'Each person needs their own email address.': 'Cada persona necesita su propio correo electrónico.',
+  'Choose at least one property.': 'Elige al menos un inmueble.',
+};
+
+/** Spanish for any error the lists above do not name, so no English sentence reaches a Spanish screen. */
+const BY_STATUS_ES: Record<number, string> = {
+  400: 'Revisa los datos e inténtalo de nuevo.',
+  403: 'Tu rol no permite esta acción.',
+  404: 'No se ha encontrado.',
+  409: 'Esto ha cambiado mientras tanto. Recarga la página e inténtalo de nuevo.',
 };
 
 const Ctx = createContext<I18n | null>(null);
@@ -125,14 +175,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       locale,
       setLocale,
       tx,
+      count: (n, en, es) => `${formatNumber(n, locale)} ${(locale === 'es' ? es : en)[n === 1 ? 0 : 1]}`,
       pick: (en, es) => (locale === 'es' ? es || en || '' : en || es || ''),
       errorText: (e) => {
         if (e instanceof ApiError) {
           if (e.status === 429) return tx('Too many attempts. Wait a minute.', ERRORS_ES.THROTTLED);
           if (e.code === 'UNAVAILABLE') return tx('The server is not responding right now. Try again in a moment.', 'El servidor no responde ahora mismo. Inténtalo de nuevo en un momento.');
           if (e.code === 'BAD_RESPONSE') return tx('The server sent an unexpected answer. Try again.', 'El servidor ha enviado una respuesta inesperada. Inténtalo de nuevo.');
-          if (locale === 'es' && ERRORS_ES[e.code]) return ERRORS_ES[e.code];
-          return e.message;
+          if (locale !== 'es') return e.message;
+          if (e.code === 'PHOTO_MISSING' && typeof e.details.fileName === 'string' && e.details.fileName) return `Falta la foto ${e.details.fileName}. Súbela de nuevo.`;
+          return MESSAGES_ES[e.message] ?? ERRORS_ES[e.code] ?? BY_STATUS_ES[e.status] ?? 'Algo ha fallado. Inténtalo de nuevo.';
         }
         return tx('Could not reach the server. Check your connection.', 'No se ha podido conectar con el servidor. Revisa tu conexión.');
       },
@@ -147,7 +199,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       formatDay: (d, allDay = false) => {
         if (!d) return '—';
         const date = typeof d === 'string' ? new Date(d) : d;
-        const zone = allDay ? agency.timeZone : undefined;
+        void allDay;
+        // Every due day reads on the agency's calendar, timed or not, so the whole team sees the same day.
+        const zone = agency.timeZone;
         const diff = dayDiff(ymdIn(date, zone), ymdIn(new Date(), zone));
         if (diff === 0) return tx('Today', 'Hoy');
         if (diff === 1) return tx('Tomorrow', 'Mañana');

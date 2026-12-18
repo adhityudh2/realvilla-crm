@@ -101,7 +101,15 @@ function Commissions() {
     },
     { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (d) => <DealStageBadge stage={d.stage} /> },
     { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'meta', className: 'tabular-nums', cell: (d) => money(d.commission?.price) },
-    { key: 'fees', header: tx('Fees', 'Honorarios'), align: 'right', mobile: 'line', className: 'tabular-nums font-medium', cell: (d) => money(d.commission?.net) },
+    {
+      key: 'fees',
+      header: tx('Fees', 'Honorarios'),
+      align: 'right',
+      mobile: 'line',
+      className: 'tabular-nums font-medium',
+      // A deal with no fee is usually a form left half filled, so it should not pass as a real zero.
+      cell: (d) => (d.commission?.net ? money(d.commission.net) : <Badge variant="outline" className="border-amber-500/50 text-amber-700 dark:text-amber-400">{tx('No fee set', 'Sin honorarios')}</Badge>),
+    },
     {
       key: 'shares',
       header: tx('Shares', 'Reparto'),
@@ -109,7 +117,18 @@ function Commissions() {
       className: 'text-[13px] tabular-nums',
       cell: (d) => d.commission?.lines.filter((l) => l.amount).map((l) => `${l.userId ? '' : tx('Agency', 'Agencia')} ${money(l.amount)}`.trim()).join(' · '),
     },
-    { key: 'status', header: tx('Status', 'Estado'), mobile: 'meta', className: 'text-[13px]', cell: (d) => option((d.commissionStatus as string) ?? 'expected') },
+    {
+      key: 'status',
+      header: tx('Status', 'Estado'),
+      mobile: 'meta',
+      className: 'text-[13px]',
+      cell: (d) => {
+        const status = (d.commissionStatus as string) ?? 'expected';
+        // A completed sale whose fee is still "expected" is the one to invoice next.
+        if (d.stage === 'completed' && status === 'expected') return <span className="font-medium text-amber-700 dark:text-amber-400">{tx('To invoice', 'Por facturar')}</span>;
+        return option(status);
+      },
+    },
   ];
   return (
     <div className="flex flex-col gap-4">
@@ -155,7 +174,7 @@ function Commissions() {
 }
 
 export function DealsPage() {
-  const { tx, pick, locale, formatDate } = useI18n();
+  const { tx, count, pick, locale, formatDate } = useI18n();
   const { can } = useSession();
   const labels = useDealStages();
   const directory = useDirectory();
@@ -225,7 +244,7 @@ export function DealsPage() {
     <div className="page wide">
       <PageHeader
         title={tx('Deals', 'Operaciones')}
-        description={view !== 'commissions' && list.data ? tx(`${items.length} deals`, `${items.length} operaciones`) : ' '}
+        description={view !== 'commissions' && list.data ? count(items.length, ['deal', 'deals'], ['operación', 'operaciones']) : ' '}
         actions={
           <>
             <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'list' ? '' : v)} className="bg-card">

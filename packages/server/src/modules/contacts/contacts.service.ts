@@ -27,6 +27,7 @@ import {
   fieldGroupAccess,
   fieldGroupAccessOnCreate,
   hasFlag,
+  isValidPhone,
   normalizeEmail,
   normalizePhone,
   recordVisibility,
@@ -498,6 +499,9 @@ export class ContactsService {
         if (!Array.isArray(value) || value.some((v) => !allowed.has(String(v)))) {
           throw new BadRequestException({ code: 'VALIDATION', message: `Invalid choices for ${f.labelEn}.`, field: f.name });
         }
+      }
+      if (f.type === 'PHONE' && !isValidPhone(String(value))) {
+        throw new BadRequestException({ code: 'INVALID_PHONE', message: `“${value}” is not a phone number. Use digits, with the country code if it is not Spanish.`, field: f.name });
       }
       if (f.type === 'EMAIL' && !normalizeEmail(String(value))) {
         throw new BadRequestException({ code: 'VALIDATION', message: `“${value}” is not a valid email address.`, field: f.name });

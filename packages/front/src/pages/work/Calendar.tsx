@@ -5,7 +5,8 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading } from '../../ui';
 import { useDirectory } from '../properties/shared';
-import { addDays, type CalEvent, EventDetailModal, EventModal, sameDay, startOfWeek, typeColor, useEventName, useEventTypes, useTime, ymd } from './shared';
+import { fromWallTime, wallHours, wallYmd } from '@/lib/zone';
+import { addDays, type CalEvent, EventDetailModal, EventModal, roundedNow, sameDay, startOfWeek, typeColor, useEventName, useEventTypes, useTime, ymd } from './shared';
 
 type View = 'day' | 'week' | 'month';
 
@@ -43,9 +44,13 @@ export function CalendarPage() {
   }, [view, anchor]);
 
   const users = seeTeam && people.length ? people : me ? [me.user.id] : [];
+  // The grid's days are agency days, so the range asked for runs from the agency's midnight.
+  const atMidnight = (d: Date) => fromWallTime({ y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h: 0, min: 0 }).toISOString();
+  const from = atMidnight(range.from);
+  const to = atMidnight(range.to);
   const q = useQuery({
-    queryKey: ['calendar', 'range', range.from.toISOString(), range.to.toISOString(), users.join(',')],
-    queryFn: () => api.get<CalEvent[]>(`/calendar/events?from=${range.from.toISOString()}&to=${range.to.toISOString()}&userIds=${users.join(',')}`),
+    queryKey: ['calendar', 'range', from, to, users.join(',')],
+    queryFn: () => api.get<CalEvent[]>(`/calendar/events?from=${from}&to=${to}&userIds=${users.join(',')}`),
     placeholderData: keepPreviousData,
     enabled: can('event', 'view'),
   });
@@ -79,7 +84,7 @@ export function CalendarPage() {
           <p>{tx('Viewings, valuations and meetings, with a check for clashes.', 'Visitas, valoraciones y reuniones, con aviso de solapes.')}</p>
         </div>
         {can('event', 'create') && (
-          <button className="btn primary" onClick={() => setCreating(new Date())}>
+          <button className="btn primary" onClick={() => setCreating(roundedNow())}>
             {tx('New appointment', 'Nueva cita')}
           </button>
         )}
@@ -177,15 +182,20 @@ function TimeGrid({ days, events, color, onOpen, onSlot }: { days: Date[]; event
   const { tx } = useI18n();
   const { time, weekday } = useTime();
   const name = useEventName();
-  const hours = Array.from({ length: LAST_HOUR - FIRST_HOUR }, (_, i) => FIRST_HOUR + i);
-  const today = new Date();
-  const now = (today.getHours() + today.getMinutes() / 60 - FIRST_HOUR) * HOUR_PX;
+  // The grid opens at 07:00 but stretches to show an early or late appointment instead of pinning it to the edge.
+  const timed = events.filter((e) => !e.allDay);
+  const first = Math.min(FIRST_HOUR, ...timed.map((e) => Math.floor(wallHours(e.startAt))));
+  const last = Math.max(LAST_HOUR, ...timed.map((e) => (wallYmd(e.endAt) === wallYmd(e.startAt) ? Math.ceil(wallHours(e.endAt)) : 24)));
+  const hours = Array.from({ length: last - first }, (_, i) => first + i);
+  const todayYmd = wallYmd(new Date());
+  const isToday = (d: Date) => ymd(d) === todayYmd;
+  const now = (wallHours(new Date()) - first) * HOUR_PX;
 
   return (
     <div className="card cal-grid" style={{ gridTemplateColumns: `56px repeat(${days.length}, minmax(110px, 1fr))` }}>
       <div className="cal-corner" />
       {days.map((d) => (
-        <div key={ymd(d)} className={`cal-dayhead${sameDay(d, today) ? ' today' : ''}`}>
+        <div key={ymd(d)} className={`cal-dayhead${isToday(d) ? ' today' : ''}`}>
           <span>{weekday(d)}</span> <strong>{d.getDate()}</strong>
         </div>
       ))}
@@ -207,7 +217,7 @@ function TimeGrid({ days, events, color, onOpen, onSlot }: { days: Date[]; event
         ))}
       </div>
       {days.map((d) => {
-        const dayEvents = events.filter((e) => !e.allDay && sameDay(new Date(e.startAt), d));
+        const dayEvents = timed.filter((e) => wallYmd(e.startAt) === ymd(d));
         const placed = layout(dayEvents);
         return (
           <div key={`col-${ymd(d)}`} className="cal-col" style={{ height: hours.length * HOUR_PX }}>
@@ -216,15 +226,14 @@ function TimeGrid({ days, events, color, onOpen, onSlot }: { days: Date[]; event
                 key={h}
                 className="cal-slot"
                 style={{ height: HOUR_PX }}
-                onClick={onSlot ? () => onSlot(new Date(d.getFullYear(), d.getMonth(), d.getDate(), h)) : undefined}
+                onClick={onSlot ? () => onSlot(fromWallTime({ y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate(), h, min: 0 })) : undefined}
               />
             ))}
-            {sameDay(d, today) && now > 0 && now < hours.length * HOUR_PX && <div className="cal-now" style={{ top: now }} />}
+            {isToday(d) && now > 0 && now < hours.length * HOUR_PX && <div className="cal-now" style={{ top: now }} />}
             {placed.map(({ e, col, cols }) => {
-              const s = new Date(e.startAt);
-              const en = new Date(e.endAt);
-              const top = Math.max(0, (s.getHours() + s.getMinutes() / 60 - FIRST_HOUR) * HOUR_PX);
-              const bottom = Math.min(hours.length * HOUR_PX, (en.getHours() + en.getMinutes() / 60 - FIRST_HOUR) * HOUR_PX || hours.length * HOUR_PX);
+              const top = Math.max(0, (wallHours(e.startAt) - first) * HOUR_PX);
+              const ends = wallYmd(e.endAt) === ymd(d) ? wallHours(e.endAt) : 24;
+              const bottom = Math.min(hours.length * HOUR_PX, (ends - first) * HOUR_PX);
               return (
                 <button
                   key={e.id}
@@ -243,6 +252,13 @@ function TimeGrid({ days, events, color, onOpen, onSlot }: { days: Date[]; event
       })}
     </div>
   );
+}
+
+/** Whether an appointment falls on this grid day, timed ones read on the agency's clock. */
+function fallsOn(e: CalEvent, d: Date) {
+  if (e.allDay) return new Date(e.startAt) < addDays(d, 1) && new Date(e.endAt) > d;
+  const day = ymd(d);
+  return wallYmd(e.startAt) <= day && day <= wallYmd(new Date(new Date(e.endAt).getTime() - 1));
 }
 
 /** Puts appointments that overlap side by side. */
@@ -282,7 +298,7 @@ function MonthGrid({ from, to, anchor, events, color, onOpen, onDay }: { from: D
         <div key={`h-${ymd(d)}`} className="cal-dayhead">{weekday(d)}</div>
       ))}
       {days.map((d) => {
-        const list = events.filter((e) => new Date(e.startAt) < addDays(d, 1) && new Date(e.endAt) > d).sort((a, b) => a.startAt.localeCompare(b.startAt));
+        const list = events.filter((e) => fallsOn(e, d)).sort((a, b) => a.startAt.localeCompare(b.startAt));
         return (
           <div key={ymd(d)} className={`cal-cell${d.getMonth() !== anchor.getMonth() ? ' other' : ''}${sameDay(d, today) ? ' today' : ''}`}>
             <button className="cal-date" onClick={() => onDay(d)}>{d.getDate()}</button>

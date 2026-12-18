@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  DEFAULT_LISTS,
   TASK_PRIORITIES,
   TASK_RECURRENCES,
   VIEWING_EVENT_TYPE,
@@ -10,6 +11,8 @@ import {
   type ViewingOutcome,
   type WorkLinkObject,
 } from '@realvilla/shared';
+import { agencyTimeZone } from '../../i18n';
+import { fromWallTime, parseWallInput, wallInput, wallTime, wallYmd } from '@/lib/zone';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
@@ -147,14 +150,18 @@ export const sameDay = (a: Date, b: Date) => ymd(a) === ymd(b);
 export function useTime() {
   const { locale } = useI18n();
   const loc = locale === 'es' ? 'es-ES' : 'en-GB';
+  // A string is an instant from the server, shown on the agency's clock; a Date is a day of the grid, shown as it is.
+  const zone = (d: string | Date) => (typeof d === 'string' ? { timeZone: agencyTimeZone() } : {});
   return {
-    time: (d: string | Date) => new Intl.DateTimeFormat(loc, { timeStyle: 'short' }).format(new Date(d)),
-    day: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(d)),
-    longDay: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d)),
+    time: (d: string | Date) => new Intl.DateTimeFormat(loc, { timeStyle: 'short', timeZone: agencyTimeZone() }).format(new Date(d)),
+    day: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'short', ...zone(d) }).format(new Date(d)),
+    longDay: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'long', day: 'numeric', month: 'long', ...zone(d) }).format(new Date(d)),
     month: (d: Date) => new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(d),
     weekday: (d: Date) => new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(d),
   };
 }
+
+const DEFAULT_EVENT_TYPES = DEFAULT_LISTS.find((l) => l.key === 'event_types');
 
 export function useEventTypes() {
   const meta = useMeta();
@@ -165,7 +172,10 @@ export function useEventTypes() {
     items,
     label: (key: string) => {
       const i = list?.items.find((x) => x.key === key);
-      return i ? pick(i.labelEn, i.labelEs) : key;
+      if (i) return pick(i.labelEn, i.labelEs);
+      // Before the agency's own list arrives, the built-in name beats a raw key such as "viewing".
+      const d = DEFAULT_EVENT_TYPES?.items.find((x) => x.key === key);
+      return d ? pick(d.label.en, d.label.es) : key.replace(/_/g, ' ');
     },
   };
 }
@@ -262,8 +272,8 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   const [type, setType] = useState(event?.type ?? defaults?.type ?? '');
   const [title, setTitle] = useState(event?.title ?? '');
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
-  const [start, setStart] = useState(localInput(start0));
-  const [end, setEnd] = useState(localInput(end0));
+  const [start, setStart] = useState(wallInput(start0));
+  const [end, setEnd] = useState(wallInput(end0));
   const [location, setLocation] = useState(event?.location ?? '');
   const [notes, setNotes] = useState(event?.notes ?? '');
   const [userId, setUserId] = useState(event?.userId ?? me!.user.id);
@@ -280,8 +290,8 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   const people = (directory.data ?? []).filter((u) => u.roleKey !== 'financial_advisor' || u.id === userId);
 
   const body = (force: boolean) => {
-    const s = allDay ? fromYmd(start.slice(0, 10)) : new Date(start);
-    const e = allDay ? addDays(fromYmd(end.slice(0, 10)), 1) : new Date(end);
+    const s = allDay ? fromYmd(start.slice(0, 10)) : parseWallInput(start);
+    const e = allDay ? addDays(fromYmd(end.slice(0, 10)), 1) : parseWallInput(end);
     return {
       type,
       title,
@@ -360,10 +370,10 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
                 type="datetime-local"
                 value={start}
                 onChange={(e) => {
-                  const ns = new Date(e.target.value);
-                  const length = new Date(end).getTime() - new Date(start).getTime();
+                  const ns = parseWallInput(e.target.value);
+                  const length = parseWallInput(end).getTime() - parseWallInput(start).getTime();
                   setStart(e.target.value);
-                  if (!Number.isNaN(ns.getTime())) setEnd(localInput(new Date(ns.getTime() + Math.max(length, 15 * 60_000))));
+                  if (!Number.isNaN(ns.getTime())) setEnd(wallInput(new Date(ns.getTime() + Math.max(length, 15 * 60_000))));
                   setClashes(null);
                 }}
               />
@@ -449,10 +459,10 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   );
 }
 
-function roundedNow() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
-  return d;
+/** The next half hour on the agency's clock, so a new appointment starts at 10:30 and not 10:23. */
+export function roundedNow() {
+  const w = wallTime(new Date());
+  return new Date(fromWallTime({ ...w, min: 0 }).getTime() + (w.min < 30 ? 30 : 60) * 60_000);
 }
 
 // ---------- appointment details ----------
@@ -469,6 +479,7 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
   const q = useQuery({ queryKey: ['calendar', 'event', id], queryFn: () => api.get<CalEvent>(`/calendar/events/${id}`) });
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['calendar'] });
     qc.invalidateQueries({ queryKey: ['my-day'] });
@@ -492,7 +503,11 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
           <>
             {e.status === 'scheduled' && <button className="btn danger" onClick={() => status.mutate('cancelled')}>{tx('Cancel appointment', 'Cancelar cita')}</button>}
             {e.status !== 'scheduled' && <button className="btn" onClick={() => status.mutate('scheduled')}>{tx('Reopen', 'Reabrir')}</button>}
-            <button className="btn ghost" onClick={() => confirm(tx('Delete this appointment?', '¿Borrar esta cita?')) && remove.mutate()}>{tx('Delete', 'Borrar')}</button>
+            {confirmDelete ? (
+              <button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Yes, delete it', 'Sí, borrarla')}</button>
+            ) : (
+              <button className="btn ghost" onClick={() => setConfirmDelete(true)}>{tx('Delete', 'Borrar')}</button>
+            )}
             <span className="spacer" />
             {e.status === 'scheduled' && !viewing && <button className="btn" onClick={() => status.mutate('done')}>{tx('Mark done', 'Marcar hecha')}</button>}
             {viewing && e.status !== 'cancelled' && <button className="btn" onClick={() => setReporting(true)}>{e.reportedAt ? tx('Edit report', 'Editar informe') : tx('Write report', 'Escribir informe')}</button>}
@@ -524,7 +539,7 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
             {e.buyers.map((b) => <Chip key={b.id} label={b.name} to={`/buyers/${b.id}`} />)}
           </div>
           {e.notes && <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{e.notes}</p>}
-          {viewing && e.buyers.length > 0 && e.status === 'scheduled' && (
+          {viewing && e.buyers.length > 0 && e.status === 'scheduled' && new Date(e.endAt) > new Date() && (
             <div className="card card-pad stack tight" style={{ boxShadow: 'none' }}>
               <h3>{tx('Confirm with the buyers', 'Confirmar con los compradores')}</h3>
               {e.buyers.map((b) => <ConfirmRow key={b.id} eventId={e.id} buyer={b} />)}
@@ -600,6 +615,10 @@ export function ReportModal({ event, onClose }: { event: CalEvent; onClose: () =
   const save = useMutation({
     mutationFn: () => api.post(`/calendar/events/${event.id}/report`, { entries, notes }),
     onSuccess: () => {
+      // The open appointment shows the report and "Done" at once, not after it is opened again (audit B25).
+      qc.setQueryData<CalEvent>(['calendar', 'event', event.id], (old) =>
+        old ? { ...old, status: 'done', report: entries, reportNotes: notes, reportedAt: new Date().toISOString() } : old,
+      );
       qc.invalidateQueries({ queryKey: ['calendar'] });
       qc.invalidateQueries({ queryKey: ['my-day'] });
       qc.invalidateQueries({ queryKey: ['matches'] });
@@ -670,7 +689,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
   const [dueAllDay, setDueAllDay] = useState(task?.dueAllDay ?? true);
-  const [due, setDue] = useState(task?.dueAt ? (task.dueAllDay ? ymd(new Date(task.dueAt)) : localInput(new Date(task.dueAt))) : ymd(new Date()));
+  const [due, setDue] = useState(task?.dueAt ? (task.dueAllDay ? wallYmd(task.dueAt) : wallInput(task.dueAt)) : wallYmd(new Date()));
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'normal');
   const [recurrence, setRecurrence] = useState<TaskRecurrence>(task?.recurrence ?? 'none');
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId ?? me!.user.id);
@@ -685,7 +704,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
   const dueValue = () => {
     if (!due) return null;
     if (dueAllDay) return due.slice(0, 10);
-    const d = new Date(due.length === 10 ? `${due}T09:00` : due);
+    const d = parseWallInput(due.length === 10 ? `${due}T09:00` : due);
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   };
   const save = useMutation({

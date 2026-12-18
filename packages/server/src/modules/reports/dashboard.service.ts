@@ -438,7 +438,7 @@ export class DashboardService implements OnApplicationBootstrap, OnModuleDestroy
   }
 }
 
-const money = (n: number, locale: string) => new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+const money = (n: number, locale: string) => new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n);
 
 /** The plain-text monthly summary. */
 export function summaryText(d: Dashboard, locale: 'en' | 'es', firstName: string, agencyName: string) {

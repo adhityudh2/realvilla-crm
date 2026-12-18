@@ -57,7 +57,7 @@ function ItemView({ item, disabled, onRemove, onCover }: { item: MediaItem; disa
 
 /** Cover photo plus the website's gallery groups (photos, YouTube videos and virtual tours). */
 export function MediaEditor({ value, onChange, disabled }: { value: PropertyMedia; onChange: (m: PropertyMedia) => void; disabled: boolean }) {
-  const { tx } = useI18n();
+  const { tx, errorText } = useI18n();
   const toast = useToast();
   const [busy, setBusy] = useState(0);
 
@@ -68,7 +68,7 @@ export function MediaEditor({ value, onChange, disabled }: { value: PropertyMedi
       try {
         done.push(await uploadImage(f));
       } catch (e) {
-        toast(e instanceof ApiError ? `${f.name}: ${e.message}` : tx('Upload failed.', 'No se pudo subir.'), true);
+        toast(e instanceof ApiError ? `${f.name}: ${errorText(e)}` : tx('Upload failed.', 'No se pudo subir.'), true);
       } finally {
         setBusy((n) => n - 1);
       }

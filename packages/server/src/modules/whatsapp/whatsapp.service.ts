@@ -164,7 +164,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
     const cfg = await this.config();
     if (!cfg?.listingTemplate) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'New listing alerts are not set up in Settings, Integrations, WhatsApp Business.' });
     const p = (await this.properties.get(auth, propertyId)) as unknown as Record<string, unknown>;
-    const price = typeof p.price === 'number' ? new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(p.price) : '';
+    const price = typeof p.price === 'number' ? new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(p.price) : '';
     const out: WhatsappAlertResult[] = [];
     for (const id of [...new Set(buyerIds)]) {
       try {

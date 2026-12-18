@@ -98,6 +98,14 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(tl.body.map((a: any) => a.type)).toContain('created');
   });
 
+  it('refuses a phone number with letters, since calls and WhatsApp depend on it (B22)', async () => {
+    const res = await as('agent').post('/api/contacts/buyers', { values: { firstName: 'Bad', phone: 'abc' } }).expect(400);
+    expect(res.body).toMatchObject({ code: 'INVALID_PHONE', field: 'phone' });
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { whatsapp: '+34 600-12a' }).expect(400);
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { whatsapp: '+44 (20) 7946 0958' }).expect(200);
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { whatsapp: null }).expect(200);
+  });
+
   it('stops a second agent from registering the same person (first registered keeps them)', async () => {
     const res = await as('agent2').post('/api/contacts/buyers', { values: { firstName: 'Ana', phone: '+34612345678' } }).expect(409);
     expect(res.body.code).toBe('DUPLICATE_OWNED');

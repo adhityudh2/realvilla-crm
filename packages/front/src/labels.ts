@@ -88,5 +88,42 @@ export const OPTION_LABELS: Record<string, Pair> = {
   sent_for_signature: ['Sent for signature', 'Enviado a firmar'],
   signed: ['Signed', 'Firmado'],
   expired: ['Expired', 'Caducado'],
+  // Languages, contact channels and urgency (B31)
+  es: ['Spanish', 'Español'],
+  en: ['English', 'Inglés'],
+  fr: ['French', 'Francés'],
+  de: ['German', 'Alemán'],
+  it: ['Italian', 'Italiano'],
+  nl: ['Dutch', 'Neerlandés'],
+  ru: ['Russian', 'Ruso'],
+  sv: ['Swedish', 'Sueco'],
+  no: ['Norwegian', 'Noruego'],
+  da: ['Danish', 'Danés'],
+  fi: ['Finnish', 'Finés'],
+  pl: ['Polish', 'Polaco'],
+  pt: ['Portuguese', 'Portugués'],
+  other: ['Other', 'Otro'],
+  phone: ['Phone call', 'Llamada'],
+  whatsapp: ['WhatsApp', 'WhatsApp'],
+  email: ['Email', 'Email'],
+  low: ['Low', 'Baja'],
+  medium: ['Medium', 'Media'],
+  high: ['High', 'Alta'],
+};
+
+/** Stage colours as people name them. */
+export const COLOR_LABELS: Record<string, Pair> = {
+  gray: ['Gray', 'Gris'],
+  red: ['Red', 'Rojo'],
+  orange: ['Orange', 'Naranja'],
+  amber: ['Amber', 'Ámbar'],
+  green: ['Green', 'Verde'],
+  teal: ['Teal', 'Verde azulado'],
+  cyan: ['Cyan', 'Cian'],
+  sky: ['Sky blue', 'Celeste'],
+  blue: ['Blue', 'Azul'],
+  indigo: ['Indigo', 'Índigo'],
+  violet: ['Violet', 'Violeta'],
+  pink: ['Pink', 'Rosa'],
 };
 
