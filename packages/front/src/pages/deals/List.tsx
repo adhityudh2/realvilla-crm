@@ -1,3 +1,5 @@
+import { stageOptions } from '@/components/status-options';
+import { userOption } from '@/components/record-select';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -185,7 +187,7 @@ function Commissions() {
 
 export function DealsPage() {
   const { tx, count, pick, locale, formatDate } = useI18n();
-  const { can, flag } = useSession();
+  const { me, can, flag } = useSession();
   const toast = useToast();
   const labels = useDealStages();
   const directory = useDirectory();
@@ -340,7 +342,7 @@ export function DealsPage() {
                 onChange={(v) => set('stage', v)}
                 aria-label={tx('Stage', 'Etapa')}
                 emptyLabel={tx('Every stage', 'Todas las etapas')}
-                options={labels.stages.map((s) => ({ value: s.key!, label: pick(s.labelEn, s.labelEs) }))}
+                options={stageOptions(labels.stages, pick)}
               />
             )}
             <SelectField
@@ -349,8 +351,8 @@ export function DealsPage() {
               aria-label={tx('Agent', 'Agente')}
               emptyLabel={tx('Every agent', 'Todos los agentes')}
               options={[
-                { value: 'me', label: tx('Mine', 'Mías') },
-                ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
+                { ...(me && userOption(me.user)), value: 'me', label: tx('Mine', 'Mías') },
+                ...(directory.data ?? []).map((u, i) => ({ ...userOption(u), separator: i === 0 })),
               ]}
             />
             <FilterChip checked={includeClosed} onChange={(v) => set('closed', v ? '1' : '')}>{tx('Include closed and fallen through', 'Incluir cerradas y caídas')}</FilterChip>

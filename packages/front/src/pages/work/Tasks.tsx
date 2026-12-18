@@ -1,3 +1,5 @@
+import { userOption } from '@/components/record-select';
+import { UsersIcon } from 'lucide-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -39,7 +41,7 @@ const bucketOf = (t: TaskItem): Bucket => {
 /** Everyone's to-do list, grouped by when it is due (audit, "Tareas"). */
 export function TasksPage() {
   const { tx } = useI18n();
-  const { can, scope } = useSession();
+  const { me, can, scope } = useSession();
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
   // Older links used today, overdue, week and open; all of them now land on the grouped list.
@@ -109,9 +111,9 @@ export function TasksPage() {
             onChange={(v) => set('assignee', v || 'me')}
             aria-label={tx('Assigned to', 'Asignada a')}
             options={[
-              { value: 'me', label: tx('My tasks', 'Mis tareas') },
-              { value: 'all', label: tx('Everyone', 'Todo el equipo') },
-              ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
+              { ...(me && userOption(me.user)), value: 'me', label: tx('My tasks', 'Mis tareas') },
+              { value: 'all', icon: <UsersIcon />, label: tx('Everyone', 'Todo el equipo') },
+              ...(directory.data ?? []).map((u, i) => ({ ...userOption(u), separator: i === 0 })),
             ]}
           />
         )}

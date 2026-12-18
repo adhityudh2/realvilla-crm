@@ -4,13 +4,15 @@ import { formatMoney, formatNumber, useI18n } from './i18n';
 import { OPTION_LABELS } from './labels';
 import { useDirectory, useLabels } from './pages/properties/shared';
 import { DateField, DateTimeField, isoToLocal } from './components/date-field';
-import { useOptions } from './components/list-options';
+import type { ReactNode } from 'react';
+import { fixedOption, listIcon, useOptions } from './components/list-options';
 import { UserSelect } from './components/record-select';
 import { RichText, RichTextEditor } from './components/rich-text';
 import { MultiSelectField, SelectField, TriToggle } from './components/select-field';
 import type { FieldMeta } from './types';
+import { Avatar, STAGE_COLOR_HEX } from './ui';
 
-/** A field's value as plain text, for people who may read but not change it. */
+/** A field's value, with the same icons or avatar its picker uses, for people who may read but not change it. */
 export function FieldValue({ field, value }: { field: FieldMeta; value: unknown }) {
   const { tx, pick, formatDate, locale } = useI18n();
   const labels = useLabels();
@@ -28,6 +30,23 @@ export function FieldValue({ field, value }: { field: FieldMeta; value: unknown 
       return t ? pick(t.labelEn, t.labelEs) : k;
     }
     return OPTION_LABELS[k] ? tx(OPTION_LABELS[k][0], OPTION_LABELS[k][1]) : k.replace(/_/g, ' ');
+  };
+  const optionIcon = (k: string): ReactNode => {
+    if (listKey) return listIcon(listKey, k);
+    if (field.settings.tags) {
+      const t = (labels.meta?.tags ?? []).find((x) => x.key === k);
+      return t ? <span className="size-2.5 shrink-0 rounded-full" style={{ background: STAGE_COLOR_HEX[(t as { color?: string }).color ?? 'gray'] }} /> : undefined;
+    }
+    return fixedOption(k, k).icon;
+  };
+  const withIcon = (k: string, label: string) => {
+    const icon = optionIcon(k);
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        {icon && <span aria-hidden="true" className="inline-flex shrink-0 text-muted-foreground [&_svg]:size-4">{icon}</span>}
+        {label}
+      </span>
+    );
   };
   let text: string;
   switch (field.type) {
@@ -48,16 +67,25 @@ export function FieldValue({ field, value }: { field: FieldMeta; value: unknown 
       text = formatDate(String(value), true);
       break;
     case 'SELECT':
-      text = option(String(value));
-      break;
+      return <div className="flex min-h-9 items-center py-2 text-sm">{withIcon(String(value), option(String(value)))}</div>;
     case 'MULTI_SELECT':
-      text = (value as string[]).map(option).join(', ');
-      break;
+      return (
+        <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+          {(value as string[]).map((k) => <span key={k}>{withIcon(k, option(k))}</span>)}
+        </div>
+      );
     case 'RELATION':
       if (field.settings.target === 'user') {
         const u = directory.data?.find((x) => x.id === value);
-        text = u ? `${u.firstName} ${u.lastName}`.trim() : tx('Former user', 'Usuario anterior');
-      } else text = String(value);
+        const name = u ? `${u.firstName} ${u.lastName}`.trim() : tx('Former user', 'Usuario anterior');
+        return (
+          <div className="flex min-h-9 items-center gap-2 py-2 text-sm">
+            <Avatar name={name} color={u?.avatarColor} src={u?.avatarUrl} size={20} />
+            <span>{name}</span>
+          </div>
+        );
+      }
+      text = String(value);
       break;
     default:
       text = field.name === 'nationality' ? countryName(String(value), locale) : String(value);

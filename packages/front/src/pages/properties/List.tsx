@@ -1,3 +1,5 @@
+import { stageOptions, statusOption } from '@/components/status-options';
+import { userOption } from '@/components/record-select';
 import { nextSort, parseSortParam, sortParam } from '@/components/sort';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
@@ -11,7 +13,7 @@ import { PageHeader, PageMenu } from '@/components/page-header';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { downloadCsv, fetchAllPages } from '@/lib/csv';
 import { SelectField } from '@/components/select-field';
-import { useOptions } from '@/components/list-options';
+import { listIcon, useOptions } from '@/components/list-options';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -235,20 +237,20 @@ export function PropertiesPage() {
           </>
         }
       >
-        <SelectField value={filters.status} onChange={(v) => set('status', v)} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Every status', 'Todos los estados')} options={labels.stages.filter((st) => st.isActive).map((st) => ({ value: st.key!, label: pick(st.labelEn, st.labelEs) }))} />
-        <SelectField value={filters.municipality} onChange={(v) => set('municipality', v)} aria-label={tx('Municipality', 'Municipio')} emptyLabel={tx('Every municipality', 'Todos los municipios')} options={labels.list('municipalities').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs) }))} />
-        <SelectField value={filters.propertyType} onChange={(v) => set('propertyType', v)} aria-label={tx('Property type', 'Tipo de inmueble')} emptyLabel={tx('Every type', 'Todos los tipos')} options={labels.list('property_types').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs) }))} />
-        <SelectField value={filters.responsibleUserId} onChange={(v) => set('agent', v)} aria-label={tx('Agent', 'Agente')} emptyLabel={tx('Every agent', 'Todos los agentes')} options={(directory.data ?? []).map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))} />
+        <SelectField value={filters.status} onChange={(v) => set('status', v)} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Every status', 'Todos los estados')} options={stageOptions(labels.stages.filter((st) => st.isActive || st.key === filters.status), pick)} />
+        <SelectField value={filters.municipality} onChange={(v) => set('municipality', v)} aria-label={tx('Municipality', 'Municipio')} emptyLabel={tx('Every municipality', 'Todos los municipios')} options={labels.list('municipalities').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs), icon: listIcon('municipalities', i.key!) }))} />
+        <SelectField value={filters.propertyType} onChange={(v) => set('propertyType', v)} aria-label={tx('Property type', 'Tipo de inmueble')} emptyLabel={tx('Every type', 'Todos los tipos')} options={labels.list('property_types').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs), icon: listIcon('property_types', i.key!) }))} />
+        <SelectField value={filters.responsibleUserId} onChange={(v) => set('agent', v)} aria-label={tx('Agent', 'Agente')} emptyLabel={tx('Every agent', 'Todos los agentes')} options={(directory.data ?? []).map(userOption)} />
         <SelectField
           value={filters.website}
           onChange={(v) => set('website', v)}
           aria-label={tx('Website', 'Web')}
           emptyLabel={tx('On the website or not', 'En la web o no')}
           options={[
-            { value: 'published', label: tx('On the website', 'En la web') },
-            { value: 'not_published', label: tx('Not on the website', 'No está en la web') },
-            { value: 'error', label: tx('Not sent: problem', 'No enviado: error') },
-            { value: 'unsent', label: tx('Changes not sent', 'Cambios sin enviar') },
+            statusOption('published', tx('On the website', 'En la web')),
+            statusOption('not_published', tx('Not on the website', 'No está en la web')),
+            statusOption('error', tx('Not sent: problem', 'No enviado: error')),
+            statusOption('unsent', tx('Changes not sent', 'Cambios sin enviar')),
           ]}
         />
       </FilterBar>

@@ -1,3 +1,4 @@
+import { StatusIcon } from '@/components/status-options';
 import { DownloadIcon, EllipsisIcon, EyeIcon, FileTextIcon, PencilIcon, SignatureIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -82,9 +83,9 @@ function checkFile(file: File, tx: (en: string, es: string) => string) {
 export function DocumentStatusBadge({ d }: { d: Pick<DocumentRow, 'status' | 'expired'> }) {
   const { tx } = useI18n();
   const label = useOptionLabel();
-  if (d.expired || d.status === 'expired') return <span className="badge danger">{tx('Expired', 'Caducado')}</span>;
+  if (d.expired || d.status === 'expired') return <span className="badge danger"><StatusIcon value="expired" />{tx('Expired', 'Caducado')}</span>;
   const cls = d.status === 'signed' ? 'ok' : d.status === 'sent_for_signature' ? 'warn' : '';
-  return <span className={`badge ${cls}`}>{label(d.status)}</span>;
+  return <span className={`badge ${cls}`}><StatusIcon value={d.status} />{label(d.status)}</span>;
 }
 
 /** Add a document, or a new version of one. */

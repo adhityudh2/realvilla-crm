@@ -111,6 +111,12 @@ export function ErrorAlert({ error }: { error: unknown }) {
   return <div className="alert error" role="alert">{errorText(error)}</div>;
 }
 
+const avatarPalette: Record<string, string> = {
+  gold: '#8a6b35', teal: '#17746c', blue: '#365fac', violet: '#7351ab',
+  orange: '#aa521d', green: '#347447', pink: '#ae426b', gray: '#636b78',
+};
+export const avatarColor = (color?: string) => color ? avatarPalette[color] ?? color : avatarPalette.gold;
+
 export function Avatar({
   name,
   color,
@@ -125,8 +131,8 @@ export function Avatar({
   size?: number;
   className?: string;
 }) {
-  const [broken, setBroken] = useState(false);
-  if (src && !broken) {
+  const [brokenSrc, setBrokenSrc] = useState<string>();
+  if (src && src !== brokenSrc) {
     return (
       <img
         src={src}
@@ -134,7 +140,7 @@ export function Avatar({
         width={size}
         height={size}
         loading="lazy"
-        onError={() => setBroken(true)}
+        onError={() => setBrokenSrc(src)}
         className={cn('inline-block shrink-0 rounded-full object-cover', className)}
         style={{ width: size, height: size }}
       />
@@ -149,7 +155,7 @@ export function Avatar({
   return (
     <span
       className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white', className)}
-      style={{ background: color || '#8a7a55', width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) }}
+      style={{ background: avatarColor(color), width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) }}
     >
       {initials || '?'}
     </span>

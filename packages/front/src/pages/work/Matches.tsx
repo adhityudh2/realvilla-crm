@@ -1,3 +1,4 @@
+import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWebsiteAttributes } from '../properties/shared';
 import type { MatchState, WhatsappAlertResult } from '@realvilla/shared';
@@ -6,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
-import { ErrorAlert, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
+import { ErrorAlert, Loading, Modal, useToast } from '../../ui';
 import { SelectField } from '@/components/select-field';
 import { LinkNotice, type Unlinked } from '@/components/link-notice';
 import { useAgentName, waNumber } from '../contacts/shared';
@@ -57,7 +58,6 @@ const CRITERIA: Record<string, [string, string]> = {
 
 /** The order a match moves through, for sorting by state. */
 const STATE_ORDER: MatchState[] = ['sent', 'viewed', 'interested', 'rejected'];
-const STATE_COLOR: Record<MatchState, string> = { sent: STAGE_COLOR_HEX.blue, viewed: STAGE_COLOR_HEX.amber, interested: STAGE_COLOR_HEX.green, rejected: STAGE_COLOR_HEX.red };
 
 const STATE_LABELS: Record<MatchState, [string, string]> = {
   sent: ['Sent', 'Enviado'],
@@ -198,10 +198,10 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
                         onChange={(v) => mark.mutate({ propertyId: m.property.id, state: (v || null) as MatchState | null })}
                         emptyLabel={tx('Not sent', 'Sin enviar')}
                         placeholder={tx('Not sent', 'Sin enviar')}
-                        options={(Object.keys(STATE_LABELS) as MatchState[]).map((s) => ({ value: s, label: tx(...STATE_LABELS[s]), color: STATE_COLOR[s] }))}
+                        options={(Object.keys(STATE_LABELS) as MatchState[]).map((s) => statusOption(s, tx(...STATE_LABELS[s])))}
                       />
                     ) : m.state ? (
-                      <span className="badge">{tx(...STATE_LABELS[m.state])}</span>
+                      <span className="badge"><StatusIcon value={m.state} />{tx(...STATE_LABELS[m.state])}</span>
                     ) : null}
                   </td>
                   {canDeal && (
@@ -329,7 +329,7 @@ function WhatsappAlertModal({ propertyId, buyers, onClose }: { propertyId: strin
               {results.map((r) => (
                 <tr key={r.buyerId}>
                   <td>{r.name}</td>
-                  <td style={{ textAlign: 'right' }}><span className={`badge ${r.result === 'sent' ? 'ok' : r.result === 'failed' ? 'danger' : ''}`}>{tx(...ALERT_RESULTS[r.result])}</span></td>
+                  <td style={{ textAlign: 'right' }}><span className={`badge ${r.result === 'sent' ? 'ok' : r.result === 'failed' ? 'danger' : ''}`}><StatusIcon value={r.result} />{tx(...ALERT_RESULTS[r.result])}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -422,7 +422,7 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
                     </div>
                   </td>
                   <td><Fit m={m} /></td>
-                  <td style={{ textAlign: 'right' }}>{m.state && <span className="badge">{tx(...STATE_LABELS[m.state])}</span>}</td>
+                  <td style={{ textAlign: 'right' }}>{m.state && <span className="badge"><StatusIcon value={m.state} />{tx(...STATE_LABELS[m.state])}</span>}</td>
                 </tr>
               ))}
             </tbody>

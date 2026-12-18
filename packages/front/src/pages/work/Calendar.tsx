@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
-import { ErrorAlert, Loading } from '../../ui';
+import { Avatar, avatarColor, ErrorAlert, Loading } from '../../ui';
 import { useDirectory } from '../properties/shared';
 import { fromWallTime, wallHours, wallYmd } from '@/lib/zone';
 import { addDays, type CalEvent, EventDetailModal, EventModal, roundedNow, sameDay, startOfWeek, typeColor, useEventName, useEventTypes, useTime, ymd } from './shared';
@@ -63,7 +63,7 @@ export function CalendarPage() {
   });
   const pending = useQuery({ queryKey: ['calendar', 'pending-reports'], queryFn: () => api.get<CalEvent[]>('/calendar/pending-reports'), enabled: can('event', 'view') });
 
-  const colorOf = (userId: string) => directory.data?.find((u) => u.id === userId)?.avatarColor ?? '#8a8a8a';
+  const colorOf = (userId: string) => avatarColor(directory.data?.find((u) => u.id === userId)?.avatarColor);
   const multi = users.length > 1;
 
   const step = (n: number) => {
@@ -134,6 +134,7 @@ export function CalendarPage() {
           </span>
           {directory.data.map((u) => {
             const on = users.includes(u.id);
+            const color = avatarColor(u.avatarColor);
             return (
               <button
                 key={u.id}
@@ -143,10 +144,11 @@ export function CalendarPage() {
                   'inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[13px] transition-colors',
                   on ? 'font-medium text-foreground' : 'border-dashed text-muted-foreground hover:text-foreground',
                 )}
-                style={on ? { borderColor: u.avatarColor, background: `${u.avatarColor}26` } : undefined}
+                style={on ? { borderColor: color, background: `${color}26` } : undefined}
                 onClick={() => setPeople(on ? (users.length > 1 ? users.filter((x) => x !== u.id) : users) : [...users, u.id])}
               >
-                {on ? <CheckIcon className="size-3.5" style={{ color: u.avatarColor }} /> : <span className="size-2.5 rounded-full border-2" style={{ borderColor: u.avatarColor }} />}
+                <Avatar name={`${u.firstName} ${u.lastName}`} color={color} src={u.avatarUrl} size={20} />
+                {on && <CheckIcon className="size-3.5" style={{ color }} />}
                 {u.firstName} {u.lastName}
               </button>
             );

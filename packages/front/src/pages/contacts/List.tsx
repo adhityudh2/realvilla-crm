@@ -1,10 +1,12 @@
+import { stageOptions } from '@/components/status-options';
+import { userOption } from '@/components/record-select';
 import { nextSort, parseSortParam, sortParam } from '@/components/sort';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { DownloadIcon, KanbanIcon, ListIcon, PlusIcon, UploadIcon, UserRoundPenIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
+import { DownloadIcon, KanbanIcon, ListIcon, PlusIcon, UploadIcon, UserRoundPenIcon, UserRoundXIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 import { DataList, Pager, type Column } from '@/components/data-list';
 import { SavedViews } from '@/components/saved-views';
 import { FilterBar, FilterChip } from '@/components/filter-bar';
@@ -14,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { BulkBar } from '@/components/bulk-bar';
 import { downloadCsv, fetchAllPages } from '@/lib/csv';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { SelectField } from '@/components/select-field';
+import { OptionRow, SelectField } from '@/components/select-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -28,7 +30,7 @@ import { wallYmd } from '../../lib/zone';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { OBJECTS, StageBadge, useAgentName, useStages, type ContactRow, type DuplicateMatch } from './shared';
 import { useOpenFromUrl } from '../../hooks/use-open-from-url';
-import { useOptions } from '../../components/list-options';
+import { listIcon, useOptions } from '../../components/list-options';
 
 const PAGE_SIZE = 50;
 
@@ -233,7 +235,7 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
 
 export function ContactsPage({ object }: { object: ContactObject }) {
   const { tx, pick, locale, formatDate } = useI18n();
-  const { can, flag } = useSession();
+  const { me, can, flag } = useSession();
   const labels = useStages(object);
   const directory = useDirectory();
   const agent = useAgentName();
@@ -502,7 +504,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
             onChange={(v) => set('stage', v)}
             aria-label={tx('Stage', 'Etapa')}
             emptyLabel={tx('Every stage', 'Todas las etapas')}
-            options={labels.stages.map((s) => ({ value: s.key!, label: pick(s.labelEn, s.labelEs) }))}
+            options={stageOptions(labels.stages, pick)}
           />
         )}
         <SelectField
@@ -511,9 +513,9 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           aria-label={tx('Agent', 'Agente')}
           emptyLabel={tx('Every agent', 'Todos los agentes')}
           options={[
-            { value: 'me', label: tx('Mine', 'Míos') },
-            { value: 'none', label: tx('Unassigned', 'Sin asignar') },
-            ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
+            { ...(me && userOption(me.user)), value: 'me', label: tx('Mine', 'Míos') },
+            { value: 'none', icon: <UserRoundXIcon />, label: tx('Unassigned', 'Sin asignar') },
+            ...(directory.data ?? []).map((u, i) => ({ ...userOption(u), separator: i === 0 })),
           ]}
         />
         <SelectField
@@ -521,7 +523,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           onChange={(v) => set('source', v)}
           aria-label={tx('Lead source', 'Origen del lead')}
           emptyLabel={tx('Every source', 'Todos los orígenes')}
-          options={labels.list('lead_sources').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs) }))}
+          options={labels.list('lead_sources').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs), icon: listIcon('lead_sources', i.key!) }))}
         />
         <FilterChip checked={!!filters.needsContact} onChange={(v) => set('needsContact', v ? 'true' : '')}>{tx('Not contacted yet', 'Sin contactar')}</FilterChip>
         <FilterChip checked={!!filters.review} onChange={(v) => set('review', v ? 'true' : '')}>{tx('Registered twice', 'Registrado dos veces')}</FilterChip>
@@ -589,13 +591,14 @@ export function ContactsPage({ object }: { object: ContactObject }) {
                 <DropdownMenuLabel>{tx('Responsible agent', 'Agente responsable')}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {(directory.data ?? []).map((u) => {
-                  const who = `${u.firstName} ${u.lastName}`.trim();
+                  const member = userOption(u);
+                  const who = member.label;
                   return (
                     <DropdownMenuItem
                       key={u.id}
                       onSelect={() => void runBulk(tx(`Assigned to ${who}`, `Asignados a ${who}`), (r) => (r.responsibleUserId === u.id ? Promise.resolve() : api.put(`${OBJECTS[object].api}/${r.id}/responsible`, { userId: u.id })))}
                     >
-                      {who}
+                      <OptionRow o={member} />
                     </DropdownMenuItem>
                   );
                 })}
@@ -610,14 +613,14 @@ export function ContactsPage({ object }: { object: ContactObject }) {
               <DropdownMenuContent align="center" side="top" className="max-h-80 overflow-y-auto">
                 <DropdownMenuLabel>{tx('Move to', 'Mover a')}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {labels.stages.filter((st) => st.isActive).map((st) => {
-                  const name = pick(st.labelEn, st.labelEs);
+                {stageOptions(labels.stages.filter((st) => st.isActive), pick).map((option) => {
+                  const { label: name, value: stage } = option;
                   return (
                     <DropdownMenuItem
-                      key={st.key}
-                      onSelect={() => void runBulk(tx(`Moved to ${name}`, `Movidos a ${name}`), (r) => (r.stage === st.key ? Promise.resolve() : api.patch(`${OBJECTS[object].api}/${r.id}`, { stage: st.key })))}
+                      key={stage}
+                      onSelect={() => void runBulk(tx(`Moved to ${name}`, `Movidos a ${name}`), (r) => (r.stage === stage ? Promise.resolve() : api.patch(`${OBJECTS[object].api}/${r.id}`, { stage })))}
                     >
-                      {name}
+                      <OptionRow o={option} />
                     </DropdownMenuItem>
                   );
                 })}

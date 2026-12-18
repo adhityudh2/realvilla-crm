@@ -1,3 +1,6 @@
+import { listIcon } from '@/components/list-options';
+import { stageOptions } from '@/components/status-options';
+import { userOption } from '@/components/record-select';
 import { useMutation } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
 import { useState } from 'react';
@@ -228,7 +231,7 @@ export function ImportPage() {
                   value={options.responsibleUserId}
                   onChange={(v) => setOptions({ ...options, responsibleUserId: v })}
                   emptyLabel={tx('Me', 'Yo')}
-                  options={users.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))}
+                  options={users.map(userOption)}
                 />
               </Field>
               <Field label={tx('Stage, unless the file has one', 'Etapa, si el archivo no la trae')}>
@@ -236,14 +239,14 @@ export function ImportPage() {
                   value={options.stage}
                   onChange={(v) => setOptions({ ...options, stage: v })}
                   emptyLabel={tx('First stage', 'Primera etapa')}
-                  options={stages.stages.filter((s) => s.isActive && s.key).map((s) => ({ value: s.key as string, label: pick(s.labelEn, s.labelEs) }))}
+                  options={stageOptions(stages.stages.filter((s) => s.isActive), pick)}
                 />
               </Field>
               <Field label={tx('Lead source, unless the file has one', 'Origen, si el archivo no lo trae')}>
                 <SelectField
                   value={options.leadSource}
                   onChange={(v) => setOptions({ ...options, leadSource: v })}
-                  options={stages.list('lead_sources').filter((i) => i.isActive && i.key).map((i) => ({ value: i.key as string, label: pick(i.labelEn, i.labelEs) }))}
+                  options={stages.list('lead_sources').filter((i) => i.isActive && i.key).map((i) => ({ value: i.key as string, label: pick(i.labelEn, i.labelEs), icon: listIcon('lead_sources', i.key!) }))}
                 />
               </Field>
             </div>

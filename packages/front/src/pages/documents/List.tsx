@@ -1,3 +1,5 @@
+import { listIcon } from '@/components/list-options';
+import { statusOption } from '@/components/status-options';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DOCUMENT_STATUSES } from '@realvilla/shared';
 import { FileTextIcon } from 'lucide-react';
@@ -50,14 +52,14 @@ export function DocumentsPage() {
           onChange={(v) => set('category', v)}
           aria-label={tx('Type', 'Tipo')}
           emptyLabel={tx('Every type', 'Todos los tipos')}
-          options={labels.list('document_categories').map((c) => ({ value: c.key!, label: pick(c.labelEn, c.labelEs) }))}
+          options={labels.list('document_categories').map((c) => ({ value: c.key!, label: pick(c.labelEn, c.labelEs), icon: listIcon('document_categories', c.key!) }))}
         />
         <SelectField
           value={filters.status}
           onChange={(v) => set('status', v)}
           aria-label={tx('Status', 'Estado')}
           emptyLabel={tx('Every status', 'Todos los estados')}
-          options={DOCUMENT_STATUSES.map((s) => ({ value: s, label: option(s) }))}
+          options={DOCUMENT_STATUSES.map((s) => statusOption(s, option(s)))}
         />
         <SelectField
           value={filters.expiringDays}

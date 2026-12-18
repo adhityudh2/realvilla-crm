@@ -15,7 +15,7 @@ export interface Option {
   description?: string;
   /** A small icon in front of the label. */
   icon?: ReactNode;
-  /** A coloured dot in front of the label, for stages and statuses. */
+  /** A coloured dot in front of the label, for tags and colour choices. */
   color?: string;
   /** A person: their photo or initials in front of the label. */
   avatar?: { name: string; color?: string; src?: string | null };
@@ -47,9 +47,13 @@ export function OptionLead({ o, size = 'md' }: { o: Pick<Option, 'icon' | 'color
     const sources = [...new Set([o.image, ...(o.images ?? [])].filter((s): s is string => !!s))];
     return <Thumb sources={sources} className={size === 'sm' ? 'h-5 w-7' : 'h-7 w-10'} />;
   }
-  if (o.avatar) return <Avatar name={o.avatar.name} color={o.avatar.color} src={o.avatar.src} size={size === 'sm' ? 20 : 24} />;
+  if (o.avatar) return (
+    <span aria-hidden="true" className="inline-flex shrink-0">
+      <Avatar name={o.avatar.name} color={o.avatar.color} src={o.avatar.src} size={size === 'sm' ? 20 : 24} />
+    </span>
+  );
   if (o.color) return <span className="size-2.5 shrink-0 rounded-full" style={{ background: o.color }} />;
-  if (o.icon) return <span className="flex shrink-0 text-muted-foreground [&_svg]:size-4">{o.icon}</span>;
+  if (o.icon) return <span aria-hidden="true" className="flex shrink-0 text-muted-foreground [&_svg]:size-4">{o.icon}</span>;
   return null;
 }
 

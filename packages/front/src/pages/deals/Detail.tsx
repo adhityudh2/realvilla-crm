@@ -1,4 +1,6 @@
-import { ArrowRightIcon, BuildingIcon, ChevronDownIcon, CircleSlashIcon, HandshakeIcon, KeyRoundIcon, PencilIcon, Trash2Icon, UserIcon } from 'lucide-react';
+import { SPLIT_ROLE_ICON, listIcon } from '@/components/list-options';
+import { StatusIcon } from '@/components/status-options';
+import { ArrowRightIcon, ChevronDownIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { RecordCrumb } from '@/components/record-crumb';
@@ -43,13 +45,6 @@ const TABS = [
 ] as const;
 /** Older links used the old tab names. */
 const OLD_TABS: Record<string, string> = { general: 'details', offer: 'details', tasks: 'activity', timeline: 'activity' };
-
-const SPLIT_ROLE_ICON: Record<string, React.ReactNode> = {
-  listing: <KeyRoundIcon />,
-  selling: <HandshakeIcon />,
-  agency: <BuildingIcon />,
-  other: <UserIcon />,
-};
 
 export function DealDetailPage() {
   const { id = '' } = useParams();
@@ -257,7 +252,7 @@ export function DealDetailPage() {
               <PageMenu label={tx('More', 'Más')}>
                 {canEdit('general') && <DropdownMenuItem onSelect={() => setRenaming(true)}><PencilIcon />{tx('Rename', 'Renombrar')}</DropdownMenuItem>}
                 {(d.can.stage ?? d.can.edit) && !closed && lostStages.map((s) => (
-                  <DropdownMenuItem key={s.key} disabled={!canStage} onSelect={() => setConfirmLost(s.key!)}><CircleSlashIcon />{tx('Mark as', 'Marcar como')} {pick(s.labelEn, s.labelEs).toLowerCase()}</DropdownMenuItem>
+                  <DropdownMenuItem key={s.key} disabled={!canStage} onSelect={() => setConfirmLost(s.key!)}><StatusIcon value={s.key!} stage={s} />{tx('Mark as', 'Marcar como')} {pick(s.labelEn, s.labelEs).toLowerCase()}</DropdownMenuItem>
                 ))}
                 {d.can.delete && (
                   <>
@@ -282,7 +277,7 @@ export function DealDetailPage() {
             title={dirty ? tx('Save or discard your changes first.', 'Guarda o descarta tus cambios primero.') : undefined}
             onClick={() => s.key && pickStage(s.key)}
           >
-            {pick(s.labelEn, s.labelEs)}
+            <span className="inline-flex items-center gap-1 align-middle"><StatusIcon value={s.key!} stage={s} inherit={s.key === d.stage} />{pick(s.labelEn, s.labelEs)}</span>
           </button>
         ))}
       </div>
@@ -524,7 +519,7 @@ function Offers({ d, closed, onSaved }: { d: DealDetail; closed: boolean; onSave
               <strong>{formatPrice(o.amount, locale)}</strong>
               <span>{o.party === 'buyer' ? tx('from the buyer', 'del comprador') : tx('from the seller', 'del vendedor')}</span>
               <span className="small muted">{formatDate(o.offeredAt, true)}{o.expiresAt ? ` · ${tx('valid until', 'válida hasta')} ${formatDate(o.expiresAt, true)}` : ''}</span>
-              <span className={`badge ${status[o.status][2]}`}>{tx(status[o.status][0], status[o.status][1])}</span>
+              <span className={`badge ${status[o.status][2]}`}><StatusIcon value={o.status} />{tx(status[o.status][0], status[o.status][1])}</span>
               {o.conditions && <span className="small" style={{ flexBasis: '100%' }}>{o.conditions}</span>}
               {o.status === 'open' && editable && (
                 <span className="row" style={{ marginLeft: 'auto' }}>
@@ -754,7 +749,7 @@ function StageModal({ d, target, onClose, onSaved }: { d: DealDetail; target: st
       <div className="stack">
         {lost && (
           <Field label={tx('Why did it fall through?', '¿Por qué se cayó?')}>
-            <SelectField value={reason} onChange={setReason} placeholder={tx('Choose a reason', 'Elige un motivo')} options={reasons.map((r) => ({ value: r.key!, label: pick(r.labelEn, r.labelEs), icon: <CircleSlashIcon /> }))} />
+            <SelectField value={reason} onChange={setReason} placeholder={tx('Choose a reason', 'Elige un motivo')} options={reasons.map((r) => ({ value: r.key!, label: pick(r.labelEn, r.labelEs), icon: listIcon('loss_reasons', r.key!) }))} />
           </Field>
         )}
         {fields.map((f) => (

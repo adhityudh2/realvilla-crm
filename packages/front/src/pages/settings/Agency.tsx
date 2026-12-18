@@ -1,3 +1,5 @@
+import { LANGUAGE_OPTIONS } from '@/components/list-options';
+import { userOption } from '@/components/record-select';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DEFAULT_WORKING_HOURS, VISIBILITY_MODES, type AgencySettings } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
@@ -18,11 +20,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { SendIcon } from 'lucide-react';
 import { SettingsHeader, SettingsSection } from './Layout';
 import { currencyOptions, timeZoneOptions } from '@/lib/intl-options';
-
-const LOCALES = [
-  { value: 'es', label: 'Español' },
-  { value: 'en', label: 'English' },
-];
 
 const WEEKDAYS: [number, string, string][] = [
   [1, 'Mon', 'Lun'],
@@ -78,7 +75,7 @@ export function AgencyPage() {
   const num = (k: keyof AgencySettings) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value) as never);
   const daysOf = (txt: string) => txt.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
   const dirty = !!q.data && JSON.stringify({ ...form, exclusivityReminderDays: daysOf(days) }) !== JSON.stringify(q.data);
-  const userOptions = users.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }));
+  const userOptions = users.map(userOption);
   const participantEdits = form.dealParticipantEdits ?? ['offer'];
   const zoneOptions = timeZoneOptions(form.timeZone);
   const moneyOptions = currencyOptions(locale, form.currency);
@@ -90,7 +87,7 @@ export function AgencyPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tx('Agency name', 'Nombre de la agencia')}><Input value={form.agencyName} onChange={(e) => set('agencyName', e.target.value)} required /></Field>
           <Field label={tx('Default language', 'Idioma por defecto')}>
-            <SelectField value={form.defaultLocale} onChange={(v) => set('defaultLocale', v as 'en' | 'es')} options={LOCALES} />
+            <SelectField value={form.defaultLocale} onChange={(v) => set('defaultLocale', v as 'en' | 'es')} options={LANGUAGE_OPTIONS} />
           </Field>
           <Field label={tx('Time zone', 'Zona horaria')}>
             <SelectField aria-label={tx('Time zone', 'Zona horaria')} value={form.timeZone} onChange={(v) => v && set('timeZone', v)} options={zoneOptions} />

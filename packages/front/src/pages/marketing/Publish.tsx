@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SOCIAL_CAPTION_MAX, SOCIAL_NETWORK_NAMES, SOCIAL_POST_STATUS_LABELS, SocialNetwork, SocialPostView, socialNetworksFor } from '@realvilla/shared';
 import { useState } from 'react';
 import { ClockIcon, SendIcon } from 'lucide-react';
+import { StatusIcon } from '@/components/status-options';
 import { Segmented } from '@/components/select-field';
 import { DateTimeField, isoToLocal } from '@/components/date-field';
 import { api } from '../../api';
@@ -41,7 +42,7 @@ export function SocialPostLine({ p, actions }: { p: SocialPostView; actions?: bo
     <div className="stack" style={{ gap: 2 }}>
       <div className="row small" style={{ gap: 6, flexWrap: 'wrap' }}>
         <strong>{SOCIAL_NETWORK_NAMES[p.network]}</strong>
-        <span className={`badge ${STATUS_CLASS[p.status] ?? ''}`}>{pick(SOCIAL_POST_STATUS_LABELS[p.status].en, SOCIAL_POST_STATUS_LABELS[p.status].es)}</span>
+        <span className={`badge ${STATUS_CLASS[p.status] ?? ''}`}><StatusIcon value={p.status} />{pick(SOCIAL_POST_STATUS_LABELS[p.status].en, SOCIAL_POST_STATUS_LABELS[p.status].es)}</span>
         <span className="muted">{formatDate(when, true)}</span>
         {p.permalink && <a href={p.permalink} target="_blank" rel="noreferrer">{tx('View', 'Ver')}</a>}
         {actions && p.status === 'scheduled' && <button className="btn ghost small" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{tx('Cancel', 'Cancelar')}</button>}

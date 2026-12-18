@@ -1,3 +1,4 @@
+import { StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type BuyerSearchCriteria, type ContactObject } from '@realvilla/shared';
 import { CheckIcon, ChevronDownIcon, MailIcon, MessageCircleIcon, PhoneIcon, PlusIcon } from 'lucide-react';
@@ -58,7 +59,7 @@ export function StageStepper({ object, current, onPick, disabled }: { object: Co
                   'disabled:cursor-default',
                 )}
               >
-                {done && <CheckIcon className="size-3 shrink-0" />}
+                <StatusIcon value={s.key!} stage={s} inherit={here} />
                 <span className="sm:truncate">{pick(s.labelEn, s.labelEs)}</span>
               </button>
             </li>
@@ -69,13 +70,14 @@ export function StageStepper({ object, current, onPick, disabled }: { object: Co
         <DropdownMenu>
           <DropdownMenuTrigger asChild disabled={disabled || !onPick}>
             <Button variant="outline" size="sm" className={cn('h-8 shrink-0 bg-card text-xs', offNow && 'border-destructive/50 text-destructive')}>
+              {offNow && <StatusIcon value={current} stage={now} />}
               {offNow ? pick(now.labelEn, now.labelEs) : tx('Other', 'Otro estado')}
               <ChevronDownIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {off.filter((s) => s.key !== current).map((s) => (
-              <DropdownMenuItem key={s.key} onSelect={() => onPick?.(s.key!)}>{pick(s.labelEn, s.labelEs)}</DropdownMenuItem>
+              <DropdownMenuItem key={s.key} onSelect={() => onPick?.(s.key!)}><StatusIcon value={s.key!} stage={s} />{pick(s.labelEn, s.labelEs)}</DropdownMenuItem>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>

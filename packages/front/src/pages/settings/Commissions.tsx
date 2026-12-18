@@ -1,3 +1,4 @@
+import { SPLIT_ROLE_ICON } from '@/components/list-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SPLIT_ROLES, type AgencySettings, type CommissionSettings, type SplitRole } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
@@ -39,7 +40,7 @@ export function CommissionsPage() {
   const setTemplate = (i: number, patch: Partial<CommissionSettings['splitTemplates'][number]>) => set({ splitTemplates: form.splitTemplates.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
   const bad = form.splitTemplates.some((t) => sum(t.lines) !== 100 || !t.label.trim());
   const dirty = JSON.stringify(form) !== JSON.stringify(q.data!.commissions);
-  const roleOptions = SPLIT_ROLES.map((r) => ({ value: r, label: tx(SPLIT_ROLE_LABELS[r]![0], SPLIT_ROLE_LABELS[r]![1]) }));
+  const roleOptions = SPLIT_ROLES.map((r) => ({ value: r, label: tx(SPLIT_ROLE_LABELS[r]![0], SPLIT_ROLE_LABELS[r]![1]), icon: SPLIT_ROLE_ICON[r] }));
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), !bad && save.mutate())}>
       <UnsavedChangesGuard dirty={dirty} />

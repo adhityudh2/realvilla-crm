@@ -12,7 +12,7 @@ import {
 } from '@realvilla/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { TEMPLATE_KIND_ICON } from '@/components/list-options';
+import { LANGUAGE_OPTIONS, TEMPLATE_KIND_ICON } from '@/components/list-options';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
@@ -199,13 +199,13 @@ function TemplateEditor({ draft, onClose }: { draft: Draft; onClose: () => void 
             <Input value={d.name} maxLength={120} onChange={(e) => setD({ ...d, name: e.target.value })} />
           </Field>
           <Field label={tx('Kind', 'Tipo')}>
-            <SelectField value={d.kind} onChange={(v) => setD({ ...d, kind: v as DocumentTemplateKind })} options={DOCUMENT_TEMPLATE_KINDS.map((k) => ({ value: k, label: pick(DOCUMENT_TEMPLATE_KIND_LABELS[k].en, DOCUMENT_TEMPLATE_KIND_LABELS[k].es) }))} />
+            <SelectField value={d.kind} onChange={(v) => setD({ ...d, kind: v as DocumentTemplateKind })} options={DOCUMENT_TEMPLATE_KINDS.map((k) => ({ value: k, label: pick(DOCUMENT_TEMPLATE_KIND_LABELS[k].en, DOCUMENT_TEMPLATE_KIND_LABELS[k].es), icon: TEMPLATE_KIND_ICON[k] }))} />
           </Field>
           <Field label={tx('Filled from', 'Se rellena desde')}>
             <SelectField value={d.context} onChange={(v) => setD({ ...d, context: v as TemplateContext })} options={TEMPLATE_CONTEXTS.map((c) => ({ value: c, label: pick(CONTEXT_LABELS[c].en, CONTEXT_LABELS[c].es) }))} />
           </Field>
           <Field label={tx('Language', 'Idioma')}>
-            <SelectField value={d.locale} onChange={(v) => setD({ ...d, locale: v as 'en' | 'es' })} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} />
+            <SelectField value={d.locale} onChange={(v) => setD({ ...d, locale: v as 'en' | 'es' })} options={LANGUAGE_OPTIONS} />
           </Field>
         </div>
         <SwitchRow className="py-0" checked={d.isActive} onChange={(v) => setD({ ...d, isActive: v })} label={tx('Agents can use it', 'Los agentes pueden usarla')} />

@@ -1,3 +1,4 @@
+import { LANGUAGE_OPTIONS } from '@/components/list-options';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { HomeIcon } from 'lucide-react';
 import { DateField } from '../../components/date-field';
@@ -65,7 +66,7 @@ export function OwnerReportModal({ ownerId, defaultLocale, canSend, onClose }: {
           <Field label={tx('From', 'Desde')}><DateField clearable={false} value={from} max={to} onChange={(v) => v && setFrom(v)} /></Field>
           <Field label={tx('To', 'Hasta')}><DateField clearable={false} value={to} min={from} onChange={(v) => v && setTo(v)} /></Field>
           <Field label={tx('Language', 'Idioma')}>
-            <Segmented value={locale} onChange={setLocale} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} />
+            <Segmented value={locale} onChange={setLocale} options={LANGUAGE_OPTIONS} />
           </Field>
           {all.length > 1 && (
             <Field label={tx('Property', 'Inmueble')}>

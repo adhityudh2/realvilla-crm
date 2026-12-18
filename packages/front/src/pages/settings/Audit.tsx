@@ -1,3 +1,4 @@
+import { userOption } from '@/components/record-select';
 import { ariaSort, nextSort, SortButton, sortParam, type SortState } from '@/components/sort';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
@@ -46,7 +47,7 @@ export function AuditPage() {
           value={userId}
           onChange={(v) => (setUserId(v), setPage(1))}
           emptyLabel={tx('Everyone', 'Todos')}
-          options={(users.data ?? []).map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))}
+          options={(users.data ?? []).map(userOption)}
         />
         <div className="relative w-full sm:w-64">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

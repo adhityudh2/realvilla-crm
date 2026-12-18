@@ -1,3 +1,4 @@
+import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   DEFAULT_LISTS,
@@ -108,8 +109,6 @@ export const OUTCOME_LABELS: Record<ViewingOutcome, [string, string]> = {
   no_show: ['Did not come', 'No se presentó'],
 };
 
-const OUTCOME_COLOR: Record<ViewingOutcome, string> = { interested: '#16a34a', second_visit: '#0ea5e9', offer: '#b8860b', not_interested: '#dc2626', no_show: '#8a8a8a' };
-const PRIORITY_COLOR: Record<string, string> = { low: '#8a8a8a', normal: '#3b82f6', medium: '#f59e0b', high: '#dc2626', urgent: '#dc2626' };
 
 export const PRIORITY_LABELS: Record<TaskPriority, [string, string]> = {
   low: ['Low', 'Baja'],
@@ -480,7 +479,7 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
         <div className="stack">
           <div className="row">
             <span className="badge" style={{ background: `${typeColor(e.type)}1f`, color: typeColor(e.type) }}>{types.label(e.type)}</span>
-            <span className={`badge${e.status === 'done' ? ' ok' : e.status === 'cancelled' ? ' danger' : ''}`}>{tx(...STATUS_LABELS[e.status])}</span>
+            <span className={`badge${e.status === 'done' ? ' ok' : e.status === 'cancelled' ? ' danger' : ''}`}><StatusIcon value={e.status} />{tx(...STATUS_LABELS[e.status])}</span>
           </div>
           <div>
             <strong>{longDay(e.startAt)}</strong>
@@ -605,7 +604,7 @@ export function ReportModal({ event, onClose }: { event: CalEvent; onClose: () =
             <strong>{event.buyers.find((b) => b.id === e.buyerId)?.name}</strong>
             <div className="grid2">
               <Field label={tx('How did it go?', '¿Cómo fue?')}>
-                <SelectField value={e.outcome} onChange={(v) => set(i, { outcome: v as ViewingOutcome })} options={VIEWING_OUTCOMES.map((o) => ({ value: o, label: tx(...OUTCOME_LABELS[o]), color: OUTCOME_COLOR[o] }))} />
+                <SelectField value={e.outcome} onChange={(v) => set(i, { outcome: v as ViewingOutcome })} options={VIEWING_OUTCOMES.map((o) => statusOption(o, tx(...OUTCOME_LABELS[o])))} />
               </Field>
               <Field label={tx('Rating', 'Valoración')}>
                 <StarRating value={e.rating ?? null} onChange={(v) => set(i, { rating: v })} aria-label={tx('Rating', 'Valoración')} />
@@ -726,7 +725,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
             )}
           </Field>
           <Field label={tx('Priority', 'Prioridad')}>
-            <SelectField value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={TASK_PRIORITIES.map((p) => ({ value: p, label: tx(...PRIORITY_LABELS[p]), color: PRIORITY_COLOR[p] }))} />
+            <SelectField value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={TASK_PRIORITIES.map((p) => statusOption(p, tx(...PRIORITY_LABELS[p])))} />
           </Field>
         </div>
         <div className="row">
@@ -824,7 +823,7 @@ export function TaskList({ items, showRecord = true, showAssignee = false, empty
                 {meta.length > 0 && <span className="block truncate text-[13px] text-muted-foreground">{meta.join(' · ')}</span>}
               </button>
               <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
-                {t.priority === 'high' && !done && <Badge variant="danger">{tx('High', 'Alta')}</Badge>}
+                {t.priority === 'high' && !done && <Badge variant="danger"><StatusIcon value="high" />{tx('High', 'Alta')}</Badge>}
                 {done ? (
                   <span className="text-[13px] text-muted-foreground">{formatDay(t.completedAt)}</span>
                 ) : t.dueAt ? (
@@ -922,7 +921,7 @@ export function RecordEvents({ objectKey, recordId, defaults }: { objectKey: Wor
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   <span className="small">{day(e.startAt)}{!e.allDay && ` ${time(e.startAt)}`}</span>{' '}
                   {e.status !== 'scheduled' ? (
-                    <span className={`badge${e.status === 'done' ? ' ok' : ' danger'}`}>{tx(...STATUS_LABELS[e.status])}</span>
+                    <span className={`badge${e.status === 'done' ? ' ok' : ' danger'}`}><StatusIcon value={e.status} />{tx(...STATUS_LABELS[e.status])}</span>
                   ) : e.type === VIEWING_EVENT_TYPE && new Date(e.endAt) < new Date() && !e.reportedAt ? (
                     <span className="badge warn">{tx('Report missing', 'Falta informe')}</span>
                   ) : null}

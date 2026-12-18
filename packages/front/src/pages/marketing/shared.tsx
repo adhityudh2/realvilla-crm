@@ -1,3 +1,4 @@
+import { StatusIcon } from '@/components/status-options';
 import { useQuery } from '@tanstack/react-query';
 import { ASSET_STATUS_LABELS, MARKETING_FORMATS, type AssetStatus, type MarketingFormat, type TemplateOptions } from '@realvilla/shared';
 import { api } from '../../api';
@@ -20,7 +21,7 @@ export const logoUrl = (s: StudioSettings | undefined) => (s?.brand.logoFileId ?
 export function AssetStatusBadge({ status }: { status: AssetStatus }) {
   const { pick } = useI18n();
   const cls = status === 'ready' ? 'ok' : status === 'pending' ? 'warn' : 'danger';
-  return <span className={`badge ${cls}`}>{pick(ASSET_STATUS_LABELS[status].en, ASSET_STATUS_LABELS[status].es)}</span>;
+  return <span className={`badge ${cls}`}><StatusIcon value={status} />{pick(ASSET_STATUS_LABELS[status].en, ASSET_STATUS_LABELS[status].es)}</span>;
 }
 
 export function useFormatLabel() {

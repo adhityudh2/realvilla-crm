@@ -1,3 +1,5 @@
+import { LANGUAGE_OPTIONS } from '@/components/list-options';
+import { StatusIcon } from '@/components/status-options';
 import { ariaSort, SortButton, useSort } from '@/components/sort';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -15,11 +17,6 @@ import { Card } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { SettingsHeader } from './Layout';
-
-const LOCALES = [
-  { value: 'es', label: 'Español' },
-  { value: 'en', label: 'English' },
-];
 
 function InviteLink({ link }: { link: string }) {
   const { tx } = useI18n();
@@ -75,7 +72,7 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tx('Phone', 'Teléfono')}><Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
             <Field label={tx('Language', 'Idioma')}>
-              <SelectField value={form.locale} onChange={(v) => setForm({ ...form, locale: v as Locale })} options={LOCALES} />
+              <SelectField value={form.locale} onChange={(v) => setForm({ ...form, locale: v as Locale })} options={LANGUAGE_OPTIONS} />
             </Field>
           </div>
           <Field label={tx('Role', 'Rol')} hint={role ? pick(role.descriptionEn, role.descriptionEs) : undefined}>
@@ -121,7 +118,7 @@ function EditModal({ user, roles, onClose }: { user: User; roles: Role[]; onClos
           <Field label={tx('Last name', 'Apellidos')}><Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
           <Field label={tx('Phone', 'Teléfono')}><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
           <Field label={tx('Language', 'Idioma')}>
-            <SelectField value={form.locale} onChange={(v) => setForm({ ...form, locale: v as Locale })} options={LOCALES} />
+            <SelectField value={form.locale} onChange={(v) => setForm({ ...form, locale: v as Locale })} options={LANGUAGE_OPTIONS} />
           </Field>
         </div>
         <Field label={tx('Role', 'Rol')} hint={form.roleId !== user.roleId ? tx('Changing the role signs this user out so the new permissions apply at once.', 'Cambiar el rol cierra la sesión de este usuario para aplicar los nuevos permisos al momento.') : undefined}>
@@ -176,7 +173,7 @@ export function UsersPage() {
     return r ? pick(r.nameEn, r.nameEs) : '';
   };
   const status = (u: User) =>
-    u.status === 'active' ? <Badge variant="success">{tx('Active', 'Activo')}</Badge> : u.status === 'invited' ? <Badge variant="warning">{tx('Invited', 'Invitado')}</Badge> : <Badge variant="secondary">{tx('Deactivated', 'Desactivado')}</Badge>;
+    u.status === 'active' ? <Badge variant="success"><StatusIcon value="active" />{tx('Active', 'Activo')}</Badge> : u.status === 'invited' ? <Badge variant="warning"><StatusIcon value="invited" />{tx('Invited', 'Invitado')}</Badge> : <Badge variant="secondary"><StatusIcon value="deactivated" />{tx('Deactivated', 'Desactivado')}</Badge>;
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeader

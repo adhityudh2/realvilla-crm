@@ -1,3 +1,4 @@
+import { statusOption, StatusIcon } from '@/components/status-options';
 import { nextSort, sortParam, type SortState } from '@/components/sort';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
@@ -78,7 +79,7 @@ export function LeadsInboxPage() {
         </div>
       ),
     },
-    { key: 'result', header: tx('Result', 'Resultado'), mobile: 'badge', sort: true, cell: (s) => <Badge variant={STATUS[s.status]?.[2] ?? 'muted'}>{pair(STATUS, s.status)}</Badge> },
+    { key: 'result', header: tx('Result', 'Resultado'), mobile: 'badge', sort: true, cell: (s) => <Badge variant={STATUS[s.status]?.[2] ?? 'muted'}><StatusIcon value={s.status} />{pair(STATUS, s.status)}</Badge> },
     {
       key: 'form',
       header: tx('Form', 'Formulario'),
@@ -102,7 +103,7 @@ export function LeadsInboxPage() {
           onChange={(v) => (setStatus(v), setPage(1))}
           aria-label={tx('Status', 'Estado')}
           emptyLabel={tx('Any status', 'Cualquier estado')}
-          options={Object.keys(STATUS).map((k) => ({ value: k, label: pair(STATUS, k) }))}
+          options={Object.keys(STATUS).map((k) => statusOption(k, pair(STATUS, k)))}
         />
         <SelectField
           value={form}

@@ -1,3 +1,4 @@
+import { StatusIcon } from '@/components/status-options';
 import { useQuery } from '@tanstack/react-query';
 import { sanityImageUrl, type MediaImage, type PropertyAttributeValue, type PropertyMedia, type SyncStatus, type WebsiteSettings, type WebsiteState } from '@realvilla/shared';
 import { ImageOffIcon } from 'lucide-react';
@@ -174,6 +175,7 @@ export function StatusBadge({ status }: { status: string }) {
   const color = STAGE_COLOR_HEX[s?.color ?? 'gray'] ?? '#8a8a8a';
   return (
     <span className="badge" style={{ background: `${color}1f`, color }}>
+      <StatusIcon value={status} stage={s} inherit />
       {s ? pick(s.labelEn, s.labelEs) : status}
     </span>
   );
@@ -214,16 +216,16 @@ export function useSyncProblemText() {
 export function WebsiteBadge({ p }: { p: Pick<PropertyRow, 'websiteState' | 'websitePendingReview' | 'syncStatus'> }) {
   const { tx } = useI18n();
   const writes = useWebsiteStatus().data;
-  if (p.syncStatus === 'error') return <span className="badge danger">{tx('Not sent: problem', 'No enviado: error')}</span>;
-  if (p.syncStatus === 'pending') return <span className="badge">{tx('Sending…', 'Enviando…')}</span>;
-  if (p.syncStatus === 'unsent') return <span className="badge warn">{tx('Changes not sent', 'Cambios sin enviar')}</span>;
+  if (p.syncStatus === 'error') return <span className="badge danger"><StatusIcon value="error" />{tx('Not sent: problem', 'No enviado: error')}</span>;
+  if (p.syncStatus === 'pending') return <span className="badge"><StatusIcon value="pending" />{tx('Sending…', 'Enviando…')}</span>;
+  if (p.syncStatus === 'unsent') return <span className="badge warn"><StatusIcon value="unsent" />{tx('Changes not sent', 'Cambios sin enviar')}</span>;
   // Held back by a setting that has since been lifted: the change is simply waiting to be sent.
-  if (p.syncStatus === 'blocked' && writes?.writes === 'on' && writes.canWrite) return <span className="badge warn">{tx('Changes not sent', 'Cambios sin enviar')}</span>;
-  if (p.syncStatus === 'blocked') return <span className="badge">{tx('Website sending off here', 'Envío a la web desactivado aquí')}</span>;
-  if (p.websiteState === 'published' && p.websitePendingReview) return <span className="badge warn">{tx('Live, changes to review', 'Publicado, cambios por revisar')}</span>;
-  if (p.websiteState === 'published') return <span className="badge ok">{tx('On the website', 'En la web')}</span>;
-  if (p.websiteState === 'draft') return <span className="badge gold">{tx('Website draft', 'Borrador en la web')}</span>;
-  return <span className="badge">{tx('Not on the website', 'No está en la web')}</span>;
+  if (p.syncStatus === 'blocked' && writes?.writes === 'on' && writes.canWrite) return <span className="badge warn"><StatusIcon value="unsent" />{tx('Changes not sent', 'Cambios sin enviar')}</span>;
+  if (p.syncStatus === 'blocked') return <span className="badge"><StatusIcon value="blocked" />{tx('Website sending off here', 'Envío a la web desactivado aquí')}</span>;
+  if (p.websiteState === 'published' && p.websitePendingReview) return <span className="badge warn"><StatusIcon value="published" />{tx('Live, changes to review', 'Publicado, cambios por revisar')}</span>;
+  if (p.websiteState === 'published') return <span className="badge ok"><StatusIcon value="published" />{tx('On the website', 'En la web')}</span>;
+  if (p.websiteState === 'draft') return <span className="badge gold"><StatusIcon value="draft" />{tx('Website draft', 'Borrador en la web')}</span>;
+  return <span className="badge"><StatusIcon value="not_published" />{tx('Not on the website', 'No está en la web')}</span>;
 }
 
 /**
@@ -251,7 +253,7 @@ export function ListingBadge({ p }: { p: Pick<PropertyRow, 'status' | 'websiteSt
                 : null;
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" style={{ background: `${color}1f`, color }}>
-      <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
+      <StatusIcon value={p.status} stage={s} inherit />
       {s ? pick(s.labelEn, s.labelEs) : p.status}
       {web && (
         <>

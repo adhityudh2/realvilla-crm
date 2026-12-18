@@ -3,6 +3,7 @@ import { SIGNATURE_STATUS_LABELS, displayName, type DocumentObject, type Signatu
 import { useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
+import { StatusIcon } from '@/components/status-options';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import type { DocumentRow } from './shared';
 
@@ -61,7 +62,7 @@ export function SignaturesModal({ doc, onClose, onChanged }: { doc: DocumentRow;
               {list.data.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <span className={`badge ${STATUS_CLASS[r.status] ?? ''}`}>{pick(SIGNATURE_STATUS_LABELS[r.status].en, SIGNATURE_STATUS_LABELS[r.status].es)}</span>
+                    <span className={`badge ${STATUS_CLASS[r.status] ?? ''}`}><StatusIcon value={r.status} />{pick(SIGNATURE_STATUS_LABELS[r.status].en, SIGNATURE_STATUS_LABELS[r.status].es)}</span>
                     <div className="small muted">{formatDate(r.sentAt, true)} · v{r.documentVersion}{r.signedVersion ? ` → v${r.signedVersion}` : ''}</div>
                     {r.lastError && <div className="small" style={{ color: 'var(--danger)' }}>{r.lastError}</div>}
                   </td>

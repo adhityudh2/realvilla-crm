@@ -1,3 +1,4 @@
+import { statusOption } from '@/components/status-options';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { TEMPLATE_KIND_LABELS, TEMPLATE_KINDS, ASSET_STATUSES, ASSET_STATUS_LABELS } from '@realvilla/shared';
 import { useState } from 'react';
@@ -115,7 +116,7 @@ export function AssetLibrary({ propertyId, onCreate }: { propertyId?: string; on
       <div className="filters card card-pad row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <Input className="min-w-44 flex-1" placeholder={tx('Title, reference or template', 'Título, referencia o plantilla')} value={q} onChange={(e) => setQ(e.target.value)} />
         <SelectField className="w-44" value={kind} onChange={setKind} aria-label={tx('Kind', 'Tipo')} emptyLabel={tx('All kinds', 'Todos los tipos')} placeholder={tx('All kinds', 'Todos los tipos')} options={TEMPLATE_KINDS.map((k) => ({ value: k, label: pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es), icon: MARKETING_KIND_ICON[k] }))} />
-        <SelectField className="w-44" value={status} onChange={setStatus} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Any status', 'Cualquier estado')} placeholder={tx('Any status', 'Cualquier estado')} options={ASSET_STATUSES.map((s) => ({ value: s, label: pick(ASSET_STATUS_LABELS[s].en, ASSET_STATUS_LABELS[s].es) }))} />
+        <SelectField className="w-44" value={status} onChange={setStatus} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Any status', 'Cualquier estado')} placeholder={tx('Any status', 'Cualquier estado')} options={ASSET_STATUSES.map((s) => statusOption(s, pick(ASSET_STATUS_LABELS[s].en, ASSET_STATUS_LABELS[s].es)))} />
         {/* On the Marketing page the header holds Create; inside a property the library keeps its own. */}
         {onCreate && propertyId && <button className="btn primary" onClick={onCreate}>{tx('Create', 'Crear')}</button>}
       </div>

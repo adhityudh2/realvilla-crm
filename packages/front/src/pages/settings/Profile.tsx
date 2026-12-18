@@ -1,3 +1,4 @@
+import { LANGUAGE_OPTIONS } from '@/components/list-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NOTIFICATION_GROUPS } from '@realvilla/shared';
 import { CameraIcon, LaptopIcon, LogOutIcon, MailIcon, MonitorIcon, MoonIcon, SmartphoneIcon, SunIcon, Trash2Icon } from 'lucide-react';
@@ -147,10 +148,7 @@ function ProfileCard() {
                 id="pf-locale"
                 value={form.locale}
                 onChange={(v) => setForm({ ...form, locale: v as Locale })}
-                options={[
-                  { value: 'es', label: 'Español' },
-                  { value: 'en', label: 'English' },
-                ]}
+                options={LANGUAGE_OPTIONS}
               />
               <FieldDescription>{tx('Also the language of your notifications.', 'También el idioma de tus notificaciones.')}</FieldDescription>
             </Field>

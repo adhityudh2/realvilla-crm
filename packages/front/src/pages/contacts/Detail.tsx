@@ -29,7 +29,7 @@ import { RecordComments } from '@/components/record-comments';
 import { SaveBar } from '@/components/save-bar';
 import { cn } from '@/lib/utils';
 import { DateField } from '../../components/date-field';
-import { useOptions } from '../../components/list-options';
+import { listIcon, useOptions } from '../../components/list-options';
 import { MultiSelectField, Segmented, SelectField } from '../../components/select-field';
 
 type Draft = Record<string, unknown>;
@@ -543,7 +543,7 @@ function StageModal({ object, c, target, onClose, onSaved }: { object: ContactOb
       <div className="stack">
         {s.requiresReason && (
           <Field label={tx('Reason', 'Motivo')}>
-            <SelectField value={reason} onChange={setReason} placeholder={tx('Why?', '¿Por qué?')} options={reasons.map((r) => ({ value: r.key!, label: pick(r.labelEn, r.labelEs) }))} />
+            <SelectField value={reason} onChange={setReason} placeholder={tx('Why?', '¿Por qué?')} options={reasons.map((r) => ({ value: r.key!, label: pick(r.labelEn, r.labelEs), icon: listIcon('loss_reasons', r.key!) }))} />
           </Field>
         )}
         {s.kind === 'paused' && object === 'buyer' && (

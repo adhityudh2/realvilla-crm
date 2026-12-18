@@ -1,3 +1,4 @@
+import { stageOptions, StatusIcon, statusOption } from '@/components/status-options';
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DEAL_CASCADE, STAGE_COLORS } from '@realvilla/shared';
@@ -111,7 +112,7 @@ function CascadeEditor({ stage, pipelines, onChange }: { stage: Stage; pipelines
                 value={current[o.key] ?? ''}
                 onChange={(v) => onChange({ ...current, [o.key]: v || undefined })}
                 emptyLabel={tx("Don't change", 'No cambiar')}
-                options={(p?.stages ?? []).filter((x) => x.key && (x.isActive || x.key === current[o.key])).map((x) => ({ value: x.key!, label: pick(x.labelEn, x.labelEs) }))}
+                options={stageOptions((p?.stages ?? []).filter((x) => x.isActive || x.key === current[o.key]), pick)}
               />
             </Field>
           );
@@ -141,10 +142,10 @@ function StageModal({ stage, fields, pipelines, onSave, onClose }: { stage: Stag
               value={s.kind}
               onChange={(v) => setS({ ...s, kind: v as Stage['kind'] })}
               options={[
-                { value: 'open', label: tx('In progress', 'En curso') },
-                { value: 'won', label: tx('Won / closed', 'Ganada / cerrada') },
-                { value: 'lost', label: tx('Lost', 'Perdida') },
-                { value: 'paused', label: tx('Paused', 'En pausa') },
+                statusOption('open', tx('In progress', 'En curso')),
+                statusOption('won', tx('Won / closed', 'Ganada / cerrada')),
+                statusOption('lost', tx('Lost', 'Perdida')),
+                statusOption('paused', tx('Paused', 'En pausa')),
               ]}
             />
           </Field>
@@ -242,7 +243,7 @@ export function PipelinesPage() {
             <div key={s.id ?? `new-${i}`} className={cn('flex items-center gap-2 px-2 py-2 sm:px-3', !s.isActive && 'opacity-50')}>
               <MoveButtons first={i === 0} last={i === stages.length - 1} onUp={() => setStages(move(stages, i, -1))} onDown={() => setStages(move(stages, i, 1))} />
               <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setEditing(i)}>
-                <Swatch color={s.color} />
+                <StatusIcon value={s.key ?? s.kind} stage={s} />
                 <span className="min-w-0">
                   <span className="flex items-center gap-2">
                     <span className="truncate text-sm font-medium">{pick(s.labelEn, s.labelEs)}</span>

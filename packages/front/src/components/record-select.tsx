@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { api } from '../api';
 import { formatMoney, useI18n } from '../i18n';
 import { useDirectory, useImageSources, useLabels } from '../pages/properties/shared';
-import { STAGE_COLOR_HEX } from '../ui';
+import type { DirectoryUser } from '../pages/properties/shared';
 import { OptionRow, PickerTrigger, SelectField, OptionLead, type Option } from './select-field';
 
 export type RecordObject = 'property' | 'buyer' | 'owner' | 'deal';
@@ -215,9 +215,9 @@ export function RecordPicker({
 }
 
 /** A team member as a list option, with their photo or initials. */
-export const userOption = (u: { id: string; firstName: string; lastName: string; avatarColor?: string; avatarUrl?: string | null }): Option => {
+export const userOption = (u: Omit<DirectoryUser, 'roleKey'> & { roleKey?: string }): Option => {
   const name = `${u.firstName} ${u.lastName}`.trim();
-  return { value: u.id, label: name, avatar: { name, color: u.avatarColor, src: u.avatarUrl } };
+  return { value: u.id, label: name, avatar: { name, color: u.avatarColor, src: u.avatarUrl }, keywords: u.roleKey ? [u.roleKey] : [] };
 };
 
 /** A team member, with their photo or initials. The value is the user's id, or an empty string. */
@@ -244,18 +244,13 @@ export function UserSelect({
   'aria-label'?: string;
 }) {
   const directory = useDirectory();
+  const { tx } = useI18n();
   const options: Option[] = (directory.data ?? [])
     .filter((u) => !only || only(u) || u.id === value)
-    .map((u) => {
-      const name = `${u.firstName} ${u.lastName}`.trim();
-      return { value: u.id, label: name, avatar: { name, color: u.avatarColor, src: u.avatarUrl }, keywords: [u.roleKey] };
-    });
+    .map(userOption);
+  if (value && directory.isSuccess && !options.some((o) => o.value === value)) {
+    const name = tx('Former user', 'Usuario anterior');
+    options.unshift({ value, label: name, avatar: { name }, disabled: true });
+  }
   return <SelectField value={value} onChange={onChange} options={options} emptyLabel={emptyLabel} placeholder={placeholder} disabled={disabled} size={size} className={className} aria-label={ariaLabel} searchable={options.length > 6} />;
-}
-
-/** Options for a pipeline's stages, each with its colour. */
-export function stageOptions(stages: { key: string; labelEn: string; labelEs: string; color?: string | null; isActive?: boolean }[], pick: (en: string, es: string) => string, current?: string): Option[] {
-  return stages
-    .filter((s) => s.isActive !== false || s.key === current)
-    .map((s) => ({ value: s.key, label: pick(s.labelEn, s.labelEs), color: STAGE_COLOR_HEX[s.color ?? 'gray'] ?? '#8a8a8a' }));
 }

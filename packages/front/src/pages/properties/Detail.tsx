@@ -1,3 +1,4 @@
+import { stageOptions } from '@/components/status-options';
 import { ChevronRightIcon, ExternalLinkIcon, EyeIcon, KeyRoundIcon, TagIcon, TriangleAlertIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon, XIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { MultiSelectField, Segmented, SelectField, TriToggle } from '@/components/select-field';
@@ -1037,7 +1038,7 @@ export function PropertyDetailPage() {
                   onChange={(v) => v !== p.status && changeStatus.mutate(v)}
                   disabled={changeStatus.isPending || dirty}
                   aria-label={tx('Change status', 'Cambiar estado')}
-                  options={statusOptions.map((s) => ({ value: s.key!, label: pick(s.labelEn, s.labelEs) }))}
+                  options={stageOptions(statusOptions, pick)}
                 />
               ) : (
                 <StatusBadge status={p.status} />

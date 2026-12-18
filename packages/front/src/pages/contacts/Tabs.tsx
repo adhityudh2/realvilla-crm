@@ -1,11 +1,13 @@
+import { fixedOption } from '@/components/list-options';
+import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONSENT_CHANNELS, MANUAL_ACTIVITY_TYPES, OWNER_PROPERTY_ROLES, PORTAL_LINK_STATUSES, detectPortal, type ContactObject } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { CalendarDaysIcon, MailIcon, MessageCircleIcon, PhoneIcon, ShieldCheckIcon, StickyNoteIcon } from 'lucide-react';
+import { BuildingIcon, CalendarDaysIcon, EyeIcon, GavelIcon, GlobeIcon, MailIcon, MegaphoneIcon, MessageCircleIcon, PencilIcon, PhoneIcon, ScaleIcon, ShieldCheckIcon, StickyNoteIcon, UserCheckIcon, UserIcon, UsersIcon } from 'lucide-react';
 import { DateTimeField } from '../../components/date-field';
-import { RecordPicker, type PickResult } from '../../components/record-select';
+import { UserSelect, RecordPicker, type PickResult } from '../../components/record-select';
 import { Segmented, SelectField } from '../../components/select-field';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../components/ui/alert-dialog';
@@ -144,7 +146,7 @@ export function ConsentRecords({ object, c }: { object: ContactObject; c: Contac
                   <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(r.at, true)}</td>
                   <td>
                     <strong>{pair(CONSENT_LABELS, r.kind)}</strong>{' '}
-                    <span className={`badge ${r.granted ? 'ok' : 'danger'}`}>{r.granted ? tx('Given', 'Dado') : tx('Withdrawn', 'Retirado')}</span>
+                    <span className={`badge ${r.granted ? 'ok' : 'danger'}`}><StatusIcon value={r.granted ? 'given' : 'withdrawn'} />{r.granted ? tx('Given', 'Dado') : tx('Withdrawn', 'Retirado')}</span>
                     {r.wording && <div className="small muted">“{r.wording}”</div>}
                   </td>
                   <td className="small muted">{pair(CHANNEL_LABELS, r.channel)}{r.recordedById ? ` · ${agentName(r.recordedById)}` : ''}</td>
@@ -164,13 +166,13 @@ export function ConsentRecords({ object, c }: { object: ContactObject; c: Contac
         >
           <div className="stack">
             <Field label={tx('Consent', 'Consentimiento')}>
-              <SelectField value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} options={kinds.map((k) => ({ value: k, label: pair(CONSENT_LABELS, k), icon: <ShieldCheckIcon /> }))} />
+              <SelectField value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} options={kinds.map((k) => ({ value: k, label: pair(CONSENT_LABELS, k), icon: CONSENT_ICONS[k] ?? <ShieldCheckIcon /> }))} />
             </Field>
             <div className="row">
-              <Segmented value={form.granted ? 'yes' : 'no'} onChange={(v) => setForm({ ...form, granted: v === 'yes' })} options={[{ value: 'yes', label: tx('Given', 'Dado'), tone: 'positive' }, { value: 'no', label: tx('Withdrawn', 'Retirado'), tone: 'negative' }]} />
+              <Segmented value={form.granted ? 'yes' : 'no'} onChange={(v) => setForm({ ...form, granted: v === 'yes' })} options={[{ value: 'yes', label: tx('Given', 'Dado'), icon: <StatusIcon value="given" />, tone: 'positive' }, { value: 'no', label: tx('Withdrawn', 'Retirado'), icon: <StatusIcon value="withdrawn" />, tone: 'negative' }]} />
             </div>
             <Field label={tx('How', 'Cómo')}>
-              <SelectField value={form.channel} onChange={(v) => setForm({ ...form, channel: v })} options={CONSENT_CHANNELS.map((k) => ({ value: k, label: pair(CHANNEL_LABELS, k) }))} />
+              <SelectField value={form.channel} onChange={(v) => setForm({ ...form, channel: v })} options={CONSENT_CHANNELS.map((k) => fixedOption(k, pair(CHANNEL_LABELS, k)))} />
             </Field>
             <Field label={tx('Wording or note (optional)', 'Texto o nota (opcional)')}>
               <textarea className="input" rows={3} value={form.wording} onChange={(e) => setForm({ ...form, wording: e.target.value })} />
@@ -296,7 +298,7 @@ export function PortalLinksTab({ c }: { c: ContactDetail }) {
                     </div>
                   </td>
                   <td>
-                    <SelectField size="sm" value={l.status} disabled={!canEdit} onChange={(v) => patch.mutate({ id: l.id, body: { status: v } })} options={PORTAL_LINK_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
+                    <SelectField size="sm" value={l.status} disabled={!canEdit} onChange={(v) => patch.mutate({ id: l.id, body: { status: v } })} options={PORTAL_LINK_STATUSES.map((s) => statusOption(s, statusLabel(s)))} />
                   </td>
                   <td className="hide-mobile">
                     <label className="check small"><input type="checkbox" checked={l.unavailable} disabled={!canEdit} onChange={(e) => patch.mutate({ id: l.id, body: { unavailable: e.target.checked } })} />{tx('Gone', 'Ya no está')}</label>
@@ -383,6 +385,22 @@ export const ROLE_LABELS: Record<string, [string, string]> = {
   legal_representative: ['Legal representative', 'Representante legal'],
 };
 
+const ROLE_ICON: Record<string, React.ReactNode> = {
+  owner: <UserIcon />,
+  co_owner: <UsersIcon />,
+  heir: <ScaleIcon />,
+  company: <BuildingIcon />,
+  legal_representative: <GavelIcon />,
+};
+
+const CONSENT_ICONS: Record<string, React.ReactNode> = {
+  privacy: <ShieldCheckIcon />,
+  contact: <PhoneIcon />,
+  marketing: <MegaphoneIcon />,
+  advisor: <UserCheckIcon />,
+  publish: <GlobeIcon />,
+};
+
 export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
   const { tx, locale } = useI18n();
   const qc = useQueryClient();
@@ -413,7 +431,7 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
                   <div className="small muted">{l.canOpen ? [l.title, l.price != null ? formatPrice(l.price, locale) : ''].filter(Boolean).join(' · ') : tx('You cannot open this property.', 'No puedes abrir este inmueble.')}</div>
                 </td>
                 <td>
-                  <SelectField size="sm" value={l.role} disabled={!c.permissions.edit} onChange={(v) => patch.mutate({ id: l.id, body: { role: v } })} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r) }))} />
+                  <SelectField size="sm" value={l.role} disabled={!c.permissions.edit} onChange={(v) => patch.mutate({ id: l.id, body: { role: v } })} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r), icon: ROLE_ICON[r] }))} />
                 </td>
                 <td style={{ width: 110 }}>
                   <input className="input compact" type="number" min={0} max={100} defaultValue={l.sharePercent ?? ''} disabled={!c.permissions.edit} placeholder="%" aria-label={tx('Share %', 'Porcentaje')}
@@ -436,7 +454,7 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
           <h3>{tx('Link a property', 'Vincular un inmueble')}</h3>
           <RecordPicker object="property" value={pick} onPick={setPick} onClear={() => setPick(null)} exclude={list.data?.map((l) => l.propertyId)} />
           <div className="row">
-            <SelectField className="w-auto min-w-40" value={role} onChange={setRole} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r) }))} />
+            <SelectField className="w-auto min-w-40" value={role} onChange={setRole} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r), icon: ROLE_ICON[r] }))} />
             <input className="input" style={{ width: 120 }} type="number" min={0} max={100} placeholder={tx('Share %', '% propiedad')} value={share} onChange={(e) => setShare(e.target.value)} />
             <button className="btn primary small" disabled={!pick || add.isPending} onClick={() => add.mutate()}>{tx('Link', 'Vincular')}</button>
           </div>
@@ -498,14 +516,12 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
     const u = userOf(id);
     return u ? `${u.firstName} ${u.lastName}`.trim() : tx('Former user', 'Usuario anterior');
   };
-  const advisors = users.filter((u) => u.roleKey === 'financial_advisor');
-  const agents = users.filter((u) => u.roleKey !== 'financial_advisor');
   const full = c.visibility === 'full';
   const requests = c.collaborationRequests ?? [];
   const sharesChanged = JSON.stringify(shares) !== JSON.stringify(c.shares);
   const accessOptions = [
-    { value: 'view', label: tx('Can view', 'Puede ver') },
-    { value: 'edit', label: tx('Can edit', 'Puede editar') },
+    { value: 'view', label: tx('Can view', 'Puede ver'), icon: <EyeIcon /> },
+    { value: 'edit', label: tx('Can edit', 'Puede editar'), icon: <PencilIcon /> },
   ];
   return (
     <div className="flex flex-col gap-6">
@@ -552,17 +568,14 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
             : tx('Only the client’s agent or a manager can change this.', 'Solo el agente del cliente o un responsable pueden cambiarlo.')}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <SelectField
+          <UserSelect
             className="w-64"
             value={agent}
             disabled={!canHandOver}
             onChange={setAgent}
             placeholder={tx('Nobody yet', 'Nadie todavía')}
             aria-label={tx('Responsible agent', 'Agente responsable')}
-            options={[
-              ...(agent && !users.some((u) => u.id === agent) ? [{ value: agent, label: name(agent) }] : []),
-              ...agents.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() })),
-            ]}
+            only={(u) => u.roleKey !== 'financial_advisor'}
           />
           {canHandOver && agent && agent !== (c.responsibleUserId ?? '') && (
             <Button size="sm" disabled={reassign.isPending} onClick={() => (isMine && !perms.assign ? setConfirmHandOver(true) : reassign.mutate())}>
@@ -583,17 +596,14 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
             </Alert>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <SelectField
+            <UserSelect
               className="w-64"
               value={advisor}
               disabled={!perms.edit || ((c as { advisorConsent?: boolean | null }).advisorConsent !== true && !advisor)}
               onChange={setAdvisor}
               emptyLabel={tx('No advisor', 'Sin asesor')}
               aria-label={tx('Financial advisor', 'Asesor financiero')}
-              options={[
-                ...(advisor && !advisors.some((u) => u.id === advisor) ? [{ value: advisor, label: name(advisor) }] : []),
-                ...advisors.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() })),
-              ]}
+              only={(u) => u.roleKey === 'financial_advisor'}
             />
             {perms.edit && advisor !== (c.advisorUserId ?? '') && (
               <Button size="sm" disabled={saveAdvisor.isPending} onClick={() => saveAdvisor.mutate()}>{tx('Save', 'Guardar')}</Button>
@@ -634,15 +644,13 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
           </ul>
           {canShare && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <SelectField
+              <UserSelect
                 className="w-64"
                 value=""
                 placeholder={tx('Add a colleague…', 'Añadir un compañero…')}
                 onChange={(v) => v && setShares([...shares, { userId: v, access: 'edit' }])}
                 aria-label={tx('Add a colleague', 'Añadir un compañero')}
-                options={agents
-                  .filter((u) => u.id !== c.responsibleUserId && !shares.some((s) => s.userId === u.id))
-                  .map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))}
+                only={(u) => u.roleKey !== 'financial_advisor' && u.id !== c.responsibleUserId && !shares.some((s) => s.userId === u.id)}
               />
               {sharesChanged && (
                 <>

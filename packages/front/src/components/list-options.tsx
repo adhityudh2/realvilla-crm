@@ -6,7 +6,7 @@ import {
   CalendarCheckIcon,
   CarIcon,
   CastleIcon,
-  CircleDashedIcon,
+  CircleSlashIcon,
   CircleHelpIcon,
   ClipboardCheckIcon,
   FileSpreadsheetIcon,
@@ -35,7 +35,7 @@ import {
   TrendingUpIcon,
   UserIcon,
   UsersIcon,
-  WalletIcon,
+  PercentIcon,
   WarehouseIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -43,6 +43,7 @@ import { useI18n } from '../i18n';
 import { OPTION_LABELS } from '../labels';
 import { useLabels } from '../pages/properties/shared';
 import { STAGE_COLOR_HEX } from '../ui';
+import { fixedStatusIcon, stageOptions } from './status-options';
 import type { Option } from './select-field';
 
 /** Icons for the items of the standard lists, so a choice reads at a glance. Items without one show their label alone. */
@@ -84,35 +85,28 @@ const LIST_ICONS: Record<string, Record<string, ReactNode>> = {
   municipalities: {},
 };
 
-const DEFAULT_ICON: Record<string, ReactNode> = { banks: <LandmarkIcon />, document_categories: <FileTextIcon />, municipalities: <MapPinIcon /> };
+const DEFAULT_ICON: Record<string, ReactNode> = { banks: <LandmarkIcon />, document_categories: <FileTextIcon />, municipalities: <MapPinIcon />, loss_reasons: <CircleSlashIcon /> };
 
-/** Icons and colours for fixed choices that are not in a list (mortgage, payments, urgency, channels). */
-const FIXED: Record<string, { icon?: ReactNode; color?: string }> = {
-  not_needed: { icon: <WalletIcon /> },
-  not_started: { color: STAGE_COLOR_HEX.gray },
-  in_study: { color: STAGE_COLOR_HEX.sky },
-  pre_approved: { color: STAGE_COLOR_HEX.teal },
-  applied: { color: STAGE_COLOR_HEX.blue },
-  appraisal: { color: STAGE_COLOR_HEX.amber },
-  approved: { color: STAGE_COLOR_HEX.green },
-  refused: { color: STAGE_COLOR_HEX.red },
-  expected: { color: STAGE_COLOR_HEX.gray },
-  invoiced: { color: STAGE_COLOR_HEX.amber },
-  received: { color: STAGE_COLOR_HEX.green },
-  draft: { color: STAGE_COLOR_HEX.gray },
-  sent_for_signature: { color: STAGE_COLOR_HEX.amber },
-  signed: { color: STAGE_COLOR_HEX.green },
-  expired: { color: STAGE_COLOR_HEX.red },
-  low: { color: STAGE_COLOR_HEX.gray },
-  medium: { color: STAGE_COLOR_HEX.amber },
-  high: { color: STAGE_COLOR_HEX.red },
-  phone: { icon: <PhoneIcon /> },
-  whatsapp: { icon: <MessageCircleIcon /> },
-  email: { icon: <MailIcon /> },
-  pending: { icon: <CircleDashedIcon /> },
+const FIXED: Record<string, ReactNode> = {
+  phone: <PhoneIcon />, whatsapp: <MessageCircleIcon />, email: <MailIcon />,
+  website_form: <GlobeIcon />, in_person: <UserIcon />, paper: <FileTextIcon />, import: <FileSpreadsheetIcon />,
+  percentage: <PercentIcon />, fixed: <BanknoteIcon />, other: <CircleHelpIcon />,
 };
 const FLAGS: Record<string, string> = { es: '🇪🇸', en: '🇬🇧', fr: '🇫🇷', de: '🇩🇪', it: '🇮🇹', nl: '🇳🇱', ru: '🇷🇺', sv: '🇸🇪', no: '🇳🇴', da: '🇩🇰', fi: '🇫🇮', pl: '🇵🇱', pt: '🇵🇹' };
-for (const [k, f] of Object.entries(FLAGS)) FIXED[k] = { icon: <span className="text-base leading-none">{f}</span> };
+for (const [k, f] of Object.entries(FLAGS)) FIXED[k] = <span className="text-base leading-none">{f}</span>;
+
+export const fixedOption = (value: string, label: string): Option => ({ value, label, icon: fixedStatusIcon(value) ?? FIXED[value] });
+export const LANGUAGE_OPTIONS = [
+  { value: 'es' as const, label: 'Español', icon: FIXED.es },
+  { value: 'en' as const, label: 'English', icon: FIXED.en },
+];
+
+export const SPLIT_ROLE_ICON: Record<string, ReactNode> = {
+  listing: <KeyRoundIcon />,
+  selling: <HandshakeIcon />,
+  agency: <BuildingIcon />,
+  other: <UserIcon />,
+};
 
 /** An icon for each kind of document template. */
 export const TEMPLATE_KIND_ICON: Record<string, ReactNode> = {
@@ -131,6 +125,10 @@ export function useOptions() {
   const { pick, tx } = useI18n();
   const labels = useLabels();
   return {
+    pipeline: (objectKey: string, current: string): Option[] => {
+      const stages = labels.meta?.pipelines.find((p) => p.objectKey === objectKey)?.stages ?? [];
+      return stageOptions(stages.filter((stage) => stage.isActive || stage.key === current), pick);
+    },
     /** The active items of a list (and the current one, even if switched off). */
     list: (listKey: string, current?: string | string[]): Option[] => {
       const keep = Array.isArray(current) ? current : current ? [current] : [];
@@ -145,6 +143,6 @@ export function useOptions() {
         .map((t) => ({ value: t.key!, label: pick(t.labelEn, t.labelEs), color: STAGE_COLOR_HEX[(t as { color?: string }).color ?? 'gray'] })),
     /** Fixed keys, worded from the shared labels. */
     fixed: (keys: readonly string[]): Option[] =>
-      keys.map((k) => ({ value: k, label: OPTION_LABELS[k] ? tx(OPTION_LABELS[k][0], OPTION_LABELS[k][1]) : k.replace(/_/g, ' '), ...FIXED[k] })),
+      keys.map((k) => fixedOption(k, OPTION_LABELS[k] ? tx(OPTION_LABELS[k][0], OPTION_LABELS[k][1]) : k.replace(/_/g, ' '))),
   };
 }

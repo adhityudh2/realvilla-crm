@@ -1,3 +1,4 @@
+import { StatusIcon } from '@/components/status-options';
 import { DEAL_CASCADE, type ContactObject } from '@realvilla/shared';
 import { useI18n } from '../../i18n';
 import { STAGE_COLOR_HEX } from '../../ui';
@@ -86,6 +87,7 @@ export function StageBadge({ object, stage }: { object: ContactObject; stage: st
   const color = STAGE_COLOR_HEX[s?.color ?? 'gray'] ?? '#8a8a8a';
   return (
     <span className="badge" style={{ background: `${color}1f`, color }}>
+      <StatusIcon value={stage} stage={s} inherit />
       {s ? pick(s.labelEn, s.labelEs) : stage}
     </span>
   );

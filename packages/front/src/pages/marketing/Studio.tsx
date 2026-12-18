@@ -1,3 +1,4 @@
+import { LANGUAGE_OPTIONS } from '@/components/list-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   KIND_FORMATS,
@@ -313,7 +314,7 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
             <div className="grid2" style={{ gap: 10 }}>
               <label className="field">
                 <span>{tx('Language', 'Idioma')}</span>
-                <Segmented value={locale} onChange={setLocale} options={[{ value: 'es' as const, label: '🇪🇸 Español' }, { value: 'en' as const, label: '🇬🇧 English' }]} />
+                <Segmented value={locale} onChange={setLocale} options={LANGUAGE_OPTIONS} />
               </label>
               {kind === 'social' && (
                 <label className="field">

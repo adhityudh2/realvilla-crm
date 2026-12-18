@@ -1,4 +1,5 @@
 import { SortTh, useSort } from '@/components/sort';
+import { StatusIcon } from '@/components/status-options';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
@@ -69,7 +70,7 @@ export function AdvisorHome() {
                       <td><Link to={`/buyers/${b.id}`} style={{ fontWeight: 600 }}>{b.name}</Link></td>
                       <td><StageBadge object="buyer" stage={b.stage} /></td>
                       <td>
-                        <span className={`badge${b.mortgageStatus === 'approved' || b.mortgageStatus === 'pre_approved' ? ' ok' : b.mortgageStatus === 'refused' ? ' danger' : ''}`}>{status(b.mortgageStatus)}</span>
+                        <span className={`badge${b.mortgageStatus === 'approved' || b.mortgageStatus === 'pre_approved' ? ' ok' : b.mortgageStatus === 'refused' ? ' danger' : ''}`}><StatusIcon value={b.mortgageStatus ?? 'not_started'} />{status(b.mortgageStatus)}</span>
                         {b.preApprovalExpiresAt && <div className="small muted">{tx('Until', 'Hasta')} {formatDate(`${b.preApprovalExpiresAt}T12:00:00`)}</div>}
                       </td>
                       <td className="num">{formatPrice(b.maxBudget ?? null, locale)}</td>

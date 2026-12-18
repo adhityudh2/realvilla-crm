@@ -1,3 +1,4 @@
+import { userOption } from '@/components/record-select';
 import { SortTh, useSort } from '@/components/sort';
 import { useQuery } from '@tanstack/react-query';
 import { FUNNEL_LABELS, PERIODS, PERIOD_LABELS, changePercent, type Compared, type Dashboard, type Period, type StageCount } from '@realvilla/shared';
@@ -134,7 +135,7 @@ export function DashboardPage() {
             onChange={(v) => set({ agent: v })}
             aria-label={tx('Agent', 'Agente')}
             emptyLabel={tx('Whole agency', 'Toda la agencia')}
-            options={agents.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))}
+            options={agents.map(userOption)}
           />
         )}
       </div>

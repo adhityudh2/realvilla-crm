@@ -1,3 +1,4 @@
+import { StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DEAL_DEADLINES, type CommissionBreakdown, type CommissionSplit } from '@realvilla/shared';
 import { useState } from 'react';
@@ -83,6 +84,7 @@ export function DealStageBadge({ stage }: { stage: string }) {
   const color = STAGE_COLOR_HEX[s?.color ?? 'gray'] ?? '#8a8a8a';
   return (
     <span className="badge" style={{ background: `${color}1f`, color }}>
+      <StatusIcon value={stage} stage={s} inherit />
       {s ? pick(s.labelEn, s.labelEs) : stage}
     </span>
   );
