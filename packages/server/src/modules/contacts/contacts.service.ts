@@ -176,12 +176,32 @@ export class ContactsService {
   }
 
   async ownership(object: ContactObject, r: ContactRecord): Promise<RecordOwnership> {
-    const shares = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: r.id } });
+    const [shares, viewers] = await Promise.all([this.teamShares(object, r.id), this.dealViewers(object, r.id)]);
+    const shared = new Set(shares.map((s) => s.userId));
     return {
       responsibleUserId: r.responsibleUserId,
-      shares: shares.map((s) => ({ userId: s.userId, access: s.access })),
+      // Agents working on a deal with this client may read the client, even when it is a colleague's.
+      shares: [...shares, ...viewers.filter((u) => u !== r.responsibleUserId && !shared.has(u)).map((userId) => ({ userId, access: 'view' as const }))],
       assignedUserIds: object === 'buyer' && (r as Buyer).advisorUserId ? [(r as Buyer).advisorUserId!] : [],
     };
+  }
+
+  /** The colleagues the record is explicitly shared with (what the Team tab shows and edits). */
+  private async teamShares(object: ContactObject, id: string) {
+    const rows = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: id } });
+    return rows.map((s) => ({ userId: s.userId, access: s.access }));
+  }
+
+  /** Users on a deal with this buyer or owner: its agent, the buyer's agent and the listing agent. */
+  private async dealViewers(object: ContactObject, id: string): Promise<string[]> {
+    const col = object === 'buyer' ? 'buyer_id' : 'owner_id';
+    const rows: { u: string | null }[] = await this.db.query(
+      `SELECT d.responsible_user_id AS u FROM deal d WHERE d.${col} = $1
+       UNION SELECT d.selling_agent_id FROM deal d WHERE d.${col} = $1
+       UNION SELECT p.responsible_user_id FROM deal d JOIN property p ON p.id = d.property_id WHERE d.${col} = $1`,
+      [id],
+    );
+    return rows.map((x) => x.u).filter((u): u is string => !!u);
   }
 
   private groupAccess(ctx: AccessContext, object: ContactObject, groups: FieldGroup[], own: RecordOwnership) {
@@ -342,7 +362,7 @@ export class ContactsService {
     return {
       ...out,
       access,
-      shares: full ? own.shares ?? [] : [],
+      shares: full ? await this.teamShares(object, id) : [],
       permissions: {
         edit: canDo(ctx, object, 'edit', own),
         delete: canDo(ctx, object, 'delete', own),
@@ -758,14 +778,15 @@ export class ContactsService {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot change who works on this record.' });
     }
     const unique = [...new Map(input.filter((s) => s.userId !== r.responsibleUserId).map((s) => [s.userId, s])).values()];
+    const previous = await this.teamShares(object, id);
     for (const s of unique) await this.activeUser(s.userId);
     await this.db.transaction(async (tx) => {
       const repo = tx.getRepository(RecordShare);
       await repo.delete({ objectKey: object, recordId: id });
       if (unique.length) await repo.insert(unique.map((s) => ({ objectKey: object, recordId: id, userId: s.userId, access: s.access, createdById: ctx.userId })));
     });
-    await this.audit.log({ userId: ctx.userId, action: `${object}.team_changed`, objectKey: object, recordId: id, summary: displayName(r), before: own.shares, after: unique, meta });
-    const added = unique.filter((s) => s.userId !== ctx.userId && !(own.shares ?? []).some((o) => o.userId === s.userId));
+    await this.audit.log({ userId: ctx.userId, action: `${object}.team_changed`, objectKey: object, recordId: id, summary: displayName(r), before: previous, after: unique, meta });
+    const added = unique.filter((s) => s.userId !== ctx.userId && !previous.some((o) => o.userId === s.userId));
     if (added.length) {
       await this.notifications.notify(
         added.map((s) => s.userId),

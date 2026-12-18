@@ -1,10 +1,70 @@
-import { useI18n } from './i18n';
+import { formatMoney, formatNumber, useI18n } from './i18n';
 import { OPTION_LABELS } from './labels';
 import { useDirectory, useLabels } from './pages/properties/shared';
 import type { FieldMeta } from './types';
 
-/** One input for a field from the metadata, by its type. */
-export function FieldInput({ field, value, onChange, disabled }: { field: FieldMeta; value: unknown; onChange: (v: unknown) => void; disabled: boolean }) {
+/** A field's value as plain text, for people who may read but not change it. */
+export function FieldValue({ field, value }: { field: FieldMeta; value: unknown }) {
+  const { tx, pick, formatDate, locale } = useI18n();
+  const labels = useLabels();
+  const directory = useDirectory();
+  const listKey = field.settings.listKey as string | undefined;
+  const empty = <span className="text-muted-foreground">—</span>;
+  if (value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length)) return <div className="min-h-9 py-2 text-sm">{empty}</div>;
+  const option = (k: string) => {
+    if (listKey) {
+      const i = labels.list(listKey).find((x) => x.key === k);
+      return i ? pick(i.labelEn, i.labelEs) : k;
+    }
+    if (field.settings.tags) {
+      const t = (labels.meta?.tags ?? []).find((x) => x.key === k);
+      return t ? pick(t.labelEn, t.labelEs) : k;
+    }
+    return OPTION_LABELS[k] ? tx(OPTION_LABELS[k][0], OPTION_LABELS[k][1]) : k.replace(/_/g, ' ');
+  };
+  let text: string;
+  switch (field.type) {
+    case 'MONEY':
+      text = formatMoney(Number(value), locale);
+      break;
+    case 'NUMBER':
+    case 'RATING':
+      text = formatNumber(Number(value), locale);
+      break;
+    case 'BOOLEAN':
+      text = value ? tx('Yes', 'Sí') : tx('No', 'No');
+      break;
+    case 'DATE':
+      text = formatDate(String(value));
+      break;
+    case 'DATE_TIME':
+      text = formatDate(String(value), true);
+      break;
+    case 'SELECT':
+      text = option(String(value));
+      break;
+    case 'MULTI_SELECT':
+      text = (value as string[]).map(option).join(', ');
+      break;
+    case 'RELATION':
+      if (field.settings.target === 'user') {
+        const u = directory.data?.find((x) => x.id === value);
+        text = u ? `${u.firstName} ${u.lastName}`.trim() : tx('Former user', 'Usuario anterior');
+      } else text = String(value);
+      break;
+    default:
+      text = String(value);
+  }
+  return <div className={field.type === 'RICH_TEXT' ? 'py-2 text-sm whitespace-pre-wrap' : 'min-h-9 py-2 text-sm'}>{text}</div>;
+}
+
+/** One input for a field from the metadata, by its type. Fields the user may not change read as text. */
+export function FieldInput({ field, value, onChange, disabled, readOnlyAsText = true }: { field: FieldMeta; value: unknown; onChange: (v: unknown) => void; disabled: boolean; readOnlyAsText?: boolean }) {
+  if (disabled && readOnlyAsText) return <FieldValue field={field} value={value} />;
+  return <FieldEditor field={field} value={value} onChange={onChange} disabled={disabled} />;
+}
+
+function FieldEditor({ field, value, onChange, disabled }: { field: FieldMeta; value: unknown; onChange: (v: unknown) => void; disabled: boolean }) {
   const { tx, pick } = useI18n();
   const labels = useLabels();
   const directory = useDirectory();

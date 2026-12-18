@@ -53,7 +53,7 @@ function Board({ items }: { items: DealRow[] }) {
       itemKey={(d) => d.id}
       href={(d) => `/deals/${d.id}`}
       // Only people who may change the stage get to drag the card.
-      canDrag={(d) => (d.fieldAccess?.stage ?? 'edit') === 'edit'}
+      canDrag={(d) => d.canChangeStage !== false}
       onMove={(d, stage) => {
         qc.setQueriesData<{ items: DealRow[] }>({ queryKey: ['deals', 'list'] }, (data) =>
           data ? { ...data, items: data.items.map((i) => (i.id === d.id ? { ...i, stage } : i)) } : data,

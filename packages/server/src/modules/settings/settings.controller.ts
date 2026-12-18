@@ -46,6 +46,7 @@ const agencySchema = z.object({
   duplicateOwnership: z.enum(['first_registered', 'admin_decides', 'shared']),
   agentsShareOwnClients: z.boolean().optional(),
   collaborationRequests: z.boolean().optional(),
+  dealParticipantEdits: z.array(z.string().max(60)).max(30).optional(),
   leadAssignment: z.enum(['manual', 'round_robin', 'by_municipality', 'by_property_agent']),
   leadMunicipalityAgents: z.record(z.string().max(80), z.string().uuid()).optional(),
   leadRotationRoleKeys: z.array(z.string().max(60)).max(20).optional(),

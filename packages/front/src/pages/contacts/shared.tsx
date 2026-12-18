@@ -131,6 +131,7 @@ export const ACTIVITY_LABELS: Record<string, [string, string]> = {
   owner_report: ['Owner report sent', 'Informe al propietario enviado'],
   marketing: ['Marketing', 'Marketing'],
   shared: ['Shared with a colleague', 'Compartido con un compañero'],
+  updated: ['Details changed', 'Datos cambiados'],
 };
 
 export const CONSENT_LABELS: Record<string, [string, string]> = {

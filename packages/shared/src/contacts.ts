@@ -119,6 +119,7 @@ export const ACTIVITY_TYPES = [
   'owner_report',
   'marketing',
   'shared',
+  'updated',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 

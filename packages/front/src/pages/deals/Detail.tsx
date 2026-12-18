@@ -10,7 +10,7 @@ import type { FieldMeta } from '../../types';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { ACTIVITY_LABELS, type Activity } from '../contacts/shared';
 import { RecordDocuments } from '../documents/shared';
-import { formatPrice, useDirectory } from '../properties/shared';
+import { formatPrice, useDirectory, useLabels } from '../properties/shared';
 import { RecordTasks } from '../work/shared';
 import { DealStageBadge, SPLIT_ROLE_LABELS, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
 
@@ -176,7 +176,7 @@ export function DealDetailPage() {
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>
             {d.title}
-            {d.can.edit && <button className="btn ghost small" style={{ marginLeft: 6 }} onClick={() => setRenaming(true)} aria-label={tx('Rename', 'Renombrar')}>✎</button>}
+            {canEdit('general') && <button className="btn ghost small" style={{ marginLeft: 6 }} onClick={() => setRenaming(true)} aria-label={tx('Rename', 'Renombrar')}>✎</button>}
           </h1>
           <div className="row small muted">
             {d.property && <Link to={`/properties/${d.property.id}`}>{d.property.reference}</Link>}
@@ -199,7 +199,7 @@ export function DealDetailPage() {
           <button
             key={s.key}
             className={`${s.key === d.stage ? 'current' : i < position && s.kind !== 'lost' && current?.kind !== 'lost' ? 'done' : ''}${s.kind === 'lost' ? ' lost' : ''}`}
-            disabled={!d.can.edit || changeStage.isPending || dirty}
+            disabled={!(d.can.stage ?? d.can.edit) || changeStage.isPending || dirty}
             title={dirty ? tx('Save or discard your changes first.', 'Guarda o descarta tus cambios primero.') : undefined}
             onClick={() => s.key && pickStage(s.key)}
           >
@@ -492,15 +492,25 @@ function CommissionCard({ d, draft, setDraft }: { d: DealDetail; draft: Draft; s
 }
 
 function DealTimeline({ id }: { id: string }) {
-  const { tx, formatDate } = useI18n();
+  const { tx, pick, formatDate } = useI18n();
   const directory = useDirectory();
   const list = useQuery({ queryKey: ['deal', id, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${id}/activity`) });
   const label = (t: string) => (ACTIVITY_LABELS[t] ? tx(ACTIVITY_LABELS[t][0], ACTIVITY_LABELS[t][1]) : t.replace(/_/g, ' '));
+  const meta = useLabels();
+  const fieldLabel = (name: string) => {
+    if (name === 'responsibleUserId') return tx('Agent', 'Agente');
+    const f = meta.meta?.fields.find((x) => x.objectKey === 'deal' && (x.name === name || `custom.${x.name}` === name));
+    return f ? pick(f.labelEn, f.labelEs) : name;
+  };
+  const shown = (name: string, v: unknown) => {
+    if (v === null || v === undefined || v === '') return '—';
+    if (name === 'responsibleUserId' || name === 'sellingAgentId') return who(String(v));
+    return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? formatDate(String(v)) : String(v);
+  };
   const who = (uid: string | null) => {
     const u = directory.data?.find((x) => x.id === uid);
     return u ? `${u.firstName} ${u.lastName}`.trim() : '';
   };
-  const { pick } = useI18n();
   const stages = useDealStages();
   const stageName = (k: unknown) => {
     const s = typeof k === 'string' ? stages.stage(k) : undefined;
@@ -517,7 +527,20 @@ function DealTimeline({ id }: { id: string }) {
               <strong>{label(a.type)}</strong>
               <span className="muted">{formatDate(a.occurredAt, true)}{a.userId ? ` · ${who(a.userId)}` : ''}</span>
             </div>
-            {a.type === 'stage_changed' ? <div className="body">{stageName(a.meta.from)} → {stageName(a.meta.to)}{a.body ? `. ${a.body}` : ''}</div> : a.body && <div className="body">{a.body}</div>}
+            {a.type === 'stage_changed' ? (
+              <div className="body">{stageName(a.meta.from)} → {stageName(a.meta.to)}{a.body ? `. ${a.body}` : ''}</div>
+            ) : a.type === 'updated' ? (
+              <ul className="body" style={{ margin: 0, paddingLeft: 16 }}>
+                {((a.meta.changes as { field: string; from?: unknown; to?: unknown }[]) ?? []).map((c, i) => (
+                  <li key={i}>
+                    {fieldLabel(c.field)}
+                    {'to' in c ? `: ${shown(c.field, c.from)} → ${shown(c.field, c.to)}` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              a.body && <div className="body">{a.body}</div>
+            )}
           </div>
         </li>
       ))}

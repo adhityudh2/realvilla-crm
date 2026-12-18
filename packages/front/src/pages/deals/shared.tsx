@@ -50,7 +50,7 @@ export interface DealOffer {
 export interface DealDetail extends DealRow {
   offers: DealOffer[];
   checklist: { stage: string; documents: { category: string; present: boolean }[] }[];
-  can: { edit: boolean; delete: boolean; assign: boolean; editCommission: boolean };
+  can: { edit: boolean; delete: boolean; assign: boolean; editCommission: boolean; stage?: boolean; offers?: boolean };
 }
 
 export const SPLIT_ROLE_LABELS: Record<string, [string, string]> = {
