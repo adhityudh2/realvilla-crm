@@ -34,7 +34,7 @@ import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { BrandMark, fontStack, installBrandFonts } from './brand';
 import { AssetLibrary } from './Library';
-import { RecordPicker } from '../work/shared';
+import { RecordPicker, type PickResult } from '../work/shared';
 import { MARKETING_SETTINGS_KEY, TEMPLATES_KEY, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
 import type { StudioSettings, TemplateView } from './types';
 
@@ -391,7 +391,7 @@ const TABS = [
 /** Asks which property and what to make, then opens the studio (audit, "Marketing"). */
 function CreatePicker({ onPick, onClose }: { onPick: (propertyId: string, kind: TemplateKind) => void; onClose: () => void }) {
   const { tx, pick } = useI18n();
-  const [property, setProperty] = useState<{ id: string; name: string } | null>(null);
+  const [property, setProperty] = useState<PickResult | null>(null);
   const [kind, setKind] = useState<TemplateKind>('social');
   return (
     <Modal
@@ -406,14 +406,7 @@ function CreatePicker({ onPick, onClose }: { onPick: (propertyId: string, kind: 
     >
       <div className="stack">
         <Field label={tx('Which property', 'Qué inmueble')}>
-          {property ? (
-            <div className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-              <span className="truncate font-medium">{property.name}</span>
-              <Button size="sm" variant="ghost" onClick={() => setProperty(null)}>{tx('Change', 'Cambiar')}</Button>
-            </div>
-          ) : (
-            <RecordPicker object="property" onPick={(r) => setProperty({ id: r.id, name: r.name })} placeholder={tx('Reference or title', 'Referencia o título')} />
-          )}
+          <RecordPicker object="property" value={property} onPick={setProperty} onClear={() => setProperty(null)} placeholder={tx('Reference or title', 'Referencia o título')} />
         </Field>
         <Field label={tx('What to make', 'Qué crear')}>
           <ToggleGroup type="single" variant="outline" value={kind} onValueChange={(v) => v && setKind(v as TemplateKind)} className="flex-wrap">

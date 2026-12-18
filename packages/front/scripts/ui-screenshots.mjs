@@ -216,13 +216,18 @@ function pdfPageImages(buf) {
 }
 
 async function shoot(data) {
-  const { chromium } = await import('playwright');
+  const { chromium, webkit } = await import('playwright');
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch();
+  // Safari's engine, for checks that behave differently there. Only when it is installed.
+  let safari = null;
+  const safariBrowser = async () => (safari ??= await webkit.launch().catch((e) => (console.warn(`  no WebKit: ${e.message}`), false)));
   const host = new URL(APP).hostname;
   const shots = [];
-  const run = async (who, name, url, { full = false, action, mobile = false, theme = 'light' } = {}) => {
-    const context = await browser.newContext({
+  const run = async (who, name, url, { full = false, action, mobile = false, theme = 'light', engine = 'chromium' } = {}) => {
+    const b = engine === 'webkit' ? await safariBrowser() : browser;
+    if (!b) return;
+    const context = await b.newContext({
       viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
       deviceScaleFactor: mobile ? 2 : 1,
       isMobile: mobile,
@@ -337,18 +342,19 @@ async function shoot(data) {
     await run('manager', 'studio-post', `/properties/${firstProperty.id}`, { action: marketingTab('Crear', true) });
     await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: brochure });
     // The brochure PDF as it is downloaded: each page's picture is kept beside the screenshots, to check the photos.
-    await run('manager', 'studio-brochure-download', `/properties/${firstProperty.id}`, {
-      action: async (page) => {
-        await brochure(page);
-        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
-        const file = path.join(outDir, 'brochure.pdf');
-        await download.saveAs(file);
-        const pages = pdfPageImages(fs.readFileSync(file));
-        pages.forEach((jpg, n) => fs.writeFileSync(path.join(outDir, `brochure-pdf-page-${n + 1}.jpg`), jpg));
-        console.log(`  brochure PDF: ${pages.length} page pictures, ${pages.map((p) => p.length).join(', ')} bytes`);
-        shots.push({ check: 'brochure-pdf', pages: pages.length, bytes: pages.map((p) => p.length) });
-      },
-    });
+    const brochureDownload = (prefix) => async (page) => {
+      await brochure(page);
+      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
+      const file = path.join(outDir, `${prefix}.pdf`);
+      await download.saveAs(file);
+      const pages = pdfPageImages(fs.readFileSync(file));
+      pages.forEach((jpg, n) => fs.writeFileSync(path.join(outDir, `${prefix}-pdf-page-${n + 1}.jpg`), jpg));
+      console.log(`  ${prefix} PDF: ${pages.length} page pictures, ${pages.map((p) => p.length).join(', ')} bytes`);
+      shots.push({ check: `${prefix}-pdf`, pages: pages.length, bytes: pages.map((p) => p.length) });
+    };
+    await run('manager', 'studio-brochure-download', `/properties/${firstProperty.id}`, { action: brochureDownload('brochure') });
+    // The same download in Safari's engine, where photos have gone missing from the PDF before.
+    await run('manager', 'studio-brochure-download-safari', `/properties/${firstProperty.id}`, { engine: 'webkit', action: brochureDownload('brochure-safari') });
     await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
       action: async (page) => {
         await brochure(page);
@@ -464,6 +470,7 @@ async function shoot(data) {
     if (checked) shots.push({ check: 'rich-text-double-click', ...checked });
   }
   await browser.close();
+  if (safari) await safari.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }
 

@@ -67,7 +67,7 @@ jobs:
           cd "$RUNNER_TEMP/shooter"
           npm init -y > /dev/null
           npm install --no-audit --no-fund playwright@1.49.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
       - name: Demo data and screenshots
         run: node "$RUNNER_TEMP/shooter/ui-screenshots.mjs" "$RUNNER_TEMP/sessions.json" "$RUNNER_TEMP/shots"
       - name: Server log on failure
