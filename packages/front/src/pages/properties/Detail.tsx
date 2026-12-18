@@ -413,7 +413,7 @@ export function PropertyDetailPage() {
   // Poll while a send to the website is still running.
   useEffect(() => {
     if (p?.syncStatus !== 'pending') return;
-    const t = window.setTimeout(() => qc.invalidateQueries({ queryKey: ['property', id] }), 1500);
+    const t = window.setTimeout(() => (qc.invalidateQueries({ queryKey: ['property', id] }), qc.invalidateQueries({ queryKey: ['properties'] })), 1500);
     return () => window.clearTimeout(t);
   }, [p, id, qc]);
 

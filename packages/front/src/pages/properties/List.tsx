@@ -13,7 +13,7 @@ import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal } from '../../ui';
-import { formatPrice, PropertyImage, StatusBadge, useDirectory, useLabels, WebsiteBadge, type PropertyRow } from './shared';
+import { formatPrice, ListingBadge, PropertyImage, useDirectory, useLabels, type PropertyRow } from './shared';
 
 const PAGE_SIZE = 24;
 
@@ -104,6 +104,7 @@ export function PropertiesPage() {
     queryKey: ['properties', query.toString()],
     queryFn: () => api.get<{ items: PropertyRow[]; total: number; page: number; pageSize: number }>(`/properties?${query}`),
     placeholderData: keepPreviousData,
+    refetchOnWindowFocus: true,
   });
   const agentName = (id: string) => {
     const u = directory.data?.find((d) => d.id === id);
@@ -124,23 +125,23 @@ export function PropertiesPage() {
   const pager = <Pager page={filters.page} pages={pages} onPage={(n) => set('page', String(n))} label={(n, of) => tx(`Page ${n} of ${of}`, `Página ${n} de ${of}`)} />;
 
   const columns: Column<PropertyRow>[] = [
-    { key: 'photo', header: '', className: 'w-[72px]', cell: (p) => <PropertyImage img={p.cover} width={160} className="h-11 w-16 rounded-md" /> },
+    { key: 'photo', header: '', className: 'w-[84px]', cell: (p) => <PropertyImage img={p.cover} width={200} className="h-12 w-[72px] rounded-md" /> },
     {
       key: 'title',
       header: tx('Property', 'Inmueble'),
       mobile: 'title',
       cell: (p) => (
         <div className="min-w-0">
-          <Link to={`/properties/${p.id}`} className="font-semibold text-foreground no-underline hover:underline">{title(p)}</Link>
-          <div className="text-xs text-muted-foreground">{place(p)}</div>
+          <Link to={`/properties/${p.id}`} className="line-clamp-1 font-semibold text-foreground no-underline hover:underline">{title(p)}</Link>
+          <div className="truncate text-xs text-muted-foreground tabular-nums">{place(p)}</div>
+          {details(p) && <div className="truncate text-xs text-muted-foreground xl:hidden">{details(p)}</div>}
         </div>
       ),
     },
-    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'line', className: 'whitespace-nowrap font-semibold', cell: (p) => formatPrice(p.price, locale) },
     { key: 'details', header: tx('Details', 'Detalles'), hideBelow: 'xl', mobile: 'meta', className: 'whitespace-nowrap text-[13px] text-muted-foreground', cell: details },
-    { key: 'status', header: tx('Status', 'Estado'), mobile: 'badge', cell: (p) => <StatusBadge status={p.status} /> },
-    { key: 'web', header: tx('Website', 'Web'), hideBelow: 'lg', mobile: 'meta', cell: (p) => <WebsiteBadge p={p} /> },
-    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', className: 'text-[13px]', cell: (p) => agentName(p.responsibleUserId) },
+    { key: 'status', header: tx('Status', 'Estado'), mobile: 'badge', cell: (p) => <ListingBadge p={p} /> },
+    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'line', className: 'whitespace-nowrap text-base font-semibold tabular-nums lining-nums', cell: (p) => formatPrice(p.price, locale) },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', className: 'text-[13px]', cell: (p) => agentName(p.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
   ];
 
   return (
@@ -148,15 +149,7 @@ export function PropertiesPage() {
       <PageHeader
         title={tx('Properties', 'Inmuebles')}
         description={list.data ? count(list.data.total, ['property', 'properties'], ['inmueble', 'inmuebles']) : ' '}
-        actions={
-          <>
-            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && changeView(v as 'grid' | 'list')} className="bg-card">
-              <ToggleGroupItem value="grid" aria-label={tx('Photos', 'Fotos')}><LayoutGridIcon />{tx('Photos', 'Fotos')}</ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
-            </ToggleGroup>
-            {can('property', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New property', 'Nuevo inmueble')}</Button>}
-          </>
-        }
+        actions={can('property', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New property', 'Nuevo inmueble')}</Button>}
       />
 
       <FilterBar
@@ -166,6 +159,7 @@ export function PropertiesPage() {
         active={active}
         onClear={clearFilters}
         extra={
+          <>
           <SelectField
             className="w-auto min-w-0"
             value={filters.sort}
@@ -178,6 +172,11 @@ export function PropertiesPage() {
               { value: 'price_desc', label: tx('Price, high to low', 'Precio, de mayor a menor') },
             ]}
           />
+          <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && changeView(v as 'grid' | 'list')} className="bg-card">
+            <ToggleGroupItem value="grid" aria-label={tx('Photos', 'Fotos')}><LayoutGridIcon /><span className="max-sm:sr-only">{tx('Photos', 'Fotos')}</span></ToggleGroupItem>
+            <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="max-sm:sr-only">{tx('List', 'Lista')}</span></ToggleGroupItem>
+          </ToggleGroup>
+          </>
         }
       >
         <SelectField value={filters.status} onChange={(v) => set('status', v)} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Every status', 'Todos los estados')} options={labels.stages.filter((st) => st.isActive).map((st) => ({ value: st.key!, label: pick(st.labelEn, st.labelEs) }))} />
@@ -227,17 +226,14 @@ export function PropertiesPage() {
               <Link key={p.id} to={`/properties/${p.id}`} className="group overflow-hidden rounded-xl border bg-card text-inherit no-underline shadow-xs transition-shadow hover:shadow-md">
                 <div className="relative">
                   <PropertyImage img={p.cover} width={640} className="aspect-[4/3] w-full transition-transform duration-300 group-hover:scale-[1.02]" />
-                  <div className="absolute top-2 left-2 rounded-full bg-background shadow-sm"><StatusBadge status={p.status} /></div>
+                  <div className="absolute top-2 left-2 max-w-[calc(100%-1rem)] rounded-full bg-background shadow-sm"><ListingBadge p={p} /></div>
                 </div>
                 <div className="flex flex-col gap-1 p-3.5">
-                  <div className="text-lg font-bold tabular-nums">{formatPrice(p.price, locale)}</div>
+                  <div className="text-lg font-bold tabular-nums lining-nums">{formatPrice(p.price, locale)}</div>
                   <div className="line-clamp-1 font-semibold">{title(p)}</div>
                   <div className="line-clamp-1 text-xs text-muted-foreground">{place(p)}</div>
                   {details(p) && <div className="line-clamp-1 text-xs text-muted-foreground">{details(p)}</div>}
-                  <div className="mt-1.5 flex items-center justify-between gap-2">
-                    <WebsiteBadge p={p} />
-                    <span className="truncate text-xs text-muted-foreground">{agentName(p.responsibleUserId)}</span>
-                  </div>
+                  <div className="mt-1 truncate text-xs text-muted-foreground">{agentName(p.responsibleUserId) || tx('Unassigned', 'Sin asignar')}</div>
                 </div>
               </Link>
             ))}
