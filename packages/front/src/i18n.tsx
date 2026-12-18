@@ -66,7 +66,12 @@ const STORAGE_KEY = 'rv_locale';
 const initial = (): Locale => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved === 'en' || saved === 'es') return saved;
-  // The agency works in Spanish; English is a choice each person makes in their profile menu.
+  // Nothing saved on this browser yet (a new device or a new address): follow the browser's own language when it is
+  // English or Spanish, so the sign-in page reads like the app will. The agency works in Spanish otherwise.
+  for (const l of navigator.languages ?? [navigator.language]) {
+    const base = l?.slice(0, 2).toLowerCase();
+    if (base === 'en' || base === 'es') return base;
+  }
   return 'es';
 };
 

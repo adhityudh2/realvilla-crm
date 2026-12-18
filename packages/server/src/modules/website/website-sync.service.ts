@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import {
-  CHARACTERISTIC_HINTS,
+  autoAttributeMap,
   DEFAULT_WEBSITE_SETTINGS,
   MAPPED_CHARACTERISTICS,
   MediaImage,
@@ -131,13 +131,18 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
 
   // ---------- settings and status ----------
 
+  /** Saved settings with the attribute match worked out from the website's current attributes. */
   async getSettings(): Promise<WebsiteSettings> {
-    const row = await this.settingsRepo.findOne({ where: { key: WEBSITE_SETTINGS_KEY } });
-    return { ...DEFAULT_WEBSITE_SETTINGS, ...((row?.value as Partial<WebsiteSettings>) ?? {}) };
+    const [row, attrs] = await Promise.all([this.settingsRepo.findOne({ where: { key: WEBSITE_SETTINGS_KEY } }), this.attributes.find({ where: { isActive: true } })]);
+    const saved = { ...DEFAULT_WEBSITE_SETTINGS, ...((row?.value as Partial<WebsiteSettings>) ?? {}) };
+    return { ...saved, attributeMap: autoAttributeMap(saved, attrs) };
   }
 
   async setSettings(value: WebsiteSettings, userId: string) {
     const before = await this.getSettings();
+    const manual = [...new Set(value.attributeMapManual ?? [])].filter((f) => (MAPPED_CHARACTERISTICS as readonly string[]).includes(f));
+    // Only the hand-made choices are kept; the rest is matched again whenever the settings are read.
+    value = { ...value, attributeMapManual: manual, attributeMap: Object.fromEntries(manual.map((f) => [f, value.attributeMap[f] ?? null])) };
     await this.settingsRepo.save({ key: WEBSITE_SETTINGS_KEY, value, updatedById: userId });
     await this.audit.log({ userId, action: 'website.settings_updated', summary: 'Website settings', before, after: value });
     return this.getSettings();
@@ -251,21 +256,8 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     const all = await this.attributes.find();
     for (const a of all) if (!seen.has(a.sanityId) && a.isActive) await this.attributes.update({ sanityId: a.sanityId }, { isActive: false });
 
-    // Guess which attribute holds bedrooms, bathrooms and areas, once. The admin can change it.
-    const settings = await this.getSettings();
-    const map = { ...settings.attributeMap };
-    const numbers = all.filter((a) => seen.has(a.sanityId) && a.valueType === 'number');
-    for (const field of MAPPED_CHARACTERISTICS) {
-      if (map[field] !== undefined) continue;
-      const hit = numbers.find((a) =>
-        [a.shortLabelEn, a.labelEn, a.shortLabelEs, a.labelEs].some((l) => CHARACTERISTIC_HINTS[field].test(l)) &&
-        !Object.values(map).includes(a.sanityId),
-      );
-      map[field] = hit?.sanityId ?? null;
-    }
-    if (JSON.stringify(map) !== JSON.stringify(settings.attributeMap)) {
-      await this.settingsRepo.save({ key: WEBSITE_SETTINGS_KEY, value: { ...settings, attributeMap: map }, updatedById: userId });
-    }
+    // Bedrooms, bathrooms and areas are matched to these attributes automatically when settings are read.
+    const { attributeMap: map } = await this.getSettings();
     return { categories: (data.categories ?? []).length, typesAdded, attributes: seen.size, attributeMap: map };
   }
 

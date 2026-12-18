@@ -138,16 +138,43 @@ export type MappedCharacteristic = (typeof MAPPED_CHARACTERISTICS)[number];
 
 /** Website sync settings an admin can change. Connection details live in the server environment. */
 export interface WebsiteSettings {
-  /** Which website attribute holds each standard number field. Filled on first import, editable. */
+  /**
+   * Which website attribute holds each standard number field. Matched automatically from the website's attribute
+   * names every time they are read; only the fields in attributeMapManual keep a choice an admin made.
+   */
   attributeMap: Partial<Record<MappedCharacteristic, string | null>>;
+  /** Fields an admin matched by hand. The rest follow the automatic match. */
+  attributeMapManual?: MappedCharacteristic[];
   /** Listings changed in Studio are copied into the CRM. */
   acceptStudioChanges: boolean;
 }
 
 export const DEFAULT_WEBSITE_SETTINGS: WebsiteSettings = {
   attributeMap: {},
+  attributeMapManual: [],
   acceptStudioChanges: true,
 };
+
+/**
+ * The automatic match: for each standard field not matched by hand, the first number attribute whose name fits
+ * CHARACTERISTIC_HINTS and that no other field already uses. A field with no fitting attribute is null.
+ */
+export function autoAttributeMap(
+  settings: Pick<WebsiteSettings, 'attributeMap' | 'attributeMapManual'>,
+  attributes: { sanityId: string; valueType: string; labelEn: string; labelEs: string; shortLabelEn: string; shortLabelEs: string }[],
+): Partial<Record<MappedCharacteristic, string | null>> {
+  const manual = new Set(settings.attributeMapManual ?? []);
+  const map: Partial<Record<MappedCharacteristic, string | null>> = {};
+  for (const f of MAPPED_CHARACTERISTICS) if (manual.has(f)) map[f] = settings.attributeMap[f] ?? null;
+  const numbers = attributes.filter((a) => a.valueType === 'number');
+  for (const f of MAPPED_CHARACTERISTICS) {
+    if (manual.has(f)) continue;
+    const used = new Set(Object.values(map).filter(Boolean));
+    const hit = numbers.find((a) => !used.has(a.sanityId) && [a.shortLabelEn, a.labelEn, a.shortLabelEs, a.labelEs].some((l) => CHARACTERISTIC_HINTS[f].test(l ?? '')));
+    map[f] = hit?.sanityId ?? null;
+  }
+  return map;
+}
 
 /** Words used to guess which website attribute matches a standard field, in English or Spanish labels. */
 export const CHARACTERISTIC_HINTS: Record<MappedCharacteristic, RegExp> = {

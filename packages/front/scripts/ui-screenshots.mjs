@@ -8,6 +8,7 @@
  * is the front end that is photographed. Needs the "playwright" package unless --data-only is given.
  */
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 
 const [sessionsFile, outDir] = process.argv.slice(2);
@@ -196,6 +197,24 @@ async function fillDemo() {
   return { props, available, buyerIds, ownerIds, dealIds };
 }
 
+/** The JPEG pictures inside a PDF made by jsPDF, one per page. */
+function pdfPageImages(buf) {
+  const text = buf.toString('latin1');
+  const out = [];
+  const re = /\/Filter\s*(\[[^\]]*\]|\/\w+)[^]*?stream\r?\n/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length;
+    const end = text.indexOf('endstream', start);
+    if (end < 0) break;
+    if (!/DCTDecode/.test(m[1])) continue;
+    let data = buf.subarray(start, end);
+    if (/FlateDecode/.test(m[1])) data = zlib.inflateSync(data);
+    out.push(Buffer.from(data));
+  }
+  return out;
+}
+
 async function shoot(data) {
   const { chromium } = await import('playwright');
   fs.mkdirSync(outDir, { recursive: true });
@@ -317,6 +336,19 @@ async function shoot(data) {
     };
     await run('manager', 'studio-post', `/properties/${firstProperty.id}`, { action: marketingTab('Crear', true) });
     await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: brochure });
+    // The brochure PDF as it is downloaded: each page's picture is kept beside the screenshots, to check the photos.
+    await run('manager', 'studio-brochure-download', `/properties/${firstProperty.id}`, {
+      action: async (page) => {
+        await brochure(page);
+        const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
+        const file = path.join(outDir, 'brochure.pdf');
+        await download.saveAs(file);
+        const pages = pdfPageImages(fs.readFileSync(file));
+        pages.forEach((jpg, n) => fs.writeFileSync(path.join(outDir, `brochure-pdf-page-${n + 1}.jpg`), jpg));
+        console.log(`  brochure PDF: ${pages.length} page pictures, ${pages.map((p) => p.length).join(', ')} bytes`);
+        shots.push({ check: 'brochure-pdf', pages: pages.length, bytes: pages.map((p) => p.length) });
+      },
+    });
     await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
       action: async (page) => {
         await brochure(page);

@@ -17,6 +17,7 @@ import { TimeField } from '@/components/date-field';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { SendIcon } from 'lucide-react';
 import { SettingsHeader, SettingsSection } from './Layout';
+import { currencyOptions, timeZoneOptions } from '@/lib/intl-options';
 
 const LOCALES = [
   { value: 'es', label: 'Español' },
@@ -34,7 +35,7 @@ const WEEKDAYS: [number, string, string][] = [
 ];
 
 export function AgencyPage() {
-  const { tx, pick } = useI18n();
+  const { tx, pick, locale } = useI18n();
   const { refresh } = useSession();
   const directory = useDirectory();
   const labels = useLabels();
@@ -79,6 +80,8 @@ export function AgencyPage() {
   const dirty = !!q.data && JSON.stringify({ ...form, exclusivityReminderDays: daysOf(days) }) !== JSON.stringify(q.data);
   const userOptions = users.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }));
   const participantEdits = form.dealParticipantEdits ?? ['offer'];
+  const zoneOptions = timeZoneOptions(form.timeZone);
+  const moneyOptions = currencyOptions(locale, form.currency);
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
       <UnsavedChangesGuard dirty={dirty} />
@@ -89,8 +92,12 @@ export function AgencyPage() {
           <Field label={tx('Default language', 'Idioma por defecto')}>
             <SelectField value={form.defaultLocale} onChange={(v) => set('defaultLocale', v as 'en' | 'es')} options={LOCALES} />
           </Field>
-          <Field label={tx('Time zone', 'Zona horaria')}><Input value={form.timeZone} onChange={(e) => set('timeZone', e.target.value)} /></Field>
-          <Field label={tx('Currency', 'Moneda')}><Input value={form.currency} maxLength={3} onChange={(e) => set('currency', e.target.value.toUpperCase())} /></Field>
+          <Field label={tx('Time zone', 'Zona horaria')}>
+            <SelectField aria-label={tx('Time zone', 'Zona horaria')} value={form.timeZone} onChange={(v) => v && set('timeZone', v)} options={zoneOptions} />
+          </Field>
+          <Field label={tx('Currency', 'Moneda')}>
+            <SelectField aria-label={tx('Currency', 'Moneda')} value={form.currency} onChange={(v) => v && set('currency', v)} options={moneyOptions} />
+          </Field>
         </div>
       </SettingsSection>
       <SettingsSection title={tx('Sharing between agents', 'Compartir entre agentes')} description={tx('Who sees and changes a colleague’s clients and deals.', 'Quién ve y cambia los clientes y operaciones de un compañero.')}>

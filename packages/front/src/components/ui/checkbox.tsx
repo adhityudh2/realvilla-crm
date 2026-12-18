@@ -28,3 +28,35 @@ function Checkbox({
 }
 
 export { Checkbox }
+
+/**
+ * A row's tick box with a hit area as large as a finger (44px), filling its table cell. Clicks on it never open the
+ * row.
+ */
+function RowCheck({
+  checked,
+  onChange,
+  label,
+  disabled,
+  className,
+}: {
+  checked: boolean | "indeterminate"
+  onChange: (on: boolean) => void
+  label: string
+  disabled?: boolean
+  className?: string
+}) {
+  return (
+    <label
+      className={cn(
+        "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-muted/80 has-disabled:cursor-not-allowed has-disabled:hover:bg-transparent",
+        className
+      )}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Checkbox className="size-[18px]" checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} aria-label={label} />
+    </label>
+  )
+}
+
+export { RowCheck }

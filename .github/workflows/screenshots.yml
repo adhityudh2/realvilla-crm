@@ -78,6 +78,7 @@ jobs:
           rm -rf docs/screenshots
           mkdir -p docs/screenshots
           cp "$RUNNER_TEMP"/shots/*.png "$RUNNER_TEMP"/shots/shots.json docs/screenshots/
+          cp "$RUNNER_TEMP"/shots/*.jpg docs/screenshots/ 2>/dev/null || true
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/screenshots

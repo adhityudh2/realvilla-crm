@@ -8,6 +8,7 @@ import { WebsiteSyncService } from './website-sync.service';
 
 const settingsSchema = z.object({
   attributeMap: z.object(Object.fromEntries(MAPPED_CHARACTERISTICS.map((k) => [k, z.string().max(120).nullable().optional()]))),
+  attributeMapManual: z.array(z.enum(MAPPED_CHARACTERISTICS)).optional(),
   acceptStudioChanges: z.boolean(),
 });
 
