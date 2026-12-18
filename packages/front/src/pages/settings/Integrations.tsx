@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { INTEGRATIONS, PORTALS, fieldApplies, type IntegrationDefinition, type IntegrationView } from '@realvilla/shared';
+import { INTEGRATIONS, INTEGRATION_STEPS, PORTALS, fieldApplies, type IntegrationDefinition, type IntegrationView } from '@realvilla/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
@@ -30,8 +30,8 @@ export function IntegrationsPage() {
       <SettingsHeader
         title={tx('Integrations', 'Integraciones')}
         description={tx(
-          `${on} of ${INTEGRATIONS.length} switched on. Keys and passwords are kept encrypted and never shown again after saving; to change one, type the new value.`,
-          `${on} de ${INTEGRATIONS.length} activadas. Las claves y contraseñas se guardan cifradas y no se vuelven a mostrar; para cambiar una, escribe el valor nuevo.`,
+          `${on} of ${INTEGRATIONS.length} switched on. Every key is entered here, from each provider's own account, by someone who manages settings. Keys are kept encrypted and never shown again after saving; to change one, type the new value. Sample values are refused.`,
+          `${on} de ${INTEGRATIONS.length} activadas. Cada clave se introduce aquí, desde la cuenta de cada proveedor, por alguien que gestiona los ajustes. Las claves se guardan cifradas y no se vuelven a mostrar; para cambiar una, escribe el valor nuevo. Los valores de ejemplo se rechazan.`,
         )}
       />
       <ErrorAlert error={q.error} />
@@ -147,6 +147,14 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           <span className="font-medium text-foreground">{tx('Needs: ', 'Necesita: ')}</span>
           {pick(def.needs.en, def.needs.es)}
         </p>
+        <details className="group rounded-md border bg-muted/30 px-3 py-2 text-sm" open={!view.configured || undefined}>
+          <summary className="cursor-pointer font-medium select-none">{tx('How to set it up', 'Cómo configurarla')}</summary>
+          <ol className="mt-2 mb-1 flex list-decimal flex-col gap-1.5 pl-5 text-muted-foreground">
+            {INTEGRATION_STEPS[def.key].map((step, i) => (
+              <li key={i}>{pick(step.en, step.es)}</li>
+            ))}
+          </ol>
+        </details>
         {view.lastError && (
           <Alert variant="destructive">
             <AlertTriangleIcon />

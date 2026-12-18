@@ -177,14 +177,14 @@ async function fillDemo() {
 
   // Phase 7: portal feeds switched on, with two listings chosen for portals. Nothing is sent anywhere:
   // a portal only reads the feed address once the agency gives it to them.
-  await tryCall('admin', 'PUT', '/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa', 'kyero'], province: 'Santa Cruz de Tenerife' } });
+  await tryCall('admin', 'PUT', '/integrations/portal_feeds', { enabled: true, config: { portals: ['idealista', 'fotocasa', 'kyero'] } });
   for (const p of available.slice(0, 2)) await tryCall('agent', 'PUT', `/properties/${p.id}/portals`, { portals: ['idealista', 'kyero'] });
-  // E-signature and WhatsApp switched on with placeholder keys, only to show their buttons. Nothing is sent: the
+  // E-signature and WhatsApp switched on with values that only work in this screenshot run, only to show their buttons. Nothing is sent: the
   // screenshots stop before Send, and the viewing reminder template is left empty so no reminder runs.
   await tryCall('admin', 'PUT', '/integrations/esignature', {
     enabled: true,
-    config: { provider: 'docusign', environment: 'sandbox', integrationKey: 'demo-placeholder', userId: 'demo-placeholder', accountId: 'demo-placeholder' },
-    secrets: { privateKey: 'demo-placeholder' },
+    config: { provider: 'docusign', environment: 'sandbox', integrationKey: 'ci-screenshots-only', userId: 'ci-screenshots-only', accountId: 'ci-screenshots-only' },
+    secrets: { privateKey: 'ci-screenshots-only' },
   });
   // One made-up PDF on a buyer, so a document can be sent for signature in the screenshots.
   if (buyerIds.Ana) {
@@ -197,8 +197,8 @@ async function fillDemo() {
   }
   await tryCall('admin', 'PUT', '/integrations/whatsapp', {
     enabled: true,
-    config: { phoneNumberId: 'demo-placeholder', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble' },
-    secrets: { accessToken: 'demo-placeholder', appSecret: 'demo-placeholder' },
+    config: { phoneNumberId: 'ci-screenshots-only', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble', followUpTemplate: 'seguimiento' },
+    secrets: { accessToken: 'ci-screenshots-only', appSecret: 'ci-screenshots-only' },
   });
   // A few made-up WhatsApp messages, signed like Meta signs them, so the inbox has conversations to show.
   {
@@ -216,17 +216,17 @@ async function fillDemo() {
     ];
     for (const value of chats) {
       const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', ...value } }] }] });
-      const sig = `sha256=${createHmac('sha256', 'demo-placeholder').update(raw).digest('hex')}`;
+      const sig = `sha256=${createHmac('sha256', 'ci-screenshots-only').update(raw).digest('hex')}`;
       const res = await fetch(API + '/webhooks/whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sig }, body: raw });
       if (!res.ok) console.warn(`  skipped: WhatsApp message ${res.status}`);
     }
   }
-  // Both calendars switched on with placeholder keys, only to show the profile card. Nobody connects in the demo.
-  await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
-  await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
-  // Instagram and Facebook switched on with placeholder keys, only to show the Publish button. The screenshot
+  // Both calendars switched on with values that only work in this screenshot run, only to show the profile card. Nobody connects in the demo.
+  await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'ci-screenshots-only' }, secrets: { clientSecret: 'ci-screenshots-only' } });
+  await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'ci-screenshots-only' }, secrets: { clientSecret: 'ci-screenshots-only' } });
+  // Instagram and Facebook switched on with values that only work in this screenshot run, only to show the Publish button. The screenshot
   // stops before Publish, so nothing is sent to Meta.
-  await tryCall('admin', 'PUT', '/integrations/meta', { enabled: true, config: { pageId: 'demo-placeholder', instagramAccountId: 'demo-placeholder' }, secrets: { pageAccessToken: 'demo-placeholder' } });
+  await tryCall('admin', 'PUT', '/integrations/meta', { enabled: true, config: { pageId: 'ci-screenshots-only', instagramAccountId: 'ci-screenshots-only' }, secrets: { pageAccessToken: 'ci-screenshots-only' } });
 
   return { props, available, buyerIds, ownerIds, dealIds };
 }

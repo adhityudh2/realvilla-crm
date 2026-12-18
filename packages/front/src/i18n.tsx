@@ -127,6 +127,7 @@ const ERRORS_ES: Record<string, string> = {
   COLLABORATION_OFF: 'La agencia no acepta solicitudes de colaboración. Pregunta a un responsable.',
   CSRF: 'La sesión ha caducado. Recarga la página e inténtalo de nuevo.',
   GROUP_NOT_FOUND: 'No se ha encontrado el grupo de campos.',
+  SAMPLE_KEY: 'Parece un valor de ejemplo, no una clave real. Pega la clave de la cuenta del proveedor.',
   INTEGRATION_INCOMPLETE: 'Rellena todos los campos obligatorios antes de activarla.',
   INTEGRATION_OFF: 'Un administrador tiene que activar esta integración en Ajustes, Integraciones.',
   LEADS_CLOSED: 'La dirección de entrada de contactos no está configurada.',

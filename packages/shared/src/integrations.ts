@@ -63,7 +63,6 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
         kind: 'multi',
         options: PORTALS.map((p) => ({ key: p.key, label: { en: p.name, es: p.name } })),
       },
-      { key: 'province', label: { en: 'Province', es: 'Provincia' }, kind: 'text', help: { en: 'Sent with every listing, for example Málaga', es: 'Se envía con cada inmueble, por ejemplo Málaga' } },
     ],
   },
   {
@@ -187,6 +186,46 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
     ],
   },
 ];
+
+/** Where each key comes from and what to do after saving, shown in Settings, Integrations. */
+export const INTEGRATION_STEPS: Record<IntegrationKey, Label[]> = {
+  portal_feeds: [
+    { en: 'Tick the portals the agency works with and save. The CRM makes one private feed address for each, shown below under Feed addresses. No key from the portal is needed: the address is the key.', es: 'Marca los portales con los que trabaja la agencia y guarda. El CRM crea una dirección de feed privada para cada uno, abajo en Direcciones de los feeds. No hace falta ninguna clave del portal: la dirección es la clave.' },
+    { en: 'Ask each portal for a feed import (XML) and give them their address. The feed is in the Kyero v3 format, which Kyero and thinkSPAIN read directly. Idealista, Fotocasa, Habitaclia and Pisos.com may ask for their own format or a partner tool, so ask their sales team before signing.', es: 'Pide a cada portal una importación por feed (XML) y dales su dirección. El feed va en formato Kyero v3, que Kyero y thinkSPAIN leen directamente. Idealista, Fotocasa, Habitaclia y Pisos.com pueden pedir su propio formato o una herramienta de un socio, así que pregunta a su equipo comercial antes de firmar.' },
+    { en: 'On each property, open Property portals and tick where it should appear. A listing goes out when it is available or reserved, has a price and has its operation (sale or rental) set.', es: 'En cada inmueble, abre Portales inmobiliarios y marca dónde debe salir. Un inmueble sale cuando está disponible o reservado, tiene precio y tiene la operación (venta o alquiler) indicada.' },
+    { en: 'The portal reads the address on its own, usually once a day, so a change shows there the next time it reads. The province each portal asks for is taken from the municipality, so there is nothing to type. Make new addresses cancels the old ones if an address leaks.', es: 'El portal lee la dirección por su cuenta, normalmente una vez al día, así que un cambio aparece la próxima vez que la lee. La provincia que piden los portales sale del municipio, así que no hay que escribirla. Crear direcciones nuevas anula las anteriores si una dirección se filtra.' },
+  ],
+  document_templates: [
+    { en: 'No key is needed. Write or paste the texts in Manage the templates, with the fields to fill from the record.', es: 'No hace falta ninguna clave. Escribe o pega los textos en Gestionar las plantillas, con los campos que se rellenan desde la ficha.' },
+  ],
+  esignature: [
+    { en: 'Signaturit: in the Signaturit account, create an API access token (or ask Signaturit support for one) and paste it as API token. A sandbox token goes with Mode Test, a live token with Mode Live.', es: 'Signaturit: en la cuenta de Signaturit, crea un token de acceso a la API (o pídelo al soporte de Signaturit) y pégalo en Token de API. Un token de sandbox va con Modo Pruebas y uno real con Modo Real.' },
+    { en: 'DocuSign: in DocuSign, open Settings, Apps and Keys. Add an app and copy its Integration key, then copy the User ID and the API Account ID shown on that page.', es: 'DocuSign: en DocuSign, abre Settings, Apps and Keys. Añade una app y copia su Integration key, y después el User ID y el API Account ID que aparecen en esa página.' },
+    { en: 'DocuSign: in that app, generate an RSA key pair and paste the private key here. The user whose ID you entered gives consent once, the first time the CRM sends; Test connection says if that is still missing.', es: 'DocuSign: en esa app, genera un par de claves RSA y pega aquí la clave privada. El usuario cuyo ID has puesto da su consentimiento una vez, la primera vez que el CRM envía; Probar conexión avisa si todavía falta.' },
+  ],
+  whatsapp: [
+    { en: 'In Meta Business (business.facebook.com), open or create a Meta app with the WhatsApp product and add the agency number to it. Once a number is on the API, the WhatsApp app on the phone can no longer use it.', es: 'En Meta Business (business.facebook.com), abre o crea una app de Meta con el producto WhatsApp y añade el número de la agencia. Cuando un número pasa a la API, la app de WhatsApp del móvil ya no puede usarlo.' },
+    { en: 'In the app, WhatsApp, API Setup: copy the Phone number ID. In the app settings, Basic: copy the App secret.', es: 'En la app, WhatsApp, API Setup: copia el Phone number ID. En la configuración de la app, Básica: copia el Secreto de la app.' },
+    { en: 'For a token that does not expire: in Business settings, System users, add a system user with access to the app and the WhatsApp account, then Generate token with whatsapp_business_messaging and whatsapp_business_management.', es: 'Para un token que no caduca: en Configuración del negocio, Usuarios del sistema, añade un usuario del sistema con acceso a la app y a la cuenta de WhatsApp, y pulsa Generar token con whatsapp_business_messaging y whatsapp_business_management.' },
+    { en: 'In WhatsApp Manager, Message templates, create the templates for reminders, new listings and following up, wait for Meta to approve them, and type their exact names here.', es: 'En WhatsApp Manager, Plantillas de mensajes, crea las plantillas de recordatorio, nuevo inmueble y seguimiento, espera a que Meta las apruebe y escribe aquí su nombre exacto.' },
+    { en: "Save and switch it on, then set the callback address and verify token shown below in the app's WhatsApp configuration. From then on every conversation is in the CRM under WhatsApp.", es: 'Guarda y actívala, y pon la dirección de callback y el token de verificación de abajo en la configuración de WhatsApp de la app. Desde ese momento todas las conversaciones están en el CRM, en WhatsApp.' },
+  ],
+  google_calendar: [
+    { en: 'In Google Cloud (console.cloud.google.com), create a project and switch on the Google Calendar API.', es: 'En Google Cloud (console.cloud.google.com), crea un proyecto y activa la API de Google Calendar.' },
+    { en: "Set up the OAuth consent screen. While it is in testing, add the team's Google accounts as test users, or publish it.", es: 'Configura la pantalla de consentimiento OAuth. Mientras esté en pruebas, añade las cuentas de Google del equipo como usuarios de prueba, o publícala.' },
+    { en: 'In Credentials, create an OAuth client ID of type Web application, add the return address shown below, and copy its Client ID and Client secret here.', es: 'En Credenciales, crea un ID de cliente OAuth de tipo Aplicación web, añade la dirección de vuelta de abajo y copia aquí su ID de cliente y su secreto.' },
+  ],
+  outlook_calendar: [
+    { en: 'In Microsoft Entra (entra.microsoft.com), App registrations, New registration. Add the return address shown below as a Web redirect URI.', es: 'En Microsoft Entra (entra.microsoft.com), Registros de aplicaciones, Nuevo registro. Añade la dirección de vuelta de abajo como URI de redirección Web.' },
+    { en: 'In API permissions, add the Microsoft Graph delegated permissions Calendars.ReadWrite, User.Read and offline_access.', es: 'En Permisos de API, añade los permisos delegados de Microsoft Graph Calendars.ReadWrite, User.Read y offline_access.' },
+    { en: 'In Certificates and secrets, make a New client secret and copy its Value here. Copy the Application (client) ID from Overview; the tenant only if the app is for your organisation alone.', es: 'En Certificados y secretos, crea un Nuevo secreto de cliente y copia aquí su Valor. Copia el ID de aplicación (cliente) de Información general; el tenant solo si la app es solo para tu organización.' },
+  ],
+  meta: [
+    { en: "In Meta for Developers (developers.facebook.com), create a Business app with Facebook Login and the Instagram API, and link the agency's Facebook page and Instagram professional account.", es: 'En Meta for Developers (developers.facebook.com), crea una app de tipo Negocio con Facebook Login y la API de Instagram, y vincula la página de Facebook y la cuenta profesional de Instagram de la agencia.' },
+    { en: 'Ask for the permissions pages_manage_posts, pages_read_engagement, instagram_basic and instagram_content_publish. Meta reviews the app before it can post for real.', es: 'Solicita los permisos pages_manage_posts, pages_read_engagement, instagram_basic e instagram_content_publish. Meta revisa la app antes de que pueda publicar de verdad.' },
+    { en: 'Copy the Facebook page ID (page settings, About) and the Instagram professional account ID (Meta Business settings, Instagram accounts), and a page access token that does not expire, made with a system user in Business settings.', es: 'Copia el ID de la página de Facebook (ajustes de la página, Información) y el ID de la cuenta profesional de Instagram (configuración de Meta Business, Cuentas de Instagram), y un token de la página que no caduque, creado con un usuario del sistema en Configuración del negocio.' },
+  ],
+};
 
 export const integrationDefinition = (key: string) => INTEGRATIONS.find((i) => i.key === key);
 

@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { api } from '../../api';
+import { useIntegrationsAvailable } from '../../integrations';
 import { agencyTimeZone, useI18n } from '../../i18n';
 import { useOpenFile } from '../../lib/files';
 import { Avatar, ErrorAlert, Loading, useToast } from '../../ui';
@@ -26,6 +27,7 @@ const label = (c: WhatsappConversationView) => c.contact?.name || c.profileName 
  */
 export function WhatsappInboxPage() {
   const { tx } = useI18n();
+  const available = useIntegrationsAvailable();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const [unread, setUnread] = useState(false);
@@ -35,6 +37,7 @@ export function WhatsappInboxPage() {
     queryKey: ['whatsapp', 'conversations', query],
     queryFn: () => api.get<WhatsappConversationView[]>(`/whatsapp/conversations?${query}`),
     refetchInterval: 30_000,
+    enabled: available.whatsappInbox,
   });
   const select = (number: string | null) => {
     const next = new URLSearchParams(params);
@@ -54,6 +57,27 @@ export function WhatsappInboxPage() {
     if (hit) next.set('n', hit.number);
     setParams(next, { replace: true });
   }, [contact, list.data, params, setParams]);
+
+  if (!available.whatsappInbox)
+    return (
+      <div className="flex flex-col">
+        <PageHeader title="WhatsApp" />
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MessageCircleIcon />
+            </EmptyMedia>
+            <EmptyTitle>{tx('WhatsApp Business is not connected yet', 'WhatsApp Business aún no está conectado')}</EmptyTitle>
+            <EmptyDescription>
+              {tx(
+                'Once someone who manages settings connects the agency number in Settings, Integrations, every WhatsApp conversation shows here to read and answer.',
+                'Cuando alguien que gestiona los ajustes conecte el número de la agencia en Ajustes, Integraciones, todas las conversaciones de WhatsApp aparecerán aquí para leerlas y responderlas.',
+              )}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
+    );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
