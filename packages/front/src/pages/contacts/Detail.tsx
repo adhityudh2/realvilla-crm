@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { emptySearchCriteria, migrateFeatures, stageRequiredFields, type AttributeCriterion, type BuyerSearchCriteria, type ContactObject, type Importance, type SearchFeature } from '@realvilla/shared';
-import { useWebsiteAttributes, type WebsiteAttribute } from '../properties/shared';
+import { useDirectory, useWebsiteAttributes, type WebsiteAttribute } from '../properties/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api';
@@ -30,7 +30,8 @@ import { SaveBar } from '@/components/save-bar';
 import { cn } from '@/lib/utils';
 import { DateField } from '../../components/date-field';
 import { listIcon, useOptions } from '../../components/list-options';
-import { MultiSelectField, Segmented, SelectField } from '../../components/select-field';
+import { formerUserOption, userOption } from '../../components/record-select';
+import { MultiSelectField, OptionRow, Segmented, SelectField } from '../../components/select-field';
 
 type Draft = Record<string, unknown>;
 
@@ -578,7 +579,7 @@ function StageModal({ object, c, target, onClose, onSaved }: { object: ContactOb
 
 function ReviewModal({ object, c, onClose, onSaved }: { object: ContactObject; c: ContactDetail; onClose: () => void; onSaved: (d: ContactDetail) => void }) {
   const { tx } = useI18n();
-  const agentName = useAgentName();
+  const directory = useDirectory();
   const candidates = [c.responsibleUserId, ...c.shares.map((s) => s.userId)].filter((x): x is string => !!x);
   const [keep, setKeep] = useState<string>(c.responsibleUserId ?? '');
   const save = useMutation({
@@ -588,9 +589,16 @@ function ReviewModal({ object, c, onClose, onSaved }: { object: ContactObject; c
   return (
     <Modal title={tx('Who keeps this lead?', '¿Quién se queda este lead?')} onClose={onClose} footer={<button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{tx('Confirm', 'Confirmar')}</button>}>
       <div className="stack tight">
-        {candidates.map((u) => (
-          <label key={u} className="check"><input type="radio" checked={keep === u} onChange={() => setKeep(u)} />{agentName(u) || u}</label>
-        ))}
+        {candidates.map((id) => {
+          const user = directory.data?.find((u) => u.id === id);
+          const member = user ? userOption(user) : formerUserOption(id, directory.isSuccess ? tx('Former user', 'Usuario anterior') : '…');
+          return (
+            <label key={id} className="check">
+              <input type="radio" name="keepUserId" checked={keep === id} onChange={() => setKeep(id)} />
+              <OptionRow o={member} />
+            </label>
+          );
+        })}
         <p className="small muted">{tx('The other agent keeps view access as a collaborator.', 'El otro agente conserva acceso de lectura como colaborador.')}</p>
         <ErrorAlert error={save.error} />
       </div>

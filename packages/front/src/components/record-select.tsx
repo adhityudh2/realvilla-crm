@@ -220,6 +220,10 @@ export const userOption = (u: Omit<DirectoryUser, 'roleKey'> & { roleKey?: strin
   return { value: u.id, label: name, avatar: { name, color: u.avatarColor, src: u.avatarUrl }, keywords: u.roleKey ? [u.roleKey] : [] };
 };
 
+export const formerUserOption = (value: string, label: string): Option => ({
+  value, label, avatar: { name: label }, disabled: true,
+});
+
 /** A team member, with their photo or initials. The value is the user's id, or an empty string. */
 export function UserSelect({
   value,
@@ -250,7 +254,7 @@ export function UserSelect({
     .map(userOption);
   if (value && directory.isSuccess && !options.some((o) => o.value === value)) {
     const name = tx('Former user', 'Usuario anterior');
-    options.unshift({ value, label: name, avatar: { name }, disabled: true });
+    options.unshift(formerUserOption(value, name));
   }
   return <SelectField value={value} onChange={onChange} options={options} emptyLabel={emptyLabel} placeholder={placeholder} disabled={disabled} size={size} className={className} aria-label={ariaLabel} searchable={options.length > 6} />;
 }
