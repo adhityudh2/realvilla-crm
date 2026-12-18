@@ -58,6 +58,7 @@ import type { Locale } from '../types';
 import { Avatar, Icon, Loading, Logo, LogoMark, useToast } from '../ui';
 import { AdvisorHome } from './reports/AdvisorHome';
 import { MyDayPanel } from './work/MyDay';
+import { PageErrorBoundary } from '../components/page-error-boundary';
 import { CommandPalette, SearchButton, type PaletteArea } from '../components/command-palette';
 
 interface Area {
@@ -166,7 +167,9 @@ export function Shell() {
           </div>
         )}
         <Suspense fallback={<Loading />}>
-          <Outlet />
+          <PageErrorBoundary>
+            <Outlet />
+          </PageErrorBoundary>
         </Suspense>
       </SidebarInset>
     </SidebarProvider>
@@ -521,6 +524,7 @@ export function HomePage() {
   const { me, flag } = useSession();
   const { tx } = useI18n();
   const [hideSteps, setHideSteps] = useState(() => localStorage.getItem('rv-hide-getting-started') === '1');
+  const [showAll, setShowAll] = useState(false);
   const done = useQuery({ queryKey: ['getting-started'], queryFn: () => api.get<Record<string, boolean>>('/auth/me/getting-started'), enabled: !!me && !hideSteps && !me.role.isExternal });
   if (!me) return null;
   // Outside partners get their own simple screen (brief: financial advisor, "Simple screen").
@@ -535,11 +539,10 @@ export function HomePage() {
     flag('settings.manage') && { to: '/settings/website', en: 'Bring in the website listings', es: 'Trae los anuncios de la web', den: 'Import every property from the website into the CRM. It only reads.', des: 'Importa todos los inmuebles de la web al CRM. Solo lee.' },
     flag('settings.manage') && { to: '/settings/import', en: 'Import your existing contacts', es: 'Importa tus contactos', den: 'Upload an Excel or CSV file of buyers or owners. Duplicates are checked first.', des: 'Sube un Excel o CSV de compradores o propietarios. Antes se revisan los duplicados.' },
     flag('settings.manage') && { to: '/settings/agency', en: 'Review agency settings', es: 'Revisa los ajustes de la agencia', den: 'Colleague visibility, lead assignment, session length and more.', des: 'Visibilidad entre compañeros, asignación de leads, duración de la sesión y más.' },
-    { to: '/settings/profile?tab=security', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
-  ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
+    { to: '/settings/profile', href: '/settings/profile?tab=security', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
+  ].filter(Boolean) as { to: string; href?: string; en: string; es: string; den: string; des: string }[];
   const finished = steps.filter((s) => done.data?.[s.to]).length;
   const allDone = !!done.data && finished === steps.length;
-  const [showAll, setShowAll] = useState(false);
   const todo = steps.filter((s) => !done.data?.[s.to]);
   const visible = showAll ? steps : todo.slice(0, 3);
   const hide = () => {
@@ -566,7 +569,7 @@ export function HomePage() {
           const ok = !!done.data?.[s.to];
           return (
             <li key={s.to}>
-              <Link to={s.to} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50" title={tx(s.den, s.des)}>
+              <Link to={s.href ?? s.to} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50" title={tx(s.den, s.des)}>
                 <span className={`grid size-5 shrink-0 place-items-center rounded-full border ${ok ? 'border-transparent bg-emerald-600 text-white' : 'border-border'}`} aria-hidden>
                   {ok && <CheckIcon className="size-3.5" />}
                 </span>

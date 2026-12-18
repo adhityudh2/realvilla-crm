@@ -126,6 +126,9 @@ export function DealDetailPage() {
     return map;
   }, [labels.meta]);
 
+  // Every hook runs before the early returns below; a hook after them crashed the page once the deal loaded.
+  const history = useQuery({ queryKey: [...key, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${id}/activity`), enabled: !!d });
+
   if (q.isLoading || !labels.ready) return <div className="page"><Loading /></div>;
   if (q.error || !d) {
     return (
@@ -149,7 +152,6 @@ export function DealDetailPage() {
   const current = labels.stage(d.stage);
   const activeStages = labels.stages.filter((s) => s.isActive || s.key === d.stage);
   // Stages the deal really went through, so one it jumped over (a counter-offer that never happened) is not shown as done (B17).
-  const history = useQuery({ queryKey: ['deal', d.id, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${d.id}/activity`) });
   const visited = history.data
     ? new Set(history.data.filter((a) => a.type === 'stage_changed' || a.type === 'created').flatMap((a) => [a.meta?.from, a.meta?.to, a.meta?.stage]).filter((k): k is string => typeof k === 'string'))
     : null;
