@@ -353,7 +353,7 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
             </div>
             {kind === 'social' && (
               <p className="small muted">
-                {tx('Post it from your phone: download the picture and paste the caption. Publishing straight to Instagram and Facebook comes later.', 'Publícalo desde el móvil: descarga la imagen y pega el texto. Publicar directamente en Instagram y Facebook llegará más adelante.')}
+                {tx('Save it to the library to publish it on the agency’s Instagram and Facebook, now or at a set time, once it is approved. You can also download the picture and paste the caption to post it yourself.', 'Guárdalo en la biblioteca para publicarlo en el Instagram y el Facebook de la agencia, ahora o a una hora fijada, una vez aprobado. También puedes descargar la imagen y pegar el texto para publicarlo tú.')}
               </p>
             )}
           </>
