@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -508,63 +507,74 @@ export function HomePage() {
   ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
   const finished = steps.filter((s) => done.data?.[s.to]).length;
   const allDone = !!done.data && finished === steps.length;
+  const [showAll, setShowAll] = useState(false);
+  const todo = steps.filter((s) => !done.data?.[s.to]);
+  const visible = showAll ? steps : todo.slice(0, 3);
+  const hide = () => {
+    localStorage.setItem('rv-hide-getting-started', '1');
+    setHideSteps(true);
+  };
+  // Low priority next to the day's work, so it sits in the side column, small and closable (audit, "Inicio").
+  const gettingStarted = !hideSteps && !allDone && (
+    <section className="card" aria-labelledby="gs-h">
+      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-1">
+        <h3 id="gs-h">{tx('Getting started', 'Primeros pasos')}</h3>
+        <Button variant="ghost" size="sm" onClick={hide}>{tx('Hide', 'Ocultar')}</Button>
+      </div>
+      {done.data && (
+        <div className="px-4 pb-2">
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={finished}>
+            <div className="h-full bg-[var(--brand)]" style={{ width: `${(finished / steps.length) * 100}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground tabular-nums">{tx(`${finished} of ${steps.length} done`, `${finished} de ${steps.length} hechos`)}</p>
+        </div>
+      )}
+      <ul className="divide-y border-t">
+        {visible.map((s) => {
+          const ok = !!done.data?.[s.to];
+          return (
+            <li key={s.to}>
+              <Link to={s.to} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50" title={tx(s.den, s.des)}>
+                <span className={`grid size-5 shrink-0 place-items-center rounded-full border ${ok ? 'border-transparent bg-emerald-600 text-white' : 'border-border'}`} aria-hidden>
+                  {ok && <CheckIcon className="size-3.5" />}
+                </span>
+                <span className={`min-w-0 flex-1 text-sm font-medium ${ok ? 'text-muted-foreground line-through' : ''}`}>{tx(s.en, s.es)}</span>
+                <span className="sr-only">{ok ? tx('Done', 'Hecho') : tx('To do', 'Pendiente')}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {steps.length > visible.length || showAll ? (
+        <button type="button" className="w-full border-t px-4 py-2 text-left text-sm text-muted-foreground hover:bg-accent/50" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? tx('Show fewer', 'Ver menos') : tx('See all steps', 'Ver todos los pasos')}
+        </button>
+      ) : null}
+    </section>
+  );
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>{greet}, {me.user.firstName}</h1>
-          <p>{tx('Your appointments and tasks for today.', 'Tus citas y tareas de hoy.')}</p>
+          <p>{tx('What needs you first, then your day.', 'Lo que te necesita primero, y después tu día.')}</p>
         </div>
         <Button variant="outline" asChild>
           <Link to="/dashboard">{flag('dashboard.agency') ? tx('Agency dashboard', 'Panel de la agencia') : tx('My figures', 'Mis cifras')}</Link>
         </Button>
       </div>
-      <MyDayPanel />
-      {!hideSteps && !allDone && (
-        <div className="card mt-4">
-          <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
-            <h3>
-              {tx('Getting started', 'Primeros pasos')}{' '}
-              {done.data && <span className="text-sm font-normal text-muted-foreground tabular-nums">{finished}/{steps.length}</span>}
-            </h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                localStorage.setItem('rv-hide-getting-started', '1');
-                setHideSteps(true);
-              }}
-            >
-              {tx('Hide', 'Ocultar')}
-            </Button>
-          </div>
-          <ul className="divide-y">
-            {steps.map((s) => {
-              const ok = !!done.data?.[s.to];
-              return (
-                <li key={s.to} className="flex items-center gap-3 px-5 py-3">
-                  <span className={`grid size-5 shrink-0 place-items-center rounded-full border ${ok ? 'border-transparent bg-emerald-600 text-white' : 'border-border'}`} aria-hidden>
-                    {ok && <CheckIcon className="size-3.5" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className={`font-semibold ${ok ? 'text-muted-foreground line-through' : ''}`}>{tx(s.en, s.es)}</div>
-                    {!ok && <div className="text-xs text-muted-foreground">{tx(s.den, s.des)}</div>}
-                  </div>
-                  <span className="sr-only">{ok ? tx('Done', 'Hecho') : tx('To do', 'Pendiente')}</span>
-                  <Button variant={ok ? 'ghost' : 'outline'} size="sm" asChild>
-                    <Link to={s.to}>{ok ? tx('Review', 'Revisar') : tx('Open', 'Abrir')}</Link>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {flag('settings.manage') && hideSteps && (
-        <Badge variant="outline" className="mt-4 cursor-pointer" onClick={() => (localStorage.removeItem('rv-hide-getting-started'), setHideSteps(false))}>
-          {tx('Show getting started', 'Mostrar primeros pasos')}
-        </Badge>
-      )}
+      <MyDayPanel
+        aside={
+          <>
+            {gettingStarted}
+            {flag('settings.manage') && hideSteps && (
+              <button type="button" className="text-left text-sm text-muted-foreground underline-offset-4 hover:underline" onClick={() => (localStorage.removeItem('rv-hide-getting-started'), setHideSteps(false))}>
+                {tx('Show getting started', 'Mostrar primeros pasos')}
+              </button>
+            )}
+          </>
+        }
+      />
     </div>
   );
 }
