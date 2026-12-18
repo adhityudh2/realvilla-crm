@@ -110,6 +110,7 @@ const ERRORS_ES: Record<string, string> = {
   DUPLICATE_OWNED: 'Esta persona ya está registrada por otro agente.',
   DUPLICATE_SHARED: 'Esta persona ya está registrada. Puedes unirte como colaborador.',
   REASON_REQUIRED: 'Indica el motivo antes de pasar a esta etapa.',
+  STAGE_FOLLOWS_DEAL: 'Esta etapa sigue a la operación. Abre una operación con una oferta y la ficha avanzará con ella.',
   ALREADY_SAVED: 'Este anuncio ya está guardado para el comprador.',
   ALREADY_LINKED: 'Este propietario ya está vinculado al inmueble.',
   ALREADY_IMPORTED: 'Este archivo ya se importó. Súbelo de nuevo para volver a importarlo.',

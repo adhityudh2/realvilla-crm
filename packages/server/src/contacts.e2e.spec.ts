@@ -196,11 +196,16 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(ok.body.record.contactedAt).toBeTruthy();
   });
 
-  it('asks for the details of every stage on the way, so a buyer cannot skip to Purchased', async () => {
-    // maxBudget was given when the buyer was added; the rest belongs to the stages before Purchased.
-    const skip = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'purchased' }).expect(400);
+  it('asks for the details of every stage on the way, and leaves the deal stages to the deal', async () => {
+    // Negotiating, Reserved and Purchased follow the buyer's deal, so a hand move into them is refused.
+    for (const stage of ['negotiating', 'reserved', 'purchased']) {
+      const locked = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage }).expect(400);
+      expect(locked.body.code).toBe('STAGE_FOLLOWS_DEAL');
+    }
+    // maxBudget was given when the buyer was added; the rest belongs to the stages before Actively searching.
+    const skip = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'actively_searching' }).expect(400);
     expect(skip.body.code).toBe('REQUIRED_FIELDS');
-    expect(skip.body.fields).toEqual(['leadSource', 'buyerType', 'needsFinancing', 'privacyAcceptedAt']);
+    expect(skip.body.fields).toEqual(['leadSource', 'buyerType', 'needsFinancing']);
     const qualified = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'qualified', leadSource: 'referral', buyerType: 'second_home' }).expect(200);
     expect(qualified.body.record.stage).toBe('qualified');
     // Back to where it was, for the tests that follow.

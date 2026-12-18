@@ -12,6 +12,7 @@ import {
   TEMPLATE_LAYOUTS,
   TEMPLATE_SCOPES,
   TEMPLATE_THEMES,
+  TEXT_CASES,
   TemplateKind,
 } from '@realvilla/shared';
 import type { Response } from 'express';
@@ -51,6 +52,8 @@ const optionsSchema = z
     showFeatures: z.boolean(),
     headlineEn: text(80),
     headlineEs: text(80),
+    titleCase: z.enum(TEXT_CASES),
+    headlineCase: z.enum(TEXT_CASES),
   })
   .partial();
 const templateFields = {

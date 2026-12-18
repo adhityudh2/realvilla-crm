@@ -18,6 +18,8 @@ import {
   TEMPLATE_LAYOUTS,
   TEMPLATE_THEMES,
   THEME_HEADLINES,
+  TEXT_CASES,
+  TEXT_CASE_LABELS,
   type BrandKit,
   type MarketingFormat,
   type TemplateKind,
@@ -25,6 +27,7 @@ import {
   type TemplateOptions,
   type TemplateScope,
   type TemplateTheme,
+  type TextCase,
 } from '@realvilla/shared';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -154,6 +157,14 @@ function TemplateEditor({ start, canAgency, onClose }: { start: TemplateView | n
             ))}
           </div>
           {!d.options.showEnergy && <small className="muted">{tx('Spanish rules generally ask for the energy rating in property adverts.', 'La normativa suele exigir el certificado energético en los anuncios de inmuebles.')}</small>}
+        </div>
+        <div className="grid2">
+          <Field label={tx('Title letters', 'Letras del título')}>
+            <SelectField value={d.options.titleCase} onChange={(v) => set('options', { ...d.options, titleCase: v as TextCase })} options={TEXT_CASES.map((c) => ({ value: c, label: pick(TEXT_CASE_LABELS[c].en, TEXT_CASE_LABELS[c].es) }))} />
+          </Field>
+          <Field label={tx('Headline letters', 'Letras del titular')}>
+            <SelectField value={d.options.headlineCase} onChange={(v) => set('options', { ...d.options, headlineCase: v as TextCase })} options={TEXT_CASES.map((c) => ({ value: c, label: pick(TEXT_CASE_LABELS[c].en, TEXT_CASE_LABELS[c].es) }))} />
+          </Field>
         </div>
         <div className="grid2">
           <Field label={tx('Own headline, Spanish', 'Titular propio, español')}>

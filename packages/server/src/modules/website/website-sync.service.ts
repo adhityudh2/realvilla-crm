@@ -45,6 +45,7 @@ import { Mutation, SANITY_API, SanityApi, SanityDoc } from './sanity.client';
 
 const WEBSITE_SETTINGS_KEY = 'website';
 const TEST_PREFIX = '[TEST]';
+const CATALOG_STAMP_KEY = 'website.catalogRefreshedAt';
 
 export type PushMode = 'live' | 'review';
 
@@ -89,6 +90,8 @@ const WEBSITE_FIELD_KEYS: (keyof WebsiteFields)[] = [
 @Injectable()
 export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('WebsiteSync');
+  /** When this copy of the API last looked at the catalog stamp, so a busy page does not read it on every call. */
+  private catalogCheckedAt = 0;
   private readonly queue = new Map<string, Promise<void>>();
   private stopListening: (() => void) | null = null;
   private listenerState: 'off' | 'connecting' | 'connected' | 'reconnecting' = 'off';
@@ -256,13 +259,38 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     const all = await this.attributes.find();
     for (const a of all) if (!seen.has(a.sanityId) && a.isActive) await this.attributes.update({ sanityId: a.sanityId }, { isActive: false });
 
+    await this.settingsRepo.save({ key: CATALOG_STAMP_KEY, value: new Date().toISOString(), updatedById: userId });
+    this.catalogCheckedAt = Date.now();
+
     // Bedrooms, bathrooms and areas are matched to these attributes automatically when settings are read.
     const { attributeMap: map } = await this.getSettings();
     return { categories: (data.categories ?? []).length, typesAdded, attributes: seen.size, attributeMap: map };
   }
 
+  /**
+   * Copies the website's categories and attributes again when the last copy is older than maxAgeMinutes, so a
+   * new attribute in Studio reaches the CRM without anyone pressing a button. Does nothing without Sanity, and a
+   * failure only leaves the last copy in place.
+   */
+  async refreshCatalogIfStale(maxAgeMinutes: number) {
+    if (!this.sanity.configured || env.NODE_ENV === 'test') return { refreshed: false };
+    if (maxAgeMinutes > 0 && Date.now() - this.catalogCheckedAt < maxAgeMinutes * 60_000) return { refreshed: false };
+    const stamp = await this.settingsRepo.findOne({ where: { key: CATALOG_STAMP_KEY } });
+    const at = typeof stamp?.value === 'string' ? Date.parse(stamp.value) : 0;
+    this.catalogCheckedAt = Date.now();
+    if (maxAgeMinutes > 0 && Date.now() - at < maxAgeMinutes * 60_000) return { refreshed: false };
+    try {
+      await this.refreshCatalog(null);
+      return { refreshed: true };
+    } catch (e) {
+      this.log.warn(`Catalog refresh failed: ${(e as Error).message}`);
+      return { refreshed: false };
+    }
+  }
+
   /** Website attributes for the property form. mappedTo names the standard field that already holds the value. */
   async listAttributes() {
+    await this.refreshCatalogIfStale(10);
     const [rows, settings] = await Promise.all([
       this.attributes.find({ where: { isActive: true }, order: { categoryEn: 'ASC', displayOrder: 'ASC', labelEn: 'ASC' } }),
       this.getSettings(),

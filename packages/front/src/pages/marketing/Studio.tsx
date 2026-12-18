@@ -7,12 +7,15 @@ import {
   TEMPLATE_LAYOUTS,
   THEME_HEADLINES,
   TEMPLATE_THEMES,
+  TEXT_CASES,
+  TEXT_CASE_LABELS,
   fillCaption,
   withTemplateOptions,
   type MarketingFormat,
   type TemplateKind,
   type TemplateLayout,
   type TemplateTheme,
+  type TextCase,
 } from '@realvilla/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Segmented, SelectField } from '@/components/select-field';
@@ -22,7 +25,7 @@ import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, useToast } from '../../ui';
 import { installBrandFonts } from './brand';
 import { captionValues, designPages, type DesignInput } from './designs';
-import { downloadBlob, downloadFiles, exportPages, type ExportedFile } from './exporter';
+import { MissingPhotosError, downloadBlob, downloadFiles, exportPages, type ExportedFile } from './exporter';
 import { ASSETS_KEY, logoUrl, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
 import type { AssetView, Comparables, StudioContext } from './types';
 
@@ -58,6 +61,7 @@ export interface StudioProps {
  */
 export function Studio({ propertyId, kind: startKind = 'social', onClose }: StudioProps) {
   const { tx, pick, locale: uiLocale } = useI18n();
+  const caseOptions = TEXT_CASES.map((c) => ({ value: c, label: pick(TEXT_CASE_LABELS[c].en, TEXT_CASE_LABELS[c].es) }));
   const toast = useToast();
   const qc = useQueryClient();
   const formatLabel = useFormatLabel();
@@ -71,6 +75,9 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
   const [theme, setTheme] = useState<TemplateTheme>('just_listed');
   const [layout, setLayout] = useState<TemplateLayout>('classic');
   const [headline, setHeadline] = useState('');
+  // Letter case of the title and headline; null follows the template.
+  const [titleCase, setTitleCase] = useState<TextCase | null>(null);
+  const [headlineCase, setHeadlineCase] = useState<TextCase | null>(null);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [caption, setCaption] = useState<string | null>(null);
   const [busy, setBusy] = useState<'download' | 'save' | null>(null);
@@ -95,6 +102,8 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
     setTheme(template.theme);
     setLayout(template.layout);
     setHeadline('');
+    setTitleCase(null);
+    setHeadlineCase(null);
     setCaption(null);
     if (!template.formats.includes(format)) setFormat(template.formats[0] ?? KIND_FORMATS[kind][0]!);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,7 +130,12 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
           logoUrl: logoUrl(settings),
           theme,
           layout,
-          options: { ...withTemplateOptions(template.options), ...(headline ? (locale === 'es' ? { headlineEs: headline } : { headlineEn: headline }) : {}) },
+          options: {
+            ...withTemplateOptions(template.options),
+            ...(headline ? (locale === 'es' ? { headlineEs: headline } : { headlineEn: headline }) : {}),
+            ...(titleCase ? { titleCase } : {}),
+            ...(headlineCase ? { headlineCase } : {}),
+          },
           locale,
           photos: photoUrls,
           qr,
@@ -149,8 +163,13 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
       const files = await render();
       if (files.length === 1) downloadBlob(files[0]!.blob, files[0]!.name);
       else await downloadFiles(files, baseName, text || undefined);
-    } catch {
-      toast(tx('Could not make the file. Try again.', 'No se ha podido crear el archivo. Inténtalo de nuevo.'), true);
+    } catch (e) {
+      toast(
+        e instanceof MissingPhotosError
+          ? tx(`${e.count} picture(s) did not load, so the file was not made. Try again in a moment.`, `${e.count} imagen(es) no se han cargado, así que no se ha creado el archivo. Inténtalo de nuevo en un momento.`)
+          : tx('Could not make the file. Try again.', 'No se ha podido crear el archivo. Inténtalo de nuevo.'),
+        true,
+      );
     } finally {
       setBusy(null);
     }
@@ -272,6 +291,20 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
                   <span>{tx('Own headline', 'Titular propio')}</span>
                   <input className="input" value={headline} maxLength={80} placeholder={pick(THEME_HEADLINES[theme].en, THEME_HEADLINES[theme].es)} onChange={(e) => setHeadline(e.target.value)} />
                 </label>
+              </div>
+            )}
+            {template && (
+              <div className="grid2" style={{ gap: 10 }}>
+                <label className="field">
+                  <span>{tx('Title letters', 'Letras del título')}</span>
+                  <SelectField value={titleCase ?? withTemplateOptions(template.options).titleCase} onChange={(v) => setTitleCase(v as TextCase)} options={caseOptions} />
+                </label>
+                {kind !== 'valuation' && (
+                  <label className="field">
+                    <span>{tx('Headline letters', 'Letras del titular')}</span>
+                    <SelectField value={headlineCase ?? withTemplateOptions(template.options).headlineCase} onChange={(v) => setHeadlineCase(v as TextCase)} options={caseOptions} />
+                  </label>
+                )}
               </div>
             )}
             <div className="field">

@@ -59,6 +59,11 @@ const schema = z.object({
     .string()
     .optional()
     .transform((v) => v !== 'false'),
+  /**
+   * Secret Vercel sends with its scheduled call to /api/jobs/cron (Authorization: Bearer <secret>).
+   * Without it that address is closed; the background jobs still run from the CRM's open pages.
+   */
+  CRON_SECRET: z.string().min(16).optional(),
   /** Website address, used for links to a listing. */
   WEBSITE_URL: z.string().url().default('https://realvilla.es'),
 });

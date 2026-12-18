@@ -17,6 +17,7 @@ import {
   RecordOwnership,
   RecordVisibility,
   STANDARD_FIELDS,
+  DEAL_CASCADE,
   SUPER_ADMIN_ROLE_KEY,
   VISIBILITY_OBJECTS,
   canDo,
@@ -549,12 +550,31 @@ export class ContactsService {
     if (blocked.length) throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot change some of these fields.', fields: blocked });
   }
 
+  /** Buyer or owner stages that a deal stage moves records into: the built-in rules plus any saved in settings. */
+  async dealDrivenStages(object: ContactObject): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (const target of Object.values(DEAL_CASCADE)) if (target[object]) out.add(target[object]!);
+    const rows: { cascade: Record<string, string> | null }[] = await this.db.query(
+      `SELECT s.cascade FROM pipeline_stage s JOIN pipeline p ON p.id = s.pipeline_id WHERE p.object_key = 'deal' AND s.cascade IS NOT NULL`,
+    );
+    for (const r of rows) if (r.cascade?.[object]) out.add(r.cascade[object]!);
+    return out;
+  }
+
   /** Stage rules: required fields, a reason for lost or withdrawn, a date for on hold. */
   private async applyStage(object: ContactObject, r: ContactRecord, input: ContactInput, stages: PipelineStage[]) {
     const key = input.stage ?? r.stage;
     const stage = stages.find((s) => s.key === key);
     if (!stage || (!stage.isActive && key !== r.stage)) throw new BadRequestException({ code: 'VALIDATION', message: `Unknown stage “${key}”.` });
     const changing = key !== r.stage;
+    // Stages that mean an offer or a sale (Negotiating, Reserved, Purchased; Offer received, Reserved, Sold) follow
+    // the deal, as the brief defines them, so the buyer or owner and their deal never disagree.
+    if (changing && (await this.dealDrivenStages(object)).has(key)) {
+      throw new BadRequestException({
+        code: 'STAGE_FOLLOWS_DEAL',
+        message: `${stage.labelEn} follows the deal. Start a deal with an offer and this record moves with it.`,
+      });
+    }
     if (changing) {
       r.stage = key;
       r.stageChangedAt = new Date();

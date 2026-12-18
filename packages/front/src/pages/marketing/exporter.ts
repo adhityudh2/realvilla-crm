@@ -9,24 +9,83 @@ export interface ExportedFile {
   mime: string;
 }
 
-const waitForImages = async (node: HTMLElement) => {
+/** Reads a picture into a data address, trying again if the first attempt fails. */
+async function asDataUrl(src: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(src, { credentials: 'same-origin', cache: 'force-cache' });
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      return await new Promise<string>((ok, fail) => {
+        const r = new FileReader();
+        r.onload = () => ok(String(r.result));
+        r.onerror = () => fail(r.error);
+        r.readAsDataURL(blob);
+      });
+    } catch {
+      await new Promise((ok) => setTimeout(ok, 400 * (attempt + 1)));
+    }
+  }
+  return null;
+}
+
+/**
+ * Puts every picture on the page in as data before it is drawn. The drawing library fetches pictures itself, and in
+ * Safari a picture fetched during the drawing is often left out of the result, which is how brochure photos went
+ * missing from the PDF. Returns how to put the original addresses back, and how many pictures could not be read.
+ */
+async function inlineImages(node: HTMLElement) {
   const imgs = Array.from(node.querySelectorAll('img'));
-  await Promise.all(imgs.map((img) => (img.complete ? img.decode().catch(() => null) : new Promise((ok) => ((img.onload = ok), (img.onerror = ok))))));
-};
+  const undo: (() => void)[] = [];
+  let failed = 0;
+  await Promise.all(
+    imgs.map(async (img) => {
+      const src = img.currentSrc || img.src;
+      if (!src || src.startsWith('data:')) return;
+      const data = await asDataUrl(src);
+      if (!data) {
+        failed++;
+        return;
+      }
+      const original = img.getAttribute('src');
+      img.src = data;
+      await img.decode().catch(() => null);
+      undo.push(() => original !== null && img.setAttribute('src', original));
+    }),
+  );
+  return { restore: () => undo.forEach((u) => u()), failed };
+}
+
+/** Safari draws pictures inside the page only from its second drawing onwards. */
+const isSafari = () => typeof navigator !== 'undefined' && /^((?!chrome|chromium|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+
+/** A page whose photos could not be read, so the file would come out without them. */
+export class MissingPhotosError extends Error {
+  constructor(public count: number) {
+    super(`${count} photo(s) could not be loaded`);
+  }
+}
 
 /** Draws one page at its own size (or twice that, for print) as a JPEG. */
 async function pageToJpeg(node: HTMLElement, width: number, height: number, pixelRatio: number) {
-  await waitForImages(node);
-  return toJpeg(node, {
-    width,
-    height,
-    pixelRatio,
-    quality: 0.92,
-    backgroundColor: '#ffffff',
-    fontEmbedCSS: await fontEmbedCss(),
-    // The page may sit inside a scaled preview; draw it at its own size.
-    style: { transform: 'none', margin: '0' },
-  });
+  const { restore, failed } = await inlineImages(node);
+  try {
+    if (failed) throw new MissingPhotosError(failed);
+    const options = {
+      width,
+      height,
+      pixelRatio,
+      quality: 0.92,
+      backgroundColor: '#ffffff',
+      fontEmbedCSS: await fontEmbedCss(),
+      // The page may sit inside a scaled preview; draw it at its own size.
+      style: { transform: 'none', margin: '0' },
+    };
+    if (isSafari()) await toJpeg(node, { ...options, pixelRatio: 0.25 });
+    return await toJpeg(node, options);
+  } finally {
+    restore();
+  }
 }
 
 const dataUrlToBlob = async (url: string) => (await fetch(url)).blob();

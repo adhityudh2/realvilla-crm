@@ -171,7 +171,7 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
 }
 
 function Board({ object, items }: { object: ContactObject; items: ContactRow[] }) {
-  const { tx } = useI18n();
+  const { tx, errorText } = useI18n();
   const { stages, item } = useStages(object);
   const agent = useAgentName();
   const navigate = useNavigate();
@@ -183,7 +183,7 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
     onError: (e, v) => {
       // Stages that need a reason, a date or more fields are finished on the record.
       if (e instanceof ApiError && ['REASON_REQUIRED', 'REQUIRED_FIELDS'].includes(e.code)) navigate(`${OBJECTS[object].path}/${v.id}?stage=${v.stage}`);
-      else toast(e instanceof Error ? e.message : String(e), true);
+      else toast(errorText(e), true);
     },
   });
   return (

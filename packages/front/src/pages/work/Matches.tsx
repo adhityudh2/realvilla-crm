@@ -11,6 +11,10 @@ import { LinkNotice, type Unlinked } from '@/components/link-notice';
 import { useAgentName, waNumber } from '../contacts/shared';
 import { formatPrice, useLabels } from '../properties/shared';
 import { useIntegrationsAvailable } from '../../integrations';
+import { RowCheck } from '@/components/ui/checkbox';
+import { SortButton, ariaSort, useSort } from '@/components/sort';
+import { HandshakeIcon } from 'lucide-react';
+import { NewDealModal } from '../deals/shared';
 
 interface MatchBase {
   score: number | null;
@@ -50,6 +54,8 @@ const CRITERIA: Record<string, [string, string]> = {
   seaView: ['Sea view', 'Vistas al mar'],
 };
 
+/** The order a match moves through, for sorting by state. */
+const STATE_ORDER: MatchState[] = ['sent', 'viewed', 'interested', 'rejected'];
 const STATE_COLOR: Record<MatchState, string> = { sent: STAGE_COLOR_HEX.blue, viewed: STAGE_COLOR_HEX.amber, interested: STAGE_COLOR_HEX.green, rejected: STAGE_COLOR_HEX.red };
 
 const STATE_LABELS: Record<MatchState, [string, string]> = {
@@ -87,6 +93,7 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
   const [showRejected, setShowRejected] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
+  const [dealFor, setDealFor] = useState<{ id: string; name: string } | null>(null);
   const q = useQuery({
     queryKey: ['matches', 'buyer', buyerId, showRejected],
     queryFn: () => api.get<{ hasSearch: boolean; items: BuyerMatch[] }>(`/matching/buyers/${buyerId}?includeRejected=${showRejected}`),
@@ -96,6 +103,12 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
     onSuccess: () => qc.invalidateQueries({ queryKey: ['matches'] }),
     onError: (e) => toast(errorText(e), true),
   });
+  const { sorted, sort, onSort } = useSort(q.data?.items ?? [], {
+    property: (m) => `${m.property.reference} ${m.property.title}`,
+    price: (m) => m.property.price,
+    fit: (m) => m.score,
+    state: (m) => (m.state ? STATE_ORDER.indexOf(m.state) : null),
+  });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorAlert error={q.error} />;
   const d = q.data!;
@@ -104,6 +117,8 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
   }
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(0, 20));
   const canSend = can('buyer', 'edit');
+  const canDeal = can('deal', 'create');
+  const allPicked = d.items.length > 0 && d.items.every((m) => picked.includes(m.property.id));
   return (
     <div className="stack tight">
       <div className="row between">
@@ -120,22 +135,50 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
       {d.items.length ? (
         <div className="table-wrap">
           <table className="table">
+            <thead>
+              <tr>
+                {canSend && (
+                  <th style={{ width: 52, padding: '0 4px' }}>
+                    <RowCheck
+                      checked={allPicked ? true : picked.length ? 'indeterminate' : false}
+                      onChange={(on) => setPicked(on ? d.items.map((m) => m.property.id).slice(0, 20) : [])}
+                      label={tx('Pick all', 'Elegir todos')}
+                    />
+                  </th>
+                )}
+                <th aria-sort={ariaSort(sort, 'property')}><SortButton label={tx('Property', 'Inmueble')} sortKey="property" sort={sort} onSort={onSort} /></th>
+                <th aria-sort={ariaSort(sort, 'price')}><SortButton label={tx('Price', 'Precio')} sortKey="price" sort={sort} onSort={onSort} /></th>
+                <th aria-sort={ariaSort(sort, 'fit')}><SortButton label={tx('Fit', 'Encaje')} sortKey="fit" sort={sort} onSort={onSort} /></th>
+                <th aria-sort={ariaSort(sort, 'state')} style={{ textAlign: 'right' }}><SortButton label={tx('State', 'Estado')} sortKey="state" sort={sort} onSort={onSort} align="right" /></th>
+                {canDeal && <th><span className="sr-only">{tx('Deal', 'Operación')}</span></th>}
+              </tr>
+            </thead>
             <tbody>
-              {d.items.map((m) => (
-                <tr key={m.property.id}>
+              {sorted.map((m) => (
+                <tr
+                  key={m.property.id}
+                  className={picked.includes(m.property.id) ? 'selected' : undefined}
+                  style={canSend ? { cursor: 'pointer' } : undefined}
+                  onClick={(e) => {
+                    // A click anywhere on the row ticks it, except on its links, buttons and menus.
+                    if (!canSend || (e.target as HTMLElement).closest('a,button,input,label,[role=combobox],[role=option]')) return;
+                    toggle(m.property.id);
+                  }}
+                >
                   {canSend && (
-                    <td style={{ width: 36 }}>
-                      <input type="checkbox" checked={picked.includes(m.property.id)} onChange={() => toggle(m.property.id)} aria-label={tx('Pick', 'Elegir')} />
+                    <td style={{ width: 52, padding: '0 4px' }}>
+                      <RowCheck checked={picked.includes(m.property.id)} onChange={() => toggle(m.property.id)} label={`${tx('Pick', 'Elegir')} ${m.property.reference}`} />
                     </td>
                   )}
                   <td>
                     <Link className="row-link" to={`/properties/${m.property.id}`}>{m.property.reference} · {m.property.title}</Link>
                     <div className="small muted">
-                      {[formatPrice(m.property.price, locale), labels.item('municipalities', m.property.municipality), m.property.bedrooms != null ? tx(`${m.property.bedrooms} bed`, `${m.property.bedrooms} dorm.`) : '', m.property.builtArea ? `${m.property.builtArea} m²` : '', agentName(m.property.responsibleUserId)]
+                      {[labels.item('municipalities', m.property.municipality), m.property.bedrooms != null ? tx(`${m.property.bedrooms} bed`, `${m.property.bedrooms} dorm.`) : '', m.property.builtArea ? `${m.property.builtArea} m²` : '', agentName(m.property.responsibleUserId)]
                         .filter(Boolean)
                         .join(' · ')}
                     </div>
                   </td>
+                  <td style={{ whiteSpace: 'nowrap' }} className="tabular-nums">{formatPrice(m.property.price, locale)}</td>
                   <td><Fit m={m} /></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {canSend ? (
@@ -154,6 +197,14 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
                       <span className="badge">{tx(...STATE_LABELS[m.state])}</span>
                     ) : null}
                   </td>
+                  {canDeal && (
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <button className="btn small" title={tx('Start a deal with an offer for this property', 'Abrir una operación con una oferta por este inmueble')} onClick={() => setDealFor({ id: m.property.id, name: `${m.property.reference} · ${m.property.title}` })}>
+                        <HandshakeIcon className="size-3.5" />
+                        {tx('New deal', 'Nueva operación')}
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -162,6 +213,7 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
       ) : (
         <div className="empty">{tx('No available property fits this search right now.', 'Ahora mismo ningún inmueble disponible encaja con esta búsqueda.')}</div>
       )}
+      {dealFor && <NewDealModal defaults={{ buyer: { id: buyerId, name: buyerName }, property: dealFor }} onClose={() => setDealFor(null)} />}
       {sending && (
         <SendModal
           buyerId={buyerId}
@@ -295,6 +347,11 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [alerting, setAlerting] = useState(false);
   const q = useQuery({ queryKey: ['matches', 'property', propertyId], queryFn: () => api.get<{ items: PropertyMatch[] }>(`/matching/properties/${propertyId}`) });
+  const { sorted, sort, onSort } = useSort(q.data?.items ?? [], {
+    buyer: (m) => m.buyer.name,
+    fit: (m) => m.score,
+    state: (m) => (m.state ? STATE_ORDER.indexOf(m.state) : null),
+  });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorAlert error={q.error} />;
   const items = q.data!.items;
@@ -319,12 +376,36 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
       {items.length ? (
         <div className="table-wrap">
           <table className="table">
+            <thead>
+              <tr>
+                {available.whatsappAlerts && (
+                  <th style={{ width: 52, padding: '0 4px' }}>
+                    <RowCheck
+                      checked={items.every((m) => chosen.has(m.buyer.id)) ? true : chosen.size ? 'indeterminate' : false}
+                      onChange={(on) => setChosen(on ? new Set(items.map((m) => m.buyer.id)) : new Set())}
+                      label={tx('Pick all', 'Elegir todos')}
+                    />
+                  </th>
+                )}
+                <th aria-sort={ariaSort(sort, 'buyer')}><SortButton label={tx('Buyer', 'Comprador')} sortKey="buyer" sort={sort} onSort={onSort} /></th>
+                <th aria-sort={ariaSort(sort, 'fit')}><SortButton label={tx('Fit', 'Encaje')} sortKey="fit" sort={sort} onSort={onSort} /></th>
+                <th aria-sort={ariaSort(sort, 'state')} style={{ textAlign: 'right' }}><SortButton label={tx('State', 'Estado')} sortKey="state" sort={sort} onSort={onSort} align="right" /></th>
+              </tr>
+            </thead>
             <tbody>
-              {items.map((m) => (
-                <tr key={m.buyer.id}>
+              {sorted.map((m) => (
+                <tr
+                  key={m.buyer.id}
+                  className={chosen.has(m.buyer.id) ? 'selected' : undefined}
+                  style={available.whatsappAlerts ? { cursor: 'pointer' } : undefined}
+                  onClick={(e) => {
+                    if (!available.whatsappAlerts || (e.target as HTMLElement).closest('a,button,input,label')) return;
+                    toggle(m.buyer.id);
+                  }}
+                >
                   {available.whatsappAlerts && (
-                    <td style={{ width: 28 }}>
-                      <input type="checkbox" checked={chosen.has(m.buyer.id)} onChange={() => toggle(m.buyer.id)} aria-label={m.buyer.name} />
+                    <td style={{ width: 52, padding: '0 4px' }}>
+                      <RowCheck checked={chosen.has(m.buyer.id)} onChange={() => toggle(m.buyer.id)} label={m.buyer.name} />
                     </td>
                   )}
                   <td>

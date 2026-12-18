@@ -120,8 +120,29 @@ const GROUPS: AreaGroup[] = [
 
 const SIDEBAR_KEY = 'rv-sidebar-open';
 
+/**
+ * The API on Vercel keeps no timers, so while someone has the CRM open it asks every few minutes for the work
+ * that is due: lead alerts, reminders, automations and sync. The server runs each job only when it is due.
+ */
+function useBackgroundJobs(signedIn: boolean) {
+  useEffect(() => {
+    if (!signedIn) return;
+    const tick = () => {
+      if (document.visibilityState === 'hidden') return;
+      void api.post('/jobs/tick').catch(() => undefined);
+    };
+    const first = window.setTimeout(tick, 15_000);
+    const every = window.setInterval(tick, 5 * 60_000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [signedIn]);
+}
+
 export function Shell() {
   const { me, can } = useSession();
+  useBackgroundJobs(Boolean(me));
   const { tx } = useI18n();
   const location = useLocation();
   const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'false');
