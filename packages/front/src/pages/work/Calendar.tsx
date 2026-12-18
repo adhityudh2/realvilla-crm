@@ -12,6 +12,7 @@ import { ErrorAlert, Loading } from '../../ui';
 import { useDirectory } from '../properties/shared';
 import { fromWallTime, wallHours, wallYmd } from '@/lib/zone';
 import { addDays, type CalEvent, EventDetailModal, EventModal, roundedNow, sameDay, startOfWeek, typeColor, useEventName, useEventTypes, useTime, ymd } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 type View = 'day' | 'week' | 'month';
 
@@ -30,6 +31,7 @@ export function CalendarPage() {
   const [anchor, setAnchor] = useState(() => new Date());
   const [people, setPeople] = useState<string[]>(() => (me ? [me.user.id] : []));
   const [creating, setCreating] = useState<Date | null>(null);
+  useOpenFromUrl(() => setCreating(roundedNow()), can('event', 'create'));
   const [open, setOpen] = useState<string | null>(null);
   const seeTeam = scope('event', 'view') === 'all';
 

@@ -15,6 +15,7 @@ import { wallYmd } from '../../lib/zone';
 import { ErrorAlert, Loading } from '../../ui';
 import { useDirectory } from '../properties/shared';
 import { type TaskItem, TaskList, TaskModal } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 type TaskView = 'open' | 'done';
 type Bucket = 'overdue' | 'today' | 'tomorrow' | 'later' | 'none';
@@ -45,6 +46,7 @@ export function TasksPage() {
   const view: TaskView = params.get('view') === 'done' ? 'done' : 'open';
   const assignee = params.get('assignee') ?? 'me';
   const [adding, setAdding] = useState(false);
+  useOpenFromUrl(() => setAdding(true));
   const seeTeam = scope('task', 'view') === 'all';
   const who = seeTeam ? assignee : 'me';
 

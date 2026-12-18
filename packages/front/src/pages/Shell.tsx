@@ -12,7 +12,7 @@ import {
   SettingsIcon,
   UserRoundIcon,
 } from 'lucide-react';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,6 +58,7 @@ import type { Locale } from '../types';
 import { Avatar, Icon, Loading, Logo, LogoMark, useToast } from '../ui';
 import { AdvisorHome } from './reports/AdvisorHome';
 import { MyDayPanel } from './work/MyDay';
+import { CommandPalette, SearchButton, type PaletteArea } from '../components/command-palette';
 
 interface Area {
   to: string;
@@ -67,6 +68,8 @@ interface Area {
   object?: ObjectKey;
   /** Shown to the agency's own staff only, never to outside partners such as the financial advisor. */
   internal?: boolean;
+  /** Pressing G then this key opens the page. */
+  key?: string;
 }
 interface AreaGroup {
   en: string;
@@ -79,35 +82,35 @@ const GROUPS: AreaGroup[] = [
     en: 'Overview',
     es: 'General',
     areas: [
-      { to: '/', icon: 'home', en: 'Home', es: 'Inicio' },
-      { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', internal: true },
+      { to: '/', icon: 'home', en: 'Home', es: 'Inicio', key: 'h' },
+      { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', internal: true, key: 'a' },
     ],
   },
   {
     en: 'Contacts',
     es: 'Contactos',
     areas: [
-      { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', object: 'buyer' },
-      { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', object: 'owner', internal: true },
-      { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', internal: true },
+      { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', object: 'buyer', key: 'b' },
+      { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', object: 'owner', internal: true, key: 'o' },
+      { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', internal: true, key: 'l' },
     ],
   },
   {
     en: 'Business',
     es: 'Negocio',
     areas: [
-      { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', object: 'property', internal: true },
-      { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', object: 'deal', internal: true },
-      { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', object: 'template', internal: true },
+      { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', object: 'property', internal: true, key: 'p' },
+      { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', object: 'deal', internal: true, key: 'd' },
+      { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', object: 'template', internal: true, key: 'm' },
     ],
   },
   {
     en: 'Work',
     es: 'Trabajo',
     areas: [
-      { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', object: 'event', internal: true },
-      { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', object: 'task', internal: true },
-      { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', object: 'document', internal: true },
+      { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', object: 'event', internal: true, key: 'c' },
+      { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', object: 'task', internal: true, key: 't' },
+      { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', object: 'document', internal: true, key: 'f' },
     ],
   },
 ];
@@ -115,10 +118,19 @@ const GROUPS: AreaGroup[] = [
 const SIDEBAR_KEY = 'rv-sidebar-open';
 
 export function Shell() {
-  const { me } = useSession();
+  const { me, can } = useSession();
   const { tx } = useI18n();
   const location = useLocation();
   const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'false');
+  const paletteAreas = useMemo<PaletteArea[]>(
+    () =>
+      !me
+        ? []
+        : GROUPS.flatMap((g) => g.areas)
+            .filter((a) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal))
+            .map((a) => ({ to: a.to, icon: a.icon, label: tx(a.en, a.es), key: a.key })),
+    [me, can, tx],
+  );
   if (!me) return null;
   // Dates and money follow the agency's own settings (Settings > Agency).
   setAgencyPrefs(me.agency);
@@ -138,10 +150,15 @@ export function Shell() {
           <Link to="/" className="md:hidden" aria-label="REALVILLA">
             <Logo height={13} />
           </Link>
+          <div className="hidden flex-1 md:flex">
+            <SearchButton />
+          </div>
           <div className="ml-auto flex items-center gap-1 md:hidden">
+            <SearchButton compact />
             <NotificationBell />
           </div>
         </header>
+        <CommandPalette areas={paletteAreas} />
         {me.mustSetUpTwoFactor && location.pathname !== '/settings/profile' && (
           <div className="alert warn mx-4 mt-4 md:mx-8">
             {tx('Your role requires two-step sign-in. ', 'Tu rol exige la verificación en dos pasos. ')}

@@ -21,6 +21,7 @@ import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, useToast } from '../../ui';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { DealStageBadge, DeadlineCell, NewDealModal, dealPrice, useDealStages, useOptionLabel, type DealRow } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 function Board({ items }: { items: DealRow[] }) {
   const { tx, locale } = useI18n();
@@ -181,6 +182,7 @@ export function DealsPage() {
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  useOpenFromUrl(() => setCreating(true), can('deal', 'create'));
   const view = (['board', 'commissions'] as const).find((v) => v === params.get('view')) ?? 'list';
   // Running deals by default; closed and fallen-through ones only on request (audit, "Operaciones").
   const includeClosed = params.get('closed') === '1';

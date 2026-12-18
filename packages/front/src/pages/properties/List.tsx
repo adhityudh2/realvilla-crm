@@ -14,6 +14,7 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal } from '../../ui';
 import { formatPrice, ListingBadge, PropertyImage, useDirectory, useLabels, type PropertyRow } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 const PAGE_SIZE = 24;
 
@@ -73,6 +74,7 @@ export function PropertiesPage() {
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  useOpenFromUrl(() => setCreating(true), can('property', 'create'));
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('rv-properties-view') === 'list' ? 'list' : 'grid'));
   const changeView = (v: 'grid' | 'list') => {
     localStorage.setItem('rv-properties-view', v);

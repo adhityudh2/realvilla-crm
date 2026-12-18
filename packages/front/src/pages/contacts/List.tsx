@@ -21,6 +21,7 @@ import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { wallYmd } from '../../lib/zone';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { OBJECTS, StageBadge, useAgentName, useStages, type ContactRow, type DuplicateMatch } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 const PAGE_SIZE = 50;
 
@@ -225,6 +226,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   const agent = useAgentName();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  useOpenFromUrl(() => setCreating(true), can(object, 'create'));
   const view = params.get('view') === 'board' ? 'board' : 'list';
   const filters = {
     q: params.get('q') ?? '',
