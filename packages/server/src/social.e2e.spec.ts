@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { Notification, Property, Role, SocialPost, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { MetaClient, MetaError, PublishInput } from './modules/social/meta.client';
@@ -85,6 +86,8 @@ describe('Phase 7: Instagram and Facebook publishing', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     social = app.get(SocialService);
     fake = new FakeMeta(async (url) => {
       const r = await http().get(path(url));

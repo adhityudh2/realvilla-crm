@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { Activity, Buyer, CalendarEvent, Deal, Notification, Owner, OwnerProperty, Property, RecordDocument, Role, Task, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { MailService } from './modules/mail/mail.service';
@@ -68,6 +69,8 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     await signIn('admin', 'super_admin');
     await signIn('manager', 'manager');
     await signIn('agent', 'agent');

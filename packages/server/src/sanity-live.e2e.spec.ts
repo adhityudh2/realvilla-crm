@@ -17,6 +17,7 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { env } from './config/env';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { Role, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { WebsiteSyncService } from './modules/website/website-sync.service';
@@ -140,6 +141,8 @@ describeLive('Website sync against the real Sanity project (test dataset)', () =
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     sync = app.get(WebsiteSyncService);
     await signIn('admin', 'super_admin');
     await signIn('manager', 'manager');

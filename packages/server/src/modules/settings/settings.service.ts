@@ -21,6 +21,11 @@ export class SettingsService {
     return value;
   }
 
+  /** Forget the cached settings, so the next read comes from the database (tests rebuild it under a running app). */
+  forget(): void {
+    this.cache = null;
+  }
+
   async setAgency(value: AgencySettings, userId: string | null): Promise<AgencySettings> {
     await this.repo.save({ key: AGENCY_KEY, value, updatedById: userId });
     this.cache = null;

@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { CalendarConnection, CalendarEvent, CalendarEventLink, Notification, Role, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { CalendarSyncService } from './modules/calendar-sync/calendar-sync.service';
@@ -115,6 +116,8 @@ describe('Phase 7: Google and Outlook calendar sync', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     sync = app.get(CalendarSyncService);
     sync.clientFactory = () => fake;
     await signIn('admin', 'super_admin');

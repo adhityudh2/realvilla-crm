@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { AuditLog, Buyer, Deal, Integration, Owner, OwnerProperty, Property, Role, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { DocumentTemplatesService } from './modules/integrations/document-templates.service';
@@ -54,6 +55,8 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     await app.get(DocumentTemplatesService).seedStarters();
     await signIn('admin', 'super_admin');
     await signIn('agent', 'agent');

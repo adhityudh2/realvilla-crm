@@ -8,6 +8,7 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { env } from './config/env';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { MediaFile, Role, StoredBlob, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { FileStore } from './modules/files/file-store.service';
@@ -34,6 +35,8 @@ describe('Stored files', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     const role = await db.getRepository(Role).findOneByOrFail({ key: 'super_admin' });
     const user = await db.getRepository(User).save(db.getRepository(User).create({ email: 'files@example.com', firstName: 'Files', roleId: role.id, status: 'active' }));
     const session = await app.get(AuthService).createSession(user, { ip: '', userAgent: 'test' });

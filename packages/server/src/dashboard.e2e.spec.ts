@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { AuditLog, Buyer, CalendarEvent, Deal, DealOffer, Notification, Owner, Property, Role, Task, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { MailService } from './modules/mail/mail.service';
@@ -59,6 +60,8 @@ describe('Phase 6: dashboards, reports and the financial advisor', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     await signIn('admin', 'super_admin');
     await signIn('manager', 'manager');
     await signIn('agent', 'agent');

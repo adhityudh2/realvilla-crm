@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { Buyer, CalendarEvent, Activity, Integration, Property, RecordDocument, Role, SignatureRequest, User, WhatsappMessage } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { EsignatureService } from './modules/esignature/esignature.service';
@@ -84,6 +85,8 @@ describe('Phase 7: e-signature and WhatsApp Business', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     app.get(EsignatureService).providerFactory = () => fake;
     await signIn('admin', 'super_admin');
     await signIn('agent', 'agent');

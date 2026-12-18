@@ -72,6 +72,8 @@ describe('Phase 2: buyers, owners and website leads', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     leads = app.get(LeadsService);
     await signIn('admin', 'super_admin');
     await signIn('manager', 'manager');
