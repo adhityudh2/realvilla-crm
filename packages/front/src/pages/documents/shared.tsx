@@ -14,6 +14,9 @@ import { useLabels } from '../properties/shared';
 import { RECORD_PATH } from '../work/shared';
 import { useOptionLabel } from '../deals/shared';
 import { FromTemplateModal } from './FromTemplate';
+import { DateField } from '@/components/date-field';
+import { listIcon, useOptions } from '@/components/list-options';
+import { SelectField } from '@/components/select-field';
 import { SIGNABLE_TYPES, SignaturesModal } from './Signatures';
 import { useIntegrationsAvailable } from '../../integrations';
 import { useOpenFile } from '../../lib/files';
@@ -88,7 +91,7 @@ export function DocumentStatusBadge({ d }: { d: Pick<DocumentRow, 'status' | 'ex
 export function UploadModal({ objectKey, recordId, doc, category: presetCategory, onClose, onSaved }: { objectKey: DocumentObject; recordId: string; doc?: DocumentRow; category?: string; onClose: () => void; onSaved: () => void }) {
   const { tx, pick } = useI18n();
   const labels = useLabels();
-  const option = useOptionLabel();
+  const opts = useOptions();
   const toast = useToast();
   const [file, setFile] = useState<File | null>(null);
   const [category, setCategory] = useState(presetCategory ?? 'other');
@@ -141,20 +144,16 @@ export function UploadModal({ objectKey, recordId, doc, category: presetCategory
           <>
             <div className="grid2">
               <Field label={tx('Type of document', 'Tipo de documento')}>
-                <select className="input" value={category} onChange={(e) => setCategory(e.target.value)}>
-                  {categories.map((c) => <option key={c.key} value={c.key}>{pick(c.labelEn, c.labelEs)}</option>)}
-                </select>
+                <SelectField value={category} onChange={setCategory} options={categories.map((c) => ({ value: c.key!, label: pick(c.labelEn, c.labelEs), icon: listIcon('document_categories', c.key!) }))} />
               </Field>
               <Field label={tx('Status', 'Estado')}>
-                <select className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-                  {DOCUMENT_STATUSES.filter((s) => s !== 'expired').map((s) => <option key={s} value={s}>{option(s)}</option>)}
-                </select>
+                <SelectField value={status} onChange={setStatus} options={opts.fixed(DOCUMENT_STATUSES.filter((s) => s !== 'expired'))} />
               </Field>
               <Field label={tx('Title', 'Título')}>
                 <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
               </Field>
               <Field label={tx('Expires on (optional)', 'Caduca el (opcional)')} hint={tx('You get a reminder before it expires.', 'Recibirás un aviso antes de que caduque.')}>
-                <input className="input" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+                <DateField value={expiresAt} onChange={setExpiresAt} clearable />
               </Field>
             </div>
           </>
@@ -167,9 +166,8 @@ export function UploadModal({ objectKey, recordId, doc, category: presetCategory
 
 /** Edit a document's details: type, status, signature and expiry. */
 function EditModal({ doc, onClose, onSaved }: { doc: DocumentRow; onClose: () => void; onSaved: () => void }) {
-  const { tx, pick, formatDate } = useI18n();
-  const labels = useLabels();
-  const option = useOptionLabel();
+  const { tx, formatDate } = useI18n();
+  const opts = useOptions();
   const openFile = useOpenFile();
   const [form, setForm] = useState({
     category: doc.category,
@@ -187,19 +185,15 @@ function EditModal({ doc, onClose, onSaved }: { doc: DocumentRow; onClose: () =>
       <div className="stack">
         <div className="grid2">
           <Field label={tx('Type of document', 'Tipo de documento')}>
-            <select className="input" disabled={!doc.canEdit} value={form.category} onChange={(e) => set('category', e.target.value)}>
-              {labels.list('document_categories').filter((c) => c.isActive || c.key === form.category).map((c) => <option key={c.key} value={c.key}>{pick(c.labelEn, c.labelEs)}</option>)}
-            </select>
+            <SelectField disabled={!doc.canEdit} value={form.category} onChange={(v) => set('category', v)} options={opts.list('document_categories', form.category)} />
           </Field>
           <Field label={tx('Title', 'Título')}><input className="input" disabled={!doc.canEdit} value={form.title} onChange={(e) => set('title', e.target.value)} /></Field>
           <Field label={tx('Status', 'Estado')}>
-            <select className="input" disabled={!doc.canEdit} value={form.status} onChange={(e) => set('status', e.target.value)}>
-              {DOCUMENT_STATUSES.map((s) => <option key={s} value={s}>{option(s)}</option>)}
-            </select>
+            <SelectField disabled={!doc.canEdit} value={form.status} onChange={(v) => set('status', v)} options={opts.fixed(DOCUMENT_STATUSES)} />
           </Field>
-          <Field label={tx('Expires on', 'Caduca el')}><input className="input" type="date" disabled={!doc.canEdit} value={form.expiresAt} onChange={(e) => set('expiresAt', e.target.value)} /></Field>
+          <Field label={tx('Expires on', 'Caduca el')}><DateField disabled={!doc.canEdit} value={form.expiresAt} onChange={(v) => set('expiresAt', v)} clearable /></Field>
           <Field label={tx('Signed by', 'Firmado por')}><input className="input" disabled={!doc.canEdit} value={form.signedBy} onChange={(e) => set('signedBy', e.target.value)} /></Field>
-          <Field label={tx('Signed on', 'Firmado el')}><input className="input" type="date" disabled={!doc.canEdit} value={form.signedAt} onChange={(e) => set('signedAt', e.target.value)} /></Field>
+          <Field label={tx('Signed on', 'Firmado el')}><DateField disabled={!doc.canEdit} value={form.signedAt} onChange={(v) => set('signedAt', v)} clearable /></Field>
         </div>
         <Field label={tx('Notes', 'Notas')}><textarea className="input" rows={2} disabled={!doc.canEdit} value={form.notes} onChange={(e) => set('notes', e.target.value)} /></Field>
         <div>

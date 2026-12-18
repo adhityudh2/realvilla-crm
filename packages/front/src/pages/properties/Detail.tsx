@@ -1,6 +1,9 @@
-import { ChevronRightIcon, ExternalLinkIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon } from 'lucide-react';
+import { ChevronRightIcon, ExternalLinkIcon, EyeIcon, KeyRoundIcon, TagIcon, TriangleAlertIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
-import { SelectField } from '@/components/select-field';
+import { MultiSelectField, Segmented, SelectField, TriToggle } from '@/components/select-field';
+import { UserSelect } from '@/components/record-select';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -85,73 +88,78 @@ function AttributesEditor({ value, onChange, disabled }: { value: PropertyAttrib
     byCategory.set(c, [...(byCategory.get(c) ?? []), d]);
   }
   const optionLabel = (o: { en: string; es: string }) => (locale === 'es' ? o.es || o.en : o.en || o.es);
+  const isSet = (d: WebsiteAttribute) => !!get(d.sanityId);
   return (
-    <div className="stack">
-      {[...byCategory].map(([cat, defsInCat]) => (
-        <div key={cat}>
-          <h3 className="small muted" style={{ textTransform: 'uppercase', letterSpacing: '.04em' }}>{cat}</h3>
-          <div className="grid2">
-            {defsInCat.map((d) => {
-              const v = get(d.sanityId);
-              const label = `${pick(d.labelEn, d.labelEs)}${d.unit ? ` (${d.unit})` : ''}`;
-              if (d.valueType === 'boolean') {
-                return (
-                  <Field key={d.sanityId} label={label}>
-                    <select className="input" disabled={disabled} value={v?.boolean === true ? 'yes' : v?.boolean === false ? 'no' : ''} onChange={(e) => set(d.sanityId, e.target.value === '' ? null : { boolean: e.target.value === 'yes' })}>
-                      <option value="">{tx('Not shown', 'No se muestra')}</option>
-                      <option value="yes">{tx('Yes', 'Sí')}</option>
-                      <option value="no">{tx('No', 'No')}</option>
-                    </select>
-                  </Field>
-                );
-              }
-              if (d.valueType === 'number') {
-                return (
-                  <Field key={d.sanityId} label={label}>
-                    <input className="input" type="number" step="any" disabled={disabled} value={v?.number ?? ''} onChange={(e) => set(d.sanityId, e.target.value === '' ? null : { number: Number(e.target.value) })} />
-                  </Field>
-                );
-              }
-              if (d.valueType === 'select' && d.isMultiSelect) {
-                const sel = v?.selectArray ?? [];
-                return (
-                  <Field key={d.sanityId} label={label}>
-                    <div className="row" style={{ gap: 6 }}>
-                      {d.options.map((o) => (
-                        <label key={o.en} className="check small">
-                          <input type="checkbox" disabled={disabled} checked={sel.includes(o.en)} onChange={(e) => {
-                            const next = e.target.checked ? [...sel, o.en] : sel.filter((x) => x !== o.en);
-                            set(d.sanityId, next.length ? { selectArray: next } : null);
-                          }} />
-                          {optionLabel(o)}
-                        </label>
-                      ))}
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">
+        {tx('Only attributes with a value show on the website. Leave the rest on “—”.', 'Solo los atributos con valor se muestran en la web. Deja el resto en “—”.')}
+      </p>
+      {[...byCategory].map(([cat, defsInCat]) => {
+        const flags = defsInCat.filter((d) => d.valueType === 'boolean');
+        const others = defsInCat.filter((d) => d.valueType !== 'boolean');
+        const count = defsInCat.filter(isSet).length;
+        return (
+          <section key={cat} className="overflow-hidden rounded-lg border">
+            <header className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-2.5">
+              <h3 className="text-sm font-semibold">{cat}</h3>
+              <span className="text-xs text-muted-foreground tabular-nums">{tx(`${count} of ${defsInCat.length} shown`, `${count} de ${defsInCat.length} visibles`)}</span>
+            </header>
+            {flags.length > 0 && (
+              <div className="-mt-px grid sm:grid-cols-2">
+                {flags.map((d) => {
+                  const v = get(d.sanityId);
+                  return (
+                    <div key={d.sanityId} className="flex items-center justify-between gap-3 border-t px-4 py-2 sm:odd:border-r">
+                      <span className={cn('min-w-0 truncate text-sm', !v && 'text-muted-foreground')}>{pick(d.labelEn, d.labelEs)}</span>
+                      <TriToggle size="sm" disabled={disabled} aria-label={pick(d.labelEn, d.labelEs)} value={v?.boolean} onChange={(b) => set(d.sanityId, b === null ? null : { boolean: b })} />
                     </div>
-                  </Field>
-                );
-              }
-              if (d.valueType === 'select') {
-                return (
-                  <Field key={d.sanityId} label={label}>
-                    <select className="input" disabled={disabled} value={v?.select ?? ''} onChange={(e) => set(d.sanityId, e.target.value ? { select: e.target.value } : null)}>
-                      <option value="">{tx('Not shown', 'No se muestra')}</option>
-                      {d.options.map((o) => <option key={o.en} value={o.en}>{optionLabel(o)}</option>)}
-                    </select>
-                  </Field>
-                );
-              }
-              return (
-                <Field key={d.sanityId} label={label}>
-                  <div className="row" style={{ gap: 6 }}>
-                    <input className="input" placeholder="EN" disabled={disabled} value={v?.string ?? ''} onChange={(e) => set(d.sanityId, e.target.value || v?.stringEs ? { string: e.target.value || null } : null)} style={{ flex: 1 }} />
-                    <input className="input" placeholder="ES" disabled={disabled} value={v?.stringEs ?? ''} onChange={(e) => set(d.sanityId, { stringEs: e.target.value || null })} style={{ flex: 1 }} />
-                  </div>
-                </Field>
-              );
-            })}
-          </div>
-        </div>
-      ))}
+                  );
+                })}
+              </div>
+            )}
+            {others.length > 0 && (
+              <div className={cn('grid gap-4 p-4 sm:grid-cols-2', flags.length > 0 && 'border-t')}>
+                {others.map((d) => {
+                  const v = get(d.sanityId);
+                  const label = pick(d.labelEn, d.labelEs);
+                  if (d.valueType === 'number') {
+                    return (
+                      <Field key={d.sanityId} label={label}>
+                        <div className="relative">
+                          <Input type="number" step="any" disabled={disabled} value={v?.number ?? ''} className={d.unit ? 'pr-12' : undefined} onChange={(e) => set(d.sanityId, e.target.value === '' ? null : { number: Number(e.target.value) })} />
+                          {d.unit && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">{d.unit}</span>}
+                        </div>
+                      </Field>
+                    );
+                  }
+                  if (d.valueType === 'select' && d.isMultiSelect) {
+                    return (
+                      <Field key={d.sanityId} label={label}>
+                        <MultiSelectField disabled={disabled} value={v?.selectArray ?? []} placeholder={tx('Not shown', 'No se muestra')} options={d.options.map((o) => ({ value: o.en, label: optionLabel(o) }))} onChange={(next) => set(d.sanityId, next.length ? { selectArray: next } : null)} />
+                      </Field>
+                    );
+                  }
+                  if (d.valueType === 'select') {
+                    return (
+                      <Field key={d.sanityId} label={label}>
+                        <SelectField disabled={disabled} value={v?.select ?? ''} emptyLabel={tx('Not shown', 'No se muestra')} placeholder={tx('Not shown', 'No se muestra')} options={d.options.map((o) => ({ value: o.en, label: optionLabel(o) }))} onChange={(x) => set(d.sanityId, x ? { select: x } : null)} />
+                      </Field>
+                    );
+                  }
+                  return (
+                    <Field key={d.sanityId} label={label} className="sm:col-span-2">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <Input placeholder="English" disabled={disabled} value={v?.string ?? ''} onChange={(e) => set(d.sanityId, e.target.value || v?.stringEs ? { string: e.target.value || null } : null)} />
+                        <Input placeholder="Español" disabled={disabled} value={v?.stringEs ?? ''} onChange={(e) => set(d.sanityId, e.target.value || v?.string ? { stringEs: e.target.value || null } : null)} />
+                      </div>
+                    </Field>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -174,10 +182,7 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
       <div>
         <h3>{tx('Responsible agent', 'Agente responsable')}</h3>
         <div className="row">
-          <select className="input" style={{ width: 'auto' }} value={agent} disabled={!p.permissions.assign} onChange={(e) => setAgent(e.target.value)}>
-            {!users.some((u) => u.id === agent) && <option value={agent}>{name(agent)}</option>}
-            {users.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-          </select>
+          <UserSelect className="w-72 max-w-full" value={agent} disabled={!p.permissions.assign} placeholder={name(agent)} onChange={setAgent} />
           {p.permissions.assign && agent !== p.responsibleUserId && (
             <button className="btn primary small" disabled={reassign.isPending} onClick={() => reassign.mutate()}>{tx('Reassign', 'Reasignar')}</button>
           )}
@@ -192,10 +197,16 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
             <div className="row" key={s.userId}>
               <Avatar name={name(s.userId)} size={26} color={users.find((u) => u.id === s.userId)?.avatarColor} src={users.find((u) => u.id === s.userId)?.avatarUrl} />
               <span style={{ flex: 1 }}>{name(s.userId)}</span>
-              <select className="input" style={{ width: 'auto' }} value={s.access} disabled={!p.permissions.assign} onChange={(e) => setShares(shares.map((x, j) => (j === i ? { ...x, access: e.target.value as 'view' | 'edit' } : x)))}>
-                <option value="view">{tx('Can view', 'Puede ver')}</option>
-                <option value="edit">{tx('Can edit', 'Puede editar')}</option>
-              </select>
+              <Segmented
+                size="sm"
+                disabled={!p.permissions.assign}
+                value={s.access}
+                onChange={(v) => setShares(shares.map((x, j) => (j === i ? { ...x, access: v } : x)))}
+                options={[
+                  { value: 'view', label: tx('Can view', 'Puede ver'), icon: <EyeIcon /> },
+                  { value: 'edit', label: tx('Can edit', 'Puede editar'), icon: <PencilIcon /> },
+                ]}
+              />
               {p.permissions.assign && <button className="btn small ghost" onClick={() => setShares(shares.filter((_, j) => j !== i))} aria-label={tx('Remove', 'Quitar')}>✕</button>}
             </div>
           ))}
@@ -203,10 +214,13 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
         </div>
         {p.permissions.assign && (
           <div className="row" style={{ marginTop: 10 }}>
-            <select className="input" style={{ width: 'auto' }} value="" onChange={(e) => e.target.value && setShares([...shares, { userId: e.target.value, access: 'view' }])}>
-              <option value="">{tx('Add a colleague…', 'Añadir un compañero…')}</option>
-              {users.filter((u) => u.id !== p.responsibleUserId && !shares.some((s) => s.userId === u.id)).map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-            </select>
+            <UserSelect
+              className="w-72 max-w-full"
+              value=""
+              placeholder={tx('Add a colleague…', 'Añadir un compañero…')}
+              only={(u) => u.id !== p.responsibleUserId && !shares.some((s) => s.userId === u.id)}
+              onChange={(v) => v && setShares([...shares, { userId: v, access: 'view' }])}
+            />
             {JSON.stringify(shares) !== JSON.stringify(p.shares) && (
               <button className="btn primary small" disabled={saveShares.isPending} onClick={() => saveShares.mutate()}>{tx('Save sharing', 'Guardar')}</button>
             )}
@@ -380,7 +394,7 @@ function WebsiteChannel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boole
 }
 
 /** The portals this listing goes to through the feeds. Shown once an admin has switched portal feeds on. */
-function PortalsChannel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetail) => void }) {
+function PortalsChannel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean; onSaved: (p: PropertyDetail) => void }) {
   const { tx } = useI18n();
   const toast = useToast();
   const enabled = useQuery({ queryKey: ['portals'], queryFn: () => api.get<string[]>('/integrations/portals') });
@@ -391,20 +405,57 @@ function PortalsChannel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: Proper
       toast(tx('Portals saved', 'Portales guardados'));
     },
   });
+  // Portals reject a listing that is neither for sale nor for rent, so the choice is offered right here.
+  const setOperation = useMutation({
+    mutationFn: (operation: string) => api.patch<PropertyDetail>(`/properties/${p.id}`, { operation }),
+    onSuccess: (np) => {
+      onSaved(np);
+      toast(tx('Operation saved. You can switch on the portals now.', 'Operación guardada. Ya puedes activar los portales.'));
+    },
+  });
   const list = PORTALS.filter((x) => enabled.data?.includes(x.key));
   if (!list.length) return null;
   const chosen = p.portals ?? [];
   const forSale = p.status === 'available' || p.status === 'reserved';
   const noOperation = !p.operation;
+  const noPrice = !p.price;
   return (
     <div className="flex min-w-0 flex-col gap-2 border-t pt-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{tx('Property portals', 'Portales inmobiliarios')}</span>
         <span className="text-xs text-muted-foreground tabular-nums">{tx(`${chosen.length} of ${list.length}`, `${chosen.length} de ${list.length}`)}</span>
       </div>
+      {noOperation && (
+        <div className="flex flex-col gap-2 rounded-md border border-amber-300/60 bg-amber-50 p-3 text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          <div className="flex gap-2 text-xs">
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {tx(
+                'The portals are locked because this listing does not say whether it is for sale or for rent, and portals reject a listing without it. Pick one to unlock them.',
+                'Los portales están bloqueados porque el anuncio no indica si es venta o alquiler, y los portales rechazan un anuncio sin ese dato. Elige uno para desbloquearlos.',
+              )}
+            </span>
+          </div>
+          {p.permissions.edit && (
+            <Segmented
+              size="sm"
+              className="self-start"
+              disabled={dirty || setOperation.isPending}
+              value=""
+              onChange={(v) => setOperation.mutate(v)}
+              options={[
+                { value: 'sale', label: tx('For sale', 'Venta'), icon: <TagIcon /> },
+                { value: 'rental', label: tx('For rent', 'Alquiler'), icon: <KeyRoundIcon /> },
+              ]}
+            />
+          )}
+          {dirty && <span className="text-xs">{tx('Save your other changes first.', 'Guarda primero tus otros cambios.')}</span>}
+          <ErrorAlert error={setOperation.error} />
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         {list.map((x) => (
-          <label key={x.key} className="flex items-center justify-between gap-2 text-sm">
+          <label key={x.key} className={cn('flex items-center justify-between gap-2 text-sm', noOperation && !chosen.includes(x.key) && 'text-muted-foreground')}>
             <span>{x.name}</span>
             <Switch
               checked={chosen.includes(x.key)}
@@ -414,13 +465,15 @@ function PortalsChannel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: Proper
           </label>
         ))}
       </div>
-      <p className="m-0 text-xs text-muted-foreground">
-        {noOperation
-          ? tx('Choose the operation (sale or rent) in the listing to send it to portals.', 'Elige la operación (venta o alquiler) en el anuncio para enviarlo a los portales.')
-          : forSale
-            ? tx('Each portal picks up the listing the next time it reads its feed, usually within a day.', 'Cada portal recoge el anuncio la próxima vez que lee su feed, normalmente en un día.')
-            : tx('Portals only receive available or reserved properties with a price.', 'Los portales solo reciben inmuebles disponibles o reservados con precio.')}
-      </p>
+      {!p.permissions.edit ? (
+        <p className="m-0 text-xs text-muted-foreground">{tx('Only someone who can edit this property can choose its portals.', 'Solo quien puede editar este inmueble puede elegir sus portales.')}</p>
+      ) : !noOperation && (
+        <p className="m-0 text-xs text-muted-foreground">
+          {!forSale || noPrice
+            ? tx('You can switch portals on now, but they only receive the listing while it is available or reserved and has a price.', 'Puedes activar los portales ya, pero solo reciben el anuncio mientras esté disponible o reservado y tenga precio.')
+            : tx('Each portal picks up the listing the next time it reads its feed, usually within a day.', 'Cada portal recoge el anuncio la próxima vez que lee su feed, normalmente en un día.')}
+        </p>
+      )}
       <ErrorAlert error={save.error} />
     </div>
   );
@@ -436,7 +489,7 @@ function PublicationPanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boo
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4">
         <WebsiteChannel p={p} dirty={dirty} onSaved={onSaved} />
-        <PortalsChannel p={p} onSaved={onSaved} />
+        <PortalsChannel p={p} dirty={dirty} onSaved={onSaved} />
       </CardContent>
     </Card>
   );

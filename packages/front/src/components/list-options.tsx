@@ -114,7 +114,6 @@ const FIXED: Record<string, { icon?: ReactNode; color?: string }> = {
 const FLAGS: Record<string, string> = { es: '🇪🇸', en: '🇬🇧', fr: '🇫🇷', de: '🇩🇪', it: '🇮🇹', nl: '🇳🇱', ru: '🇷🇺', sv: '🇸🇪', no: '🇳🇴', da: '🇩🇰', fi: '🇫🇮', pl: '🇵🇱', pt: '🇵🇹' };
 for (const [k, f] of Object.entries(FLAGS)) FIXED[k] = { icon: <span className="text-base leading-none">{f}</span> };
 
-/** The icon for a list item, if it has one. */
 /** An icon for each kind of document template. */
 export const TEMPLATE_KIND_ICON: Record<string, ReactNode> = {
   listing_agreement: <HandshakeIcon />,
@@ -124,6 +123,7 @@ export const TEMPLATE_KIND_ICON: Record<string, ReactNode> = {
   other: <FileTextIcon />,
 };
 
+/** The icon for a list item, if it has one. */
 export const listIcon = (listKey: string, key: string): ReactNode => LIST_ICONS[listKey]?.[key] ?? DEFAULT_ICON[listKey];
 
 /** Builds options with icons and colours for lists, tags and fixed choices. */

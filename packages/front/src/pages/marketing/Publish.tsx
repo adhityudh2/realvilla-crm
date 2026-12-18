@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SOCIAL_CAPTION_MAX, SOCIAL_NETWORK_NAMES, SOCIAL_POST_STATUS_LABELS, SocialNetwork, SocialPostView, socialNetworksFor } from '@realvilla/shared';
 import { useState } from 'react';
+import { ClockIcon, SendIcon } from 'lucide-react';
+import { Segmented } from '@/components/select-field';
+import { DateTimeField, isoToLocal } from '@/components/date-field';
 import { api } from '../../api';
 import { useIntegrationsAvailable } from '../../integrations';
 import { useI18n } from '../../i18n';
@@ -108,9 +111,16 @@ export function PublishModal({ set, posts, onClose }: { set: AssetView[]; posts:
           </label>
         )}
         <div className="row small" style={{ gap: 16, flexWrap: 'wrap' }}>
-          <label className="row" style={{ gap: 6 }}><input type="radio" checked={!later} onChange={() => setLater(false)} />{tx('Now', 'Ahora')}</label>
-          <label className="row" style={{ gap: 6 }}><input type="radio" checked={later} onChange={() => setLater(true)} />{tx('Later', 'Más tarde')}</label>
-          {later && <input className="input" style={{ width: 'auto' }} type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label={tx('When', 'Cuándo')} />}
+          <Segmented
+            size="sm"
+            value={later ? 'later' : 'now'}
+            onChange={(v) => setLater(v === 'later')}
+            options={[
+              { value: 'now', label: tx('Now', 'Ahora'), icon: <SendIcon /> },
+              { value: 'later', label: tx('Later', 'Más tarde'), icon: <ClockIcon /> },
+            ]}
+          />
+          {later && <DateTimeField className="w-72 max-w-full" value={when} onChange={setWhen} min={isoToLocal(new Date().toISOString())} aria-label={tx('When', 'Cuándo')} />}
         </div>
         <p className="small muted" style={{ margin: 0 }}>{tx('It goes out on the agency’s accounts and can be seen by anyone.', 'Sale en las cuentas de la agencia y lo puede ver cualquiera.')}</p>
         <ErrorAlert error={publish.error} />

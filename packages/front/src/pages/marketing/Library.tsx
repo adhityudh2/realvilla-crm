@@ -1,6 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { TEMPLATE_KIND_LABELS, TEMPLATE_KINDS, ASSET_STATUSES, ASSET_STATUS_LABELS } from '@realvilla/shared';
 import { useState } from 'react';
+import { SelectField } from '@/components/select-field';
+import { Input } from '@/components/ui/input';
+import { MARKETING_KIND_ICON } from './icons';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
@@ -110,15 +113,9 @@ export function AssetLibrary({ propertyId, onCreate }: { propertyId?: string; on
   return (
     <div className="stack">
       <div className="filters card card-pad row" style={{ gap: 8, flexWrap: 'wrap' }}>
-        <input className="input" style={{ flex: 1, minWidth: 180 }} placeholder={tx('Title, reference or template', 'Título, referencia o plantilla')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input" style={{ width: 'auto' }} value={kind} onChange={(e) => setKind(e.target.value)} aria-label={tx('Kind', 'Tipo')}>
-          <option value="">{tx('All kinds', 'Todos los tipos')}</option>
-          {TEMPLATE_KINDS.map((k) => <option key={k} value={k}>{pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es)}</option>)}
-        </select>
-        <select className="input" style={{ width: 'auto' }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tx('Status', 'Estado')}>
-          <option value="">{tx('Any status', 'Cualquier estado')}</option>
-          {ASSET_STATUSES.map((s) => <option key={s} value={s}>{pick(ASSET_STATUS_LABELS[s].en, ASSET_STATUS_LABELS[s].es)}</option>)}
-        </select>
+        <Input className="min-w-44 flex-1" placeholder={tx('Title, reference or template', 'Título, referencia o plantilla')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <SelectField className="w-44" value={kind} onChange={setKind} aria-label={tx('Kind', 'Tipo')} emptyLabel={tx('All kinds', 'Todos los tipos')} placeholder={tx('All kinds', 'Todos los tipos')} options={TEMPLATE_KINDS.map((k) => ({ value: k, label: pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es), icon: MARKETING_KIND_ICON[k] }))} />
+        <SelectField className="w-44" value={status} onChange={setStatus} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Any status', 'Cualquier estado')} placeholder={tx('Any status', 'Cualquier estado')} options={ASSET_STATUSES.map((s) => ({ value: s, label: pick(ASSET_STATUS_LABELS[s].en, ASSET_STATUS_LABELS[s].es) }))} />
         {/* On the Marketing page the header holds Create; inside a property the library keeps its own. */}
         {onCreate && propertyId && <button className="btn primary" onClick={onCreate}>{tx('Create', 'Crear')}</button>}
       </div>
