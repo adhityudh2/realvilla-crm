@@ -12,7 +12,7 @@ From the product brief. Each phase ends with a check that Luis can do himself.
 | 4 | Deals: offers, reservations, deeds, documents, commissions | A sale can be followed from first offer to deed, with commissions calculated. | Built, waiting for review. On staging, uploaded files do not last (see docs/STAGING.md) |
 | 5 | Marketing: social posts and brochures from a property | Any listing can be turned into a social post and a brochure from its property page. | Built, waiting for review. Posting straight to Instagram and Facebook comes with the integrations in phase 7 |
 | 6 | Dashboard and the financial advisor’s workspace | Luis sees the state of the agency on one screen and the advisor can work on assigned buyers. | Built, waiting for review. The monthly summary email needs the email key (RESEND_API_KEY) to go out |
-| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds and document templates. Next: e-signature, WhatsApp Business, Google and Outlook calendar sync, Instagram and Facebook posting |
+| 7 | Integrations managed from admin settings | Each integration can be switched on and managed from the admin settings. | In progress. Built: Settings, Integrations (keys kept encrypted), portal feeds, document templates, e-signature (Signaturit or DocuSign) and WhatsApp Business. Next: Google and Outlook calendar sync, Instagram and Facebook posting |
 
 ## Phase 0 checks
 
@@ -130,3 +130,21 @@ From the product brief. Each phase ends with a check that Luis can do himself.
   Document templates with the three starter templates (sample wording until the agency's lawyer replaces it), the
   editor with the merge fields to click in; the Property portals box on a property; Create from a template in the
   Documents tab of a property, buyer, owner or deal, with print and save as PDF in the documents.
+
+## Phase 7 checks (part 2)
+
+- API tests (`pnpm test`, the signature service and WhatsApp are stand-ins): a PDF or Word document is sent for
+  signature to one or more people with their own email address, only one request is open per document, and the
+  document shows as sent for signature; a callback from the service with a wrong key is turned away, with the right
+  key the CRM asks the service itself, then keeps the signed copy as a new version and marks the document signed;
+  a request can be checked or cancelled, and a cancelled one puts the document back to draft. WhatsApp cannot be
+  switched on without its keys; Meta's address check needs the verify token shown in Settings; a new listing alert
+  reaches only buyers with marketing consent, a number and no opt-out, and each buyer once per home; a viewing
+  reminder goes once per buyer and viewing; a refused send is kept with WhatsApp's reason; callbacks must be signed
+  with the app secret, delivery updates are kept, and a reply of STOP or BAJA stops automatic messages.
+- Not yet tried against the real services: both need the agency's own accounts (a Signaturit key, or a DocuSign app
+  with consent, and a WhatsApp Business number with approved templates). The sandbox of each should be tried first.
+- Screens: Settings, Integrations shows the DocuSign fields only when DocuSign is chosen, and the WhatsApp callback
+  address and verify token to paste in Meta's app; Sign on a PDF or Word document opens the signers, the message and
+  the list of requests; on a property's matching buyers, the agent ticks buyers and sends the WhatsApp alert, then
+  sees who got it and why the others did not.

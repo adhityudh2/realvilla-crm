@@ -15,6 +15,10 @@ export interface IntegrationField {
   options?: { key: string; label: Label }[];
   required?: boolean;
   help?: Label;
+  /** A long value, such as a private key: shown as a text box. */
+  multiline?: boolean;
+  /** Shown, and required when marked so, only while another setting has this value. */
+  when?: { field: string; value: string };
 }
 
 export interface IntegrationDefinition {
@@ -76,10 +80,13 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
     key: 'esignature',
     name: { en: 'E-signature', es: 'Firma electrónica' },
     description: {
-      en: 'Send a document for signature from its record; the signed copy comes back to the documents library.',
-      es: 'Enviar un documento a firmar desde su ficha; la copia firmada vuelve a la biblioteca de documentos.',
+      en: 'Send a document for signature from its record; the signed copy comes back to the documents library as a new version.',
+      es: 'Enviar un documento a firmar desde su ficha; la copia firmada vuelve a la biblioteca de documentos como versión nueva.',
     },
-    needs: { en: 'An account with Signaturit or DocuSign and its API key.', es: 'Una cuenta en Signaturit o DocuSign y su clave de API.' },
+    needs: {
+      en: 'An account with Signaturit (its API token) or DocuSign (an app with JWT access: integration key, user ID, account ID and an RSA private key, with consent given once by that user).',
+      es: 'Una cuenta en Signaturit (su token de API) o en DocuSign (una app con acceso JWT: integration key, ID de usuario, ID de cuenta y una clave privada RSA, con el consentimiento dado una vez por ese usuario).',
+    },
     fields: [
       {
         key: 'provider',
@@ -95,27 +102,32 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
         { key: 'sandbox', label: { en: 'Test (sandbox)', es: 'Pruebas (sandbox)' } },
         { key: 'production', label: { en: 'Live', es: 'Real' } },
       ] },
-      { key: 'apiKey', label: { en: 'API key (Signaturit) or access token (DocuSign)', es: 'Clave de API (Signaturit) o token de acceso (DocuSign)' }, kind: 'secret', required: true },
-      { key: 'accountId', label: { en: 'Account ID (DocuSign only)', es: 'ID de cuenta (solo DocuSign)' }, kind: 'text' },
+      { key: 'apiKey', label: { en: 'API token', es: 'Token de API' }, kind: 'secret', required: true, when: { field: 'provider', value: 'signaturit' } },
+      { key: 'integrationKey', label: { en: 'Integration key', es: 'Integration key' }, kind: 'text', required: true, when: { field: 'provider', value: 'docusign' } },
+      { key: 'userId', label: { en: 'User ID (who sends)', es: 'ID de usuario (quien envía)' }, kind: 'text', required: true, when: { field: 'provider', value: 'docusign' } },
+      { key: 'accountId', label: { en: 'Account ID', es: 'ID de cuenta' }, kind: 'text', required: true, when: { field: 'provider', value: 'docusign' } },
+      { key: 'privateKey', label: { en: 'RSA private key', es: 'Clave privada RSA' }, kind: 'secret', multiline: true, required: true, when: { field: 'provider', value: 'docusign' } },
     ],
   },
   {
     key: 'whatsapp',
     name: { en: 'WhatsApp Business', es: 'WhatsApp Business' },
     description: {
-      en: 'Automatic messages (viewing reminders, new listing alerts) through the official WhatsApp Business API. Click-to-chat works without it.',
-      es: 'Mensajes automáticos (recordatorio de visita, aviso de nuevo inmueble) por la API oficial de WhatsApp Business. El chat con un clic funciona sin ella.',
+      en: 'Viewing reminders and new listing alerts through the official WhatsApp Business API, with replies and opt-outs on the contact’s timeline. Click-to-chat works without it.',
+      es: 'Recordatorios de visita y avisos de nuevo inmueble por la API oficial de WhatsApp Business, con las respuestas y las bajas en el historial del contacto. El chat con un clic funciona sin ella.',
     },
     needs: {
-      en: 'A WhatsApp Business account in Meta Business, a phone number ID, a permanent access token and approved message templates.',
-      es: 'Una cuenta de WhatsApp Business en Meta Business, el ID del número, un token de acceso permanente y plantillas de mensaje aprobadas.',
+      en: 'A WhatsApp Business account in Meta Business, the phone number ID, a permanent access token, the app secret and approved message templates. Viewing reminder: {{1}} name, {{2}} date and time, {{3}} place. New listing: {{1}} name, {{2}} the home, {{3}} price, {{4}} link.',
+      es: 'Una cuenta de WhatsApp Business en Meta Business, el ID del número, un token de acceso permanente, el secreto de la app y plantillas aprobadas. Recordatorio de visita: {{1}} nombre, {{2}} fecha y hora, {{3}} lugar. Nuevo inmueble: {{1}} nombre, {{2}} el inmueble, {{3}} precio, {{4}} enlace.',
     },
     fields: [
       { key: 'phoneNumberId', label: { en: 'Phone number ID', es: 'ID del número de teléfono' }, kind: 'text', required: true },
       { key: 'accessToken', label: { en: 'Access token', es: 'Token de acceso' }, kind: 'secret', required: true },
-      { key: 'viewingReminderTemplate', label: { en: 'Template for viewing reminders', es: 'Plantilla del recordatorio de visita' }, kind: 'text' },
-      { key: 'newListingTemplate', label: { en: 'Template for new listing alerts', es: 'Plantilla del aviso de nuevo inmueble' }, kind: 'text' },
-      { key: 'templateLanguage', label: { en: 'Template language code', es: 'Código de idioma de las plantillas' }, kind: 'text', help: { en: 'For example es or en', es: 'Por ejemplo es o en' } },
+      { key: 'appSecret', label: { en: 'App secret', es: 'Secreto de la app' }, kind: 'secret', required: true, help: { en: 'Used to check that replies really come from WhatsApp', es: 'Sirve para comprobar que las respuestas vienen de WhatsApp' } },
+      { key: 'viewingReminderTemplate', label: { en: 'Template for viewing reminders', es: 'Plantilla del recordatorio de visita' }, kind: 'text', help: { en: 'Empty: no reminders', es: 'Vacío: sin recordatorios' } },
+      { key: 'reminderHours', label: { en: 'Hours before the viewing', es: 'Horas antes de la visita' }, kind: 'text', help: { en: 'For example 24', es: 'Por ejemplo 24' } },
+      { key: 'newListingTemplate', label: { en: 'Template for new listing alerts', es: 'Plantilla del aviso de nuevo inmueble' }, kind: 'text', help: { en: 'Empty: no alerts', es: 'Vacío: sin avisos' } },
+      { key: 'templateLanguage', label: { en: 'Template language code', es: 'Código de idioma de las plantillas' }, kind: 'text', required: true, help: { en: 'For example es or en', es: 'Por ejemplo es o en' } },
     ],
   },
   {
@@ -177,6 +189,58 @@ export interface IntegrationView {
   lastError: string | null;
   /** Per integration extras, such as the feed addresses. */
   info: Record<string, unknown>;
+}
+
+/** Whether a field applies, given the other settings. */
+export const fieldApplies = (f: IntegrationField, config: Record<string, unknown>): boolean => !f.when || config[f.when.field] === f.when.value;
+
+/** What everyone signed in may know about the integrations, to show or hide buttons. */
+export interface IntegrationsAvailable {
+  portals: string[];
+  esignature: boolean;
+  whatsappAlerts: boolean;
+}
+
+// ---------- e-signature ----------
+
+export const SIGNATURE_STATUSES = ['sent', 'completed', 'declined', 'expired', 'cancelled', 'error'] as const;
+export type SignatureStatus = (typeof SIGNATURE_STATUSES)[number];
+export const SIGNATURE_STATUS_LABELS: Record<SignatureStatus, Label> = {
+  sent: { en: 'Waiting for signatures', es: 'Pendiente de firmas' },
+  completed: { en: 'Signed', es: 'Firmado' },
+  declined: { en: 'Declined', es: 'Rechazado' },
+  expired: { en: 'Expired', es: 'Caducado' },
+  cancelled: { en: 'Cancelled', es: 'Cancelado' },
+  error: { en: 'Error', es: 'Error' },
+};
+export type SignerStatus = 'pending' | 'signed' | 'declined';
+export interface SignatureSigner {
+  name: string;
+  email: string;
+  status: SignerStatus;
+}
+export interface SignatureRequestView {
+  id: string;
+  documentId: string;
+  documentVersion: number;
+  provider: EsignProvider;
+  status: SignatureStatus;
+  signers: SignatureSigner[];
+  sentById: string | null;
+  sentAt: string;
+  completedAt: string | null;
+  signedVersion: number | null;
+  lastError: string | null;
+}
+
+// ---------- WhatsApp ----------
+
+export type WhatsappPurpose = 'viewing_reminder' | 'new_listing';
+export interface WhatsappAlertResult {
+  buyerId: string;
+  name: string;
+  /** sent, or why it was not sent. */
+  result: 'sent' | 'no_number' | 'no_consent' | 'opted_out' | 'already_sent' | 'no_access' | 'failed';
 }
 
 // ---------- document templates ----------

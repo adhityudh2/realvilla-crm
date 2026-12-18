@@ -48,6 +48,10 @@ import type {
   TemplateOptions,
   TemplateScope,
   TemplateTheme,
+  EsignProvider,
+  SignatureSigner,
+  SignatureStatus,
+  WhatsappPurpose,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -407,6 +411,8 @@ abstract class ContactBase {
   @Column({ type: 'timestamptz', nullable: true }) privacyAcceptedAt: Date | null;
   @Column({ type: 'varchar', nullable: true }) privacyChannel: ConsentChannel | null;
   @Column({ type: 'boolean', nullable: true }) marketingConsent: boolean | null;
+  /** They asked, by replying on WhatsApp, to get no more automatic WhatsApp messages. */
+  @Column({ type: 'timestamptz', nullable: true }) whatsappOptOutAt: Date | null;
   /** When someone first called, wrote to or met the lead. Drives the uncontacted-lead alert. */
   @Column({ type: 'timestamptz', nullable: true }) contactedAt: Date | null;
   @Column({ type: 'timestamptz', nullable: true }) escalatedAt: Date | null;
@@ -886,7 +892,51 @@ export class DocumentTemplate {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** A document sent for signature through the e-signature service. The service is asked for the status; webhooks only say when. */
+@Entity('signature_request')
+export class SignatureRequest {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Index() @Column('uuid') documentId: string;
+  @Column() documentVersion: number;
+  @Column({ type: 'varchar' }) provider: EsignProvider;
+  @Column({ type: 'varchar' }) environment: string;
+  @Index() @Column() externalId: string;
+  @Index() @Column({ type: 'varchar', default: 'sent' }) status: SignatureStatus;
+  @Column({ type: 'jsonb', default: [] }) signers: SignatureSigner[];
+  @Column({ type: 'uuid', nullable: true }) sentById: string | null;
+  @Column({ type: 'timestamptz' }) sentAt: Date;
+  @Column({ type: 'timestamptz', nullable: true }) completedAt: Date | null;
+  @Column({ type: 'int', nullable: true }) signedVersion: number | null;
+  @Column({ type: 'timestamptz', nullable: true }) lastCheckedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) lastError: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
+/** A WhatsApp message sent through the Business API, with its delivery status. */
+@Entity('whatsapp_message')
+@Index(['purpose', 'relatedId', 'recordId'], { unique: true })
+export class WhatsappMessage {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) purpose: WhatsappPurpose;
+  /** The viewing or the property the message is about. */
+  @Column('uuid') relatedId: string;
+  @Column({ type: 'varchar' }) objectKey: 'buyer' | 'owner';
+  @Column('uuid') recordId: string;
+  @Column() to: string;
+  @Column() template: string;
+  @Index() @Column({ type: 'varchar', nullable: true }) externalId: string | null;
+  /** sending, sent, delivered, read or failed. */
+  @Column({ type: 'varchar', default: 'sending' }) status: string;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @Column({ type: 'uuid', nullable: true }) sentById: string | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
+}
+
 export const ENTITIES = [
+  SignatureRequest,
+  WhatsappMessage,
   Role,
   User,
   Session,
