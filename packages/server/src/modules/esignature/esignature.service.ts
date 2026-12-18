@@ -49,7 +49,7 @@ export class EsignatureService implements OnModuleInit, OnModuleDestroy {
 
   private async provider(): Promise<{ provider: SignatureProvider; key: EsignProvider; environment: string; webhookToken: string }> {
     const a = await this.integrations.active('esignature');
-    if (!a) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'E-signature is not switched on in Settings, Integrations.' });
+    if (!a) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'E-signature is not switched on in Settings, Agency integrations.' });
     const key = String(a.config.provider) as EsignProvider;
     return { provider: this.providerFactory(key, a.config, a.secrets), key, environment: String(a.config.environment ?? 'sandbox'), webhookToken: a.secrets.webhookToken ?? '' };
   }

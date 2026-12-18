@@ -25,20 +25,43 @@ export function IntegrationsPage() {
   const q = useQuery({ queryKey: ['integrations'], queryFn: () => api.get<IntegrationView[]>('/integrations') });
   if (q.isLoading) return <Loading />;
   const on = q.data?.filter((v) => v.enabled).length ?? 0;
+  const cards = (scope: 'agency' | 'user_accounts') =>
+    INTEGRATIONS.filter((d) => (d.scope ?? 'agency') === scope).map((def) => {
+      const v = q.data?.find((x) => x.key === def.key);
+      return v ? <IntegrationCard key={def.key} def={def} view={v} /> : null;
+    });
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeader
-        title={tx('Integrations', 'Integraciones')}
+        title={tx('Agency integrations', 'Integraciones de la agencia')}
         description={tx(
-          `${on} of ${INTEGRATIONS.length} switched on. Every key is entered here, from each provider's own account, by someone who manages settings. Keys are kept encrypted and never shown again after saving; to change one, type the new value. Sample values are refused.`,
-          `${on} de ${INTEGRATIONS.length} activadas. Cada clave se introduce aquí, desde la cuenta de cada proveedor, por alguien que gestiona los ajustes. Las claves se guardan cifradas y no se vuelven a mostrar; para cambiar una, escribe el valor nuevo. Los valores de ejemplo se rechazan.`,
+          `${on} of ${INTEGRATIONS.length} switched on. These are set once for the whole agency, with keys from each provider's own account. Keys are kept encrypted and never shown again after saving; to change one, type the new value. Sample values are refused.`,
+          `${on} de ${INTEGRATIONS.length} activadas. Se configuran una vez para toda la agencia, con las claves de la cuenta de cada proveedor. Las claves se guardan cifradas y no se vuelven a mostrar; para cambiar una, escribe el valor nuevo. Los valores de ejemplo se rechazan.`,
         )}
       />
       <ErrorAlert error={q.error} />
-      {INTEGRATIONS.map((def) => {
-        const v = q.data?.find((x) => x.key === def.key);
-        return v ? <IntegrationCard key={def.key} def={def} view={v} /> : null;
-      })}
+      <GroupHeading
+        title={tx('For the whole agency', 'Para toda la agencia')}
+        description={tx('One setup that everyone uses: nobody connects anything of their own.', 'Una sola configuración que usan todos: nadie conecta nada propio.')}
+      />
+      {cards('agency')}
+      <GroupHeading
+        title={tx('For each person’s own accounts', 'Para las cuentas de cada persona')}
+        description={tx(
+          'Set up the agency’s app once here. Then each person connects their own calendar in Settings, My connections, with one button: they pick their account, allow access once, and they are connected.',
+          'Configura aquí una vez la app de la agencia. Después cada persona conecta su propio calendario en Ajustes, Mis conexiones, con un botón: elige su cuenta, da acceso una vez y queda conectada.',
+        )}
+      />
+      {cards('user_accounts')}
+    </div>
+  );
+}
+
+function GroupHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="mt-2">
+      <h3 className="font-sans text-sm font-semibold normal-case tracking-normal">{title}</h3>
+      <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
     </div>
   );
 }
@@ -130,6 +153,13 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
             <Badge variant={status === 'on' ? 'success' : status === 'error' ? 'destructive' : 'secondary'}>
               {status === 'on' ? tx('On', 'Activa') : status === 'error' ? tx('Problem', 'Con problemas') : tx('Off', 'Desactivada')}
             </Badge>
+            {typeof view.info.connectedUsers === 'number' && view.enabled && (
+              <Badge variant="outline">
+                {view.info.connectedUsers === 1
+                  ? tx('1 person connected', '1 persona conectada')
+                  : tx(`${view.info.connectedUsers} people connected`, `${view.info.connectedUsers} personas conectadas`)}
+              </Badge>
+            )}
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{pick(def.description.en, def.description.es)}</p>
         </div>
@@ -299,7 +329,7 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
               def.key === 'google_calendar'
                 ? tx('Add it under Authorised redirect URIs of the OAuth client in Google Cloud.', 'Añádela en URI de redirección autorizados del cliente OAuth en Google Cloud.')
                 : tx('Add it as a Web redirect URI in the app registration in Microsoft Entra.', 'Añádela como URI de redirección Web en el registro de la aplicación en Microsoft Entra.')
-            } ${tx('Once switched on, each person connects their calendar in Settings, Profile.', 'Una vez activada, cada persona conecta su calendario en Ajustes, Perfil.')}`}
+            } ${tx('Once switched on, each person connects their calendar in Settings, My connections.', 'Una vez activada, cada persona conecta su calendario en Ajustes, Mis conexiones.')}`}
           >
             <CopyRow label={tx('Redirect URI', 'URI de redirección')} value={view.info.redirectUrl} />
           </Extra>

@@ -34,6 +34,7 @@ const FieldsPage = lazy(() => import('./pages/settings/Fields').then((m) => ({ d
 const ImportPage = lazy(() => import('./pages/settings/Import').then((m) => ({ default: m.ImportPage })));
 const SettingsLayout = lazy(() => import('./pages/settings/Layout').then((m) => ({ default: m.SettingsLayout })));
 const ProfilePage = lazy(() => import('./pages/settings/Profile').then((m) => ({ default: m.ProfilePage })));
+const ConnectionsPage = lazy(() => import('./pages/settings/Connections').then((m) => ({ default: m.ConnectionsPage })));
 const RolesPage = lazy(() => import('./pages/settings/Roles').then((m) => ({ default: m.RolesPage })));
 const UsersPage = lazy(() => import('./pages/settings/Users').then((m) => ({ default: m.UsersPage })));
 const WebsitePage = lazy(() => import('./pages/settings/Website').then((m) => ({ default: m.WebsitePage })));
@@ -105,6 +106,7 @@ function App() {
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="profile" replace />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route path="connections" element={<ConnectionsPage />} />
           <Route path="users" element={<RequireFlag flag="users.manage"><UsersPage /></RequireFlag>} />
           <Route path="roles" element={<RequireFlag flag="roles.manage"><RolesPage /></RequireFlag>} />
           <Route path="pipelines" element={<RequireFlag flag="settings.manage"><PipelinesPage /></RequireFlag>} />

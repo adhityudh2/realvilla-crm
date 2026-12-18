@@ -147,7 +147,7 @@ describe('Phase 7: Google and Outlook calendar sync', () => {
 
     // Someone else's state, a made-up one, or a refusal: nothing is connected.
     const other = await as('agent2').get(`/api/calendar-sync/google/callback?code=good-code&state=${encodeURIComponent(state)}`).expect(302);
-    expect(other.headers.location).toMatch(/\/settings\/profile\?calendar=expired$/);
+    expect(other.headers.location).toMatch(/\/settings\/connections\?calendar=expired$/);
     expect((await as('agent').get('/api/calendar-sync/google/callback?code=good-code&state=abc').expect(302)).headers.location).toMatch(/calendar=expired$/);
     expect((await as('agent').get(`/api/calendar-sync/google/callback?error=access_denied&state=${encodeURIComponent(state)}`).expect(302)).headers.location).toMatch(/calendar=declined$/);
     expect((await as('agent').get(`/api/calendar-sync/google/callback?code=bad&state=${encodeURIComponent(state)}`).expect(302)).headers.location).toMatch(/calendar=error$/);
@@ -164,6 +164,10 @@ describe('Phase 7: Google and Outlook calendar sync', () => {
     const mine = await as('agent').get('/api/calendar-sync').expect(200);
     expect(mine.body.connections).toEqual([expect.objectContaining({ provider: 'google', accountEmail: fake.email, status: 'active' })]);
     expect((await as('agent2').get('/api/calendar-sync').expect(200)).body.connections).toEqual([]);
+    // The agency's settings show how many people have connected through each app.
+    const apps = (await as('admin').get('/api/integrations').expect(200)).body as { key: string; info: { connectedUsers?: number } }[];
+    expect(apps.find((v) => v.key === 'google_calendar')?.info.connectedUsers).toBe(1);
+    expect(apps.find((v) => v.key === 'outlook_calendar')?.info.connectedUsers).toBe(0);
   });
 
   it('copies CRM appointments out and keeps the copies up to date', async () => {

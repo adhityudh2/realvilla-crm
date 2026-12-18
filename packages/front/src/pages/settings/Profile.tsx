@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NOTIFICATION_GROUPS } from '@realvilla/shared';
 import { CameraIcon, LaptopIcon, LogOutIcon, MailIcon, MonitorIcon, MoonIcon, SmartphoneIcon, SunIcon, Trash2Icon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ME_KEY, useSession } from '../../auth';
 import { SelectField } from '../../components/select-field';
@@ -20,7 +20,6 @@ import { useTheme, type ThemeMode } from '../../theme';
 import type { Locale } from '../../types';
 import { cn } from '../../lib/utils';
 import { Avatar, ErrorAlert, Modal, useToast } from '../../ui';
-import { CalendarCard } from './CalendarCard';
 
 /** Makes a square, small picture from the chosen photo, so uploads stay light and every avatar looks the same. */
 async function squarePhoto(file: File, size = 320): Promise<Blob> {
@@ -499,13 +498,18 @@ const TABS = [
   { key: 'profile', en: 'Profile', es: 'Perfil' },
   { key: 'notifications', en: 'Notifications', es: 'Notificaciones' },
   { key: 'security', en: 'Security', es: 'Seguridad' },
-  { key: 'calendars', en: 'Calendars', es: 'Calendarios' },
 ] as const;
 
 export function ProfilePage() {
   const { tx } = useI18n();
   const [params, setParams] = useSearchParams();
   const tab = TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'profile';
+  // Calendars moved to My connections; older links still land there.
+  if (params.get('tab') === 'calendars' || params.has('calendar')) {
+    const next = new URLSearchParams(params);
+    next.delete('tab');
+    return <Navigate to={`/settings/connections${next.size ? `?${next}` : ''}`} replace />;
+  }
   return (
     <Tabs
       value={tab}
@@ -533,9 +537,6 @@ export function ProfilePage() {
         <TwoFactorCard />
         <PasswordCard />
         <SessionsCard />
-      </TabsContent>
-      <TabsContent value="calendars" className="flex flex-col gap-4">
-        <CalendarCard />
       </TabsContent>
     </Tabs>
   );

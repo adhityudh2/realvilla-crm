@@ -107,7 +107,7 @@ export class SocialService implements OnModuleInit, OnModuleDestroy {
 
   async publish(auth: AuthState, assetId: string, input: PublishRequest, meta: RequestMeta) {
     if (!this.canPublish(auth)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only people who approve marketing can publish to the agency’s accounts.' });
-    if (!(await this.integrations.active('meta'))) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'An admin has to switch on Instagram and Facebook in Settings, Integrations first.' });
+    if (!(await this.integrations.active('meta'))) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'An admin has to switch on Instagram and Facebook in Settings, Agency integrations first.' });
     const a = await this.marketing.asset(auth, assetId);
     if (a.status !== 'ready') throw new BadRequestException({ code: 'APPROVAL_PENDING', message: 'Only approved material can be published.' });
     const allowed = socialNetworksFor(a.format);
@@ -228,7 +228,7 @@ export class SocialService implements OnModuleInit, OnModuleDestroy {
     const repo = this.db.getRepository(SocialPost);
     try {
       const client = await this.client();
-      if (!client) throw new Error('Instagram and Facebook are switched off in Settings, Integrations.');
+      if (!client) throw new Error('Instagram and Facebook are switched off in Settings, Agency integrations.');
       const slides = await this.db.getRepository(MarketingAsset).find({ where: { setId: post.setId }, order: { position: 'ASC' } });
       if (!slides.length) throw new Error('The picture was deleted from the marketing library.');
       if (slides.some((s) => s.status !== 'ready')) throw new Error('The picture is no longer approved.');

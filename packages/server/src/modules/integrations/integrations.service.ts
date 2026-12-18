@@ -6,7 +6,7 @@ import { Repository } from 'typeorm';
 import { decrypt, encrypt, randomToken } from '../../common/crypto';
 import type { AuthState, RequestMeta } from '../../common/request-context';
 import { env } from '../../config/env';
-import { Integration } from '../../entities';
+import { CalendarConnection, Integration } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 
 type Secrets = Record<string, string>;
@@ -27,6 +27,7 @@ export interface IntegrationUpdate {
 export class IntegrationsService {
   constructor(
     @InjectRepository(Integration) private readonly repo: Repository<Integration>,
+    @InjectRepository(CalendarConnection) private readonly calendars: Repository<CalendarConnection>,
     private readonly audit: AuditService,
   ) {}
 
@@ -57,7 +58,23 @@ export class IntegrationsService {
     return def.fields.filter((f) => f.required && fieldApplies(f, r.config)).every((f) => real(f.kind === 'secret' ? secrets[f.key] : r.config[f.key]));
   }
 
-  private view(r: Integration): IntegrationView {
+  /** People with a working calendar connection, by provider. */
+  private async connectedCounts(): Promise<Record<string, number>> {
+    const counts = await this.calendars
+      .createQueryBuilder('c')
+      .select('c.provider', 'provider')
+      .addSelect('COUNT(*)::int', 'n')
+      .where("c.status = 'active'")
+      .groupBy('c.provider')
+      .getRawMany<{ provider: string; n: number }>();
+    return Object.fromEntries(counts.map((c) => [c.provider, Number(c.n)]));
+  }
+
+  private async view(r: Integration): Promise<IntegrationView> {
+    return this.viewOf(r, r.key === 'google_calendar' || r.key === 'outlook_calendar' ? await this.connectedCounts() : {});
+  }
+
+  private viewOf(r: Integration, connected: Record<string, number>): IntegrationView {
     const secrets = this.readSecrets(r);
     const info: Record<string, unknown> = {};
     if (r.key === 'portal_feeds' && secrets.feedToken) {
@@ -67,6 +84,8 @@ export class IntegrationsService {
     if (r.key === 'google_calendar' || r.key === 'outlook_calendar') {
       // Added to the OAuth client in Google Cloud or the app registration in Microsoft Entra.
       info.redirectUrl = `${apiBase()}/calendar-sync/${r.key === 'google_calendar' ? 'google' : 'outlook'}/callback`;
+      // How many people have connected their own calendar through this app.
+      info.connectedUsers = connected[r.key === 'google_calendar' ? 'google' : 'outlook'] ?? 0;
     }
     if (r.key === 'whatsapp' && secrets.verifyToken) {
       // Pasted into the app's webhook settings in Meta; it only proves the address is ours.
@@ -90,7 +109,8 @@ export class IntegrationsService {
 
   async list(): Promise<IntegrationView[]> {
     const rows = await this.repo.find();
-    return INTEGRATIONS.map((d) => this.view(rows.find((r) => r.key === d.key) ?? this.repo.create({ key: d.key, enabled: false, config: {}, secretsEnc: null })));
+    const connected = await this.connectedCounts();
+    return INTEGRATIONS.map((d) => this.viewOf(rows.find((r) => r.key === d.key) ?? this.repo.create({ key: d.key, enabled: false, config: {}, secretsEnc: null }), connected));
   }
 
   async get(key: IntegrationKey): Promise<IntegrationView> {

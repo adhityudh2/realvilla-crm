@@ -15,6 +15,7 @@ import {
   UserIcon,
   UsersIcon,
   ZapIcon,
+  LinkIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -42,7 +43,14 @@ function useGroups(): Group[] {
   const { flag } = useSession();
   const settings = flag('settings.manage');
   const groups: Group[] = [
-    { en: 'You', es: 'Tú', items: [{ to: 'profile', en: 'Profile and security', es: 'Perfil y seguridad', icon: UserIcon, show: true }] },
+    {
+      en: 'You',
+      es: 'Tú',
+      items: [
+        { to: 'profile', en: 'Profile and security', es: 'Perfil y seguridad', icon: UserIcon, show: true },
+        { to: 'connections', en: 'My connections', es: 'Mis conexiones', icon: LinkIcon, show: true },
+      ],
+    },
     {
       en: 'Team',
       es: 'Equipo',
@@ -74,11 +82,11 @@ function useGroups(): Group[] {
       ],
     },
     {
-      en: 'Connections',
-      es: 'Conexiones',
+      en: 'Agency platform',
+      es: 'Plataforma de la agencia',
       items: [
         { to: 'website', en: 'Website', es: 'Web', icon: GlobeIcon, show: settings },
-        { to: 'integrations', en: 'Integrations', es: 'Integraciones', icon: PlugIcon, show: settings },
+        { to: 'integrations', en: 'Agency integrations', es: 'Integraciones de la agencia', icon: PlugIcon, show: settings },
       ],
     },
   ];

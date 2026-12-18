@@ -93,13 +93,13 @@ export class CalendarSyncService implements OnModuleInit, OnModuleDestroy {
   async connectUrl(auth: AuthState, provider: string) {
     if (!isProvider(provider)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Not found.' });
     const c = await this.client(provider);
-    if (!c) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'An admin has to switch this calendar on in Settings, Integrations first.' });
+    if (!c) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'An admin has to switch this calendar on in Settings, Agency integrations first.' });
     return { url: c.authUrl(this.makeState(auth.user.id, provider), this.redirectUri(provider)) };
   }
 
   /** Where Google or Microsoft sends the person back. Answers with the page to show them. */
   async callback(auth: AuthState, provider: string, q: { code?: string; state?: string; error?: string }, meta: RequestMeta): Promise<string> {
-    const back = (result: string) => `${env.FRONT_URL.replace(/\/$/, '')}/settings/profile?calendar=${result}`;
+    const back = (result: string) => `${env.FRONT_URL.replace(/\/$/, '')}/settings/connections?calendar=${result}`;
     if (!isProvider(provider)) return back('error');
     if (!this.checkState(q.state, auth.user.id, provider)) return back('expired');
     if (q.error || !q.code) return back('declined');

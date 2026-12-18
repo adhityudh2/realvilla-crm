@@ -70,8 +70,8 @@ export function WhatsappInboxPage() {
             <EmptyTitle>{tx('WhatsApp Business is not connected yet', 'WhatsApp Business aún no está conectado')}</EmptyTitle>
             <EmptyDescription>
               {tx(
-                'Once someone who manages settings connects the agency number in Settings, Integrations, every WhatsApp conversation shows here to read and answer.',
-                'Cuando alguien que gestiona los ajustes conecte el número de la agencia en Ajustes, Integraciones, todas las conversaciones de WhatsApp aparecerán aquí para leerlas y responderlas.',
+                'Once someone who manages settings connects the agency number in Settings, Agency integrations, every WhatsApp conversation shows here to read and answer.',
+                'Cuando alguien que gestiona los ajustes conecte el número de la agencia en Ajustes, Integraciones de la agencia, todas las conversaciones de WhatsApp aparecerán aquí para leerlas y responderlas.',
               )}
             </EmptyDescription>
           </EmptyHeader>
@@ -325,8 +325,8 @@ function Thread({ number, onBack }: { number: string; onBack: () => void }) {
               ) : (
                 <p>
                   {tx(
-                    'To restart conversations, a Super Admin can set a follow-up template in Settings, Integrations, WhatsApp Business.',
-                    'Para retomar conversaciones, un Super Admin puede indicar una plantilla de seguimiento en Ajustes, Integraciones, WhatsApp Business.',
+                    'To restart conversations, a Super Admin can set a follow-up template in Settings, Agency integrations, WhatsApp Business.',
+                    'Para retomar conversaciones, un Super Admin puede indicar una plantilla de seguimiento en Ajustes, Integraciones de la agencia, WhatsApp Business.',
                   )}
                 </p>
               )}

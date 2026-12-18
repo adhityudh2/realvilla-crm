@@ -468,6 +468,8 @@ async function shoot(data) {
   }
   // Phase 7: integrations and document templates.
   await run('admin', 'settings-integrations', '/settings/integrations', { full: true });
+  // Each person's own accounts, one button each, apart from the agency's integrations.
+  await run('agent', 'settings-my-connections', '/settings/connections', { full: true });
   await run('agent', 'whatsapp-inbox', '/whatsapp?n=34600111201');
   await run('admin', 'whatsapp-inbox-new-lead', '/whatsapp?n=34611222333');
   await run('admin', 'settings-document-templates', '/settings/document-templates', { full: true });
