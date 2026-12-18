@@ -25,6 +25,7 @@ import { OwnerReportModal } from './OwnerReport';
 import { ContactActions, FactsCard, NextStepCard, RecentActivity, SearchSummary, StageStepper, TopMatches } from './Overview';
 import { OBJECTS, useAgentName, useStages, type ContactDetail, type DuplicateMatch } from './shared';
 import { RecordComments } from '@/components/record-comments';
+import { SaveBar } from '@/components/save-bar';
 
 type Draft = Record<string, unknown>;
 
@@ -467,15 +468,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
         </SheetContent>
       </Sheet>
 
-      {dirty && !editing && (
-        <div className="save-bar">
-          <span>{tx('You have unsaved changes.', 'Tienes cambios sin guardar.')}</span>
-          <span className="spacer" />
-          <ErrorAlert error={save.error} />
-          <button className="btn ghost" onClick={() => setDraft({})}>{tx('Discard', 'Descartar')}</button>
-          <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
-        </div>
-      )}
+      <SaveBar show={dirty && !editing} onDiscard={() => setDraft({})} onSave={() => save.mutate()} pending={save.isPending} error={save.error ? <ErrorAlert error={save.error} /> : null} />
 
       {stageTarget && <StageModal object={object} c={c} target={stageTarget} onClose={() => setStageTarget(null)} onSaved={setSaved} />}
       {reporting && <OwnerReportModal ownerId={c.id} defaultLocale={c.preferredLanguage === 'en' ? 'en' : 'es'} canSend={c.permissions.edit} onClose={() => setReporting(false)} />}

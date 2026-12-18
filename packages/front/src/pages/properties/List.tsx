@@ -212,8 +212,7 @@ export function PropertiesPage() {
         placeholder={tx('Reference, title, complex or address', 'Referencia, título, urbanización o dirección')}
         active={active}
         onClear={clearFilters}
-        extra={
-          <>
+        sort={
           <SelectField
             className="w-auto min-w-0"
             value={filters.sort}
@@ -226,6 +225,9 @@ export function PropertiesPage() {
               { value: 'price_desc', label: tx('Price, high to low', 'Precio, de mayor a menor') },
             ]}
           />
+        }
+        extra={
+          <>
           <SavedViews page="properties" />
           <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && changeView(v as 'grid' | 'list')} className="bg-card">
             <ToggleGroupItem value="grid" aria-label={tx('Photos', 'Fotos')}><LayoutGridIcon /><span className="max-sm:sr-only">{tx('Photos', 'Fotos')}</span></ToggleGroupItem>

@@ -21,6 +21,7 @@ export function FilterBar({
   onClear,
   children,
   extra,
+  sort,
   className,
 }: {
   /** The search text as the page holds it. Leave out for a bar with filters only. */
@@ -33,6 +34,8 @@ export function FilterBar({
   children?: ReactNode;
   /** Controls that always stay in the row, also on phones (for example a sort order). */
   extra?: ReactNode;
+  /** The sort order: in the row on a computer, inside the filters sheet on a phone so the row never gets cut. */
+  sort?: ReactNode;
   className?: string;
 }) {
   const { tx } = useI18n();
@@ -67,7 +70,7 @@ export function FilterBar({
     </Button>
   );
   if (!children) {
-    return <div className={cn('mb-4 flex items-center gap-2', className)}>{box}{extra}</div>;
+    return <div className={cn('mb-4 flex items-center gap-2', className)}>{box}{sort}{extra}</div>;
   }
   if (mobile) {
     return (
@@ -86,7 +89,15 @@ export function FilterBar({
               <SheetTitle>{tx('Filters', 'Filtros')}</SheetTitle>
               <SheetDescription className="sr-only">{tx('Narrow down the list', 'Acota la lista')}</SheetDescription>
             </SheetHeader>
-            <div className="flex flex-col gap-3 overflow-y-auto px-4 [&>*]:w-full [&_[data-slot=select-trigger]]:w-full">{children}</div>
+            <div className="flex flex-col gap-3 overflow-y-auto px-4 [&>*]:w-full [&_[data-slot=select-trigger]]:w-full">
+              {sort && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium">{tx('Sort by', 'Ordenar por')}</span>
+                  {sort}
+                </div>
+              )}
+              {children}
+            </div>
             <SheetFooter className="flex-row gap-2">
               {onClear && (
                 <Button variant="outline" className="flex-1" disabled={!active} onClick={onClear}>
@@ -99,7 +110,7 @@ export function FilterBar({
             </SheetFooter>
           </SheetContent>
         </Sheet>
-        <div className="flex min-w-0 flex-1 justify-end">{extra}</div>
+        <div className="flex min-w-0 flex-1 justify-end gap-2">{extra}</div>
       </div>
     );
   }
@@ -128,7 +139,7 @@ export function FilterBar({
         </PopoverContent>
       </Popover>
       {clear}
-      {extra && <div className="ml-auto flex items-center gap-2">{extra}</div>}
+      {(sort || extra) && <div className="ml-auto flex items-center gap-2">{sort}{extra}</div>}
     </div>
   );
 }

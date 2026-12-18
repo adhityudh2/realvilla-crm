@@ -458,9 +458,8 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         placeholder={tx('Name, phone or email', 'Nombre, teléfono o email')}
         active={active}
         onClear={clearFilters}
-        extra={
-          <>
-          {view === 'list' && (
+        sort={
+          view === 'list' && (
             <SelectField
               size="default"
               className="w-auto min-w-0"
@@ -473,7 +472,10 @@ export function ContactsPage({ object }: { object: ContactObject }) {
                 { value: 'name', label: tx('Name', 'Nombre') },
               ]}
             />
-          )}
+          )
+        }
+        extra={
+          <>
           <SavedViews page={object === 'buyer' ? 'buyers' : 'owners'} />
           <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
             <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="max-sm:sr-only">{tx('List', 'Lista')}</span></ToggleGroupItem>

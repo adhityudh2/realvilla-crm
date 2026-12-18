@@ -23,6 +23,7 @@ import { formatPrice, useDirectory, useLabels } from '../properties/shared';
 import { RecordTasks } from '../work/shared';
 import { DealStageBadge, SPLIT_ROLE_LABELS, daysFromToday, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
 import { RecordComments } from '@/components/record-comments';
+import { SaveBar } from '@/components/save-bar';
 
 type Draft = Record<string, unknown>;
 
@@ -362,15 +363,7 @@ export function DealDetailPage() {
         </aside>
       </div>
 
-      {dirty && (
-        <div className="save-bar">
-          <span>{tx('You have unsaved changes.', 'Tienes cambios sin guardar.')}</span>
-          <span className="spacer" />
-          <ErrorAlert error={save.error} />
-          <button className="btn ghost" onClick={() => setDraft({})}>{tx('Discard', 'Descartar')}</button>
-          <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
-        </div>
-      )}
+      <SaveBar show={dirty} onDiscard={() => setDraft({})} onSave={() => save.mutate()} pending={save.isPending} error={save.error ? <ErrorAlert error={save.error} /> : null} />
 
       {confirmLost && (
         <Modal

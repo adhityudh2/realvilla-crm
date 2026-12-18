@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import type { ListItem, Metadata, OptionList, Stage, Tag } from '../../types';
 import { COLOR_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
+import { SaveBar } from '@/components/save-bar';
 
 export const useMetadata = () => useQuery({ queryKey: ['metadata'], queryFn: () => api.get<Metadata>('/metadata') });
 
@@ -155,13 +156,9 @@ export function PipelinesPage() {
           >
             {tx('Add stage', 'Añadir etapa')}
           </button>
-          <div className="row">
-            {dirty && <button className="btn ghost" onClick={() => setStages(pipeline.stages)}>{tx('Undo', 'Deshacer')}</button>}
-            <button className="btn primary" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{tx('Save pipeline', 'Guardar embudo')}</button>
-          </div>
         </div>
-        <div style={{ padding: '0 20px 16px' }}><ErrorAlert error={save.error} /></div>
       </div>
+      <SaveBar show={dirty} onDiscard={() => setStages(pipeline.stages)} onSave={() => save.mutate()} pending={save.isPending} saveLabel={tx('Save pipeline', 'Guardar embudo')} error={save.error ? <ErrorAlert error={save.error} /> : null} />
       {editing !== null && stages[editing] && (
         <StageModal
           stage={stages[editing]!}
@@ -269,12 +266,18 @@ export function ListsPage() {
       </div>
       <div className="card card-pad stack">
         <ItemsEditor items={items} onChange={setItems} blank={() => ({ labelEn: '', labelEs: '', isActive: true })} />
-        <ErrorAlert error={save.error ?? remove.error} />
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          {dirty && <button className="btn ghost" onClick={() => setItems(list.items)}>{tx('Undo', 'Deshacer')}</button>}
-          <button className="btn primary" disabled={!dirty || save.isPending || items.some((i) => !i.labelEn || !i.labelEs)} onClick={() => save.mutate()}>{tx('Save list', 'Guardar lista')}</button>
-        </div>
+        <ErrorAlert error={remove.error} />
       </div>
+      <SaveBar
+        show={dirty}
+        onDiscard={() => setItems(list.items)}
+        onSave={() => save.mutate()}
+        pending={save.isPending}
+        disabled={items.some((i) => !i.labelEn || !i.labelEs)}
+        note={items.some((i) => !i.labelEn || !i.labelEs) ? tx('Every item needs a name in both languages.', 'Cada elemento necesita nombre en los dos idiomas.') : null}
+        saveLabel={tx('Save list', 'Guardar lista')}
+        error={save.error ? <ErrorAlert error={save.error} /> : null}
+      />
       {creating && (
         <Modal title={tx('New list', 'Nueva lista')} onClose={() => setCreating(false)} footer={<button className="btn primary" form="new-list" disabled={create.isPending}>{tx('Create', 'Crear')}</button>}>
           <form id="new-list" className="stack" onSubmit={(e) => (e.preventDefault(), create.mutate())}>
@@ -315,11 +318,17 @@ export function TagsPage() {
       </div>
       <div className="card card-pad stack">
         <ItemsEditor items={tags} onChange={setTags} withColor blank={() => ({ labelEn: '', labelEs: '', color: 'gray', isActive: true })} />
-        <ErrorAlert error={save.error} />
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button className="btn primary" disabled={!dirty || save.isPending || tags.some((i) => !i.labelEn || !i.labelEs)} onClick={() => save.mutate()}>{tx('Save tags', 'Guardar etiquetas')}</button>
-        </div>
       </div>
+      <SaveBar
+        show={dirty}
+        onDiscard={() => setTags(meta.data!.tags)}
+        onSave={() => save.mutate()}
+        pending={save.isPending}
+        disabled={tags.some((i) => !i.labelEn || !i.labelEs)}
+        note={tags.some((i) => !i.labelEn || !i.labelEs) ? tx('Every tag needs a name in both languages.', 'Cada etiqueta necesita nombre en los dos idiomas.') : null}
+        saveLabel={tx('Save tags', 'Guardar etiquetas')}
+        error={save.error ? <ErrorAlert error={save.error} /> : null}
+      />
     </div>
   );
 }

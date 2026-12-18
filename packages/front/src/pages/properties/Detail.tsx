@@ -41,6 +41,7 @@ import {
   type WebsiteAttribute,
 } from './shared';
 import { RecordComments } from '@/components/record-comments';
+import { SaveBar } from '@/components/save-bar';
 
 type Draft = Record<string, unknown>;
 const NOT_IN_FORM = new Set(['reference', 'status', 'responsibleUserId', 'attributes', 'media']);
@@ -850,22 +851,20 @@ export function PropertyDetailPage() {
         </Tabs>
       </div>
 
-      {dirty && (
-        <div className="save-bar">
-          <span>{tx('You have unsaved changes.', 'Tienes cambios sin guardar.')}</span>
-          {p.websiteState !== 'none' && (
-            <span className="small">
-              {p.permissions.publish
-                ? tx('Saving updates the website too.', 'Al guardar también se actualiza la web.')
-                : tx('Saving sends the change to the website for review.', 'Al guardar el cambio se envía a la web para revisión.')}
-            </span>
-          )}
-          <span className="spacer" />
-          <ErrorAlert error={save.error} />
-          <button className="btn ghost" onClick={() => setDraft({})}>{tx('Discard', 'Descartar')}</button>
-          <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
-        </div>
-      )}
+      <SaveBar
+        show={dirty}
+        onDiscard={() => setDraft({})}
+        onSave={() => save.mutate()}
+        pending={save.isPending}
+        error={save.error ? <ErrorAlert error={save.error} /> : null}
+        note={
+          p.websiteState !== 'none'
+            ? p.permissions.publish
+              ? tx('Saving updates the website too.', 'Al guardar también se actualiza la web.')
+              : tx('Saving sends the change to the website for review.', 'Al guardar el cambio se envía a la web para revisión.')
+            : null
+        }
+      />
 
       <Sheet open={teamOpen} onOpenChange={setTeamOpen}>
         <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">

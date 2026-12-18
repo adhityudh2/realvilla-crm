@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { ACTION_LABELS, FIELD_ACCESS_LABELS, FLAG_LABELS, OBJECT_LABELS, PUBLISH_LABELS, SCOPE_LABELS, VISIBILITY_LABELS } from '../../labels';
 import type { Metadata, Role } from '../../types';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
+import { SaveBar } from '@/components/save-bar';
 
 /** Which actions make sense for each object; the rest are shown as "—". */
 const APPLIES: Partial<Record<ObjectKey, Action[]>> = {
@@ -79,6 +80,7 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
       toast(tx('Role saved. It applies at once.', 'Rol guardado. Se aplica al momento.'));
     },
   });
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const remove = useMutation({
     mutationFn: () => api.del(`/roles/${role.id}`),
     onSuccess: async () => {
@@ -99,15 +101,12 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
       <div className="card-pad stack">
         <div className="row between">
           <h2>{pick(draft.nameEn, draft.nameEs)}</h2>
-          <div className="row">
-            {!role.isSystem && (
-              <button className="btn small danger" onClick={() => remove.mutate()} disabled={remove.isPending}>{tx('Delete role', 'Eliminar rol')}</button>
-            )}
-            <button className="btn primary" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>{tx('Save changes', 'Guardar cambios')}</button>
-          </div>
+          {!role.isSystem && (
+            <button className="btn small ghost danger" onClick={() => setConfirmDelete(true)}>{tx('Delete role', 'Eliminar rol')}</button>
+          )}
         </div>
         {locked && <div className="alert info">{tx('The Super Admin can always do everything, so the agency can never lock itself out. Only the name and description can change.', 'El Super Admin siempre puede hacerlo todo, para que la agencia nunca se quede sin acceso. Solo se puede cambiar el nombre y la descripción.')}</div>}
-        <ErrorAlert error={save.error ?? remove.error} />
+        <ErrorAlert error={remove.error} />
         <div className="grid2">
           <Field label={tx('Name in English', 'Nombre en inglés')}><input className="input" value={draft.nameEn} onChange={(e) => setDraft({ ...draft, nameEn: e.target.value })} /></Field>
           <Field label={tx('Name in Spanish', 'Nombre en español')}><input className="input" value={draft.nameEs} onChange={(e) => setDraft({ ...draft, nameEs: e.target.value })} /></Field>
@@ -215,6 +214,17 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
             ))}
           </div>
         </div>
+      )}
+      <SaveBar show={dirty} onDiscard={() => setDraft(role)} onSave={() => save.mutate()} pending={save.isPending} saveLabel={tx('Save changes', 'Guardar cambios')} error={save.error ? <ErrorAlert error={save.error} /> : null} />
+      {confirmDelete && (
+        <Modal
+          title={tx('Delete this role?', '¿Eliminar este rol?')}
+          onClose={() => setConfirmDelete(false)}
+          footer={<button className="btn danger solid" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Delete', 'Eliminar')}</button>}
+        >
+          <p>{tx(`“${pick(draft.nameEn, draft.nameEs)}” will be deleted. People with this role must get another one first.`, `«${pick(draft.nameEn, draft.nameEs)}» se eliminará. Las personas con este rol deben tener otro antes.`)}</p>
+          <ErrorAlert error={remove.error} />
+        </Modal>
       )}
     </div>
   );
