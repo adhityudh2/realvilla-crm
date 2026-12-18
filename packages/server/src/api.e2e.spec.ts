@@ -239,6 +239,37 @@ describe('Phase 0 API', () => {
     agentCookie = res.headers['set-cookie'] as unknown as string[];
   });
 
+  it('turns on two-factor by emailed code and asks for a fresh code at sign-in', async () => {
+    const lastCode = () => {
+      const msg = [...mail.outbox].reverse().find((m) => m.to === 'ana@example.com');
+      const match = msg?.text.match(/(\d{3}) (\d{3})/);
+      if (!match) throw new Error('no code mailed');
+      return match[1] + match[2];
+    };
+    const start = await http().post('/api/auth/two-factor/email/start').set(H).set('Cookie', agentCookie).expect(200);
+    expect(start.body.emailHint).toBe('an***@example.com');
+    await http().post('/api/auth/two-factor/email/confirm').set(H).set('Cookie', agentCookie).send({ code: '000000' }).expect(400);
+    const on = await http().post('/api/auth/two-factor/email/confirm').set(H).set('Cookie', agentCookie).send({ code: lastCode() }).expect(200);
+    expect(on.body.recoveryCodes).toHaveLength(8);
+
+    const login = await http().post('/api/auth/login').set(H).send({ email: 'ana@example.com', password: 'Another-house-77' }).expect(200);
+    expect(login.body).toMatchObject({ next: 'two_factor', method: 'email', emailHint: 'an***@example.com' });
+    // Asking again straight away is refused, so a code cannot be requested in a loop.
+    await http().post('/api/auth/two-factor/resend').set(H).send({ challengeToken: login.body.challengeToken }).expect(400);
+    await http().post('/api/auth/two-factor/verify').set(H).send({ challengeToken: login.body.challengeToken, code: '111111' }).expect(401);
+    const ok = await http().post('/api/auth/two-factor/verify').set(H).send({ challengeToken: login.body.challengeToken, code: lastCode() }).expect(200);
+    expect(ok.body.next).toBe('done');
+    agentCookie = ok.headers['set-cookie'] as unknown as string[];
+    const me = await http().get('/api/auth/me').set('Cookie', agentCookie).expect(200);
+    expect(me.body.user.twoFactorMethod).toBe('email');
+    // Email is already the method, so starting it again is refused; moving to an app is allowed.
+    await http().post('/api/auth/two-factor/email/start').set(H).set('Cookie', agentCookie).expect(400);
+    const app = await http().post('/api/auth/two-factor/setup/start').set(H).set('Cookie', agentCookie).expect(200);
+    expect(app.body.qrDataUrl).toMatch(/^data:image/);
+
+    await http().post('/api/auth/two-factor/disable').set(H).set('Cookie', agentCookie).send({ password: 'Another-house-77' }).expect(200);
+  });
+
   it('never leaves the agency without an active Super Admin', async () => {
     const users = await http().get('/api/users').set('Cookie', adminCookie).expect(200);
     const luis = users.body.find((u: { email: string }) => u.email === 'luis@example.com');

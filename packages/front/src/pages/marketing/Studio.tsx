@@ -15,6 +15,8 @@ import {
   type TemplateTheme,
 } from '@realvilla/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Segmented, SelectField } from '@/components/select-field';
+import { MARKETING_KIND_ICON, THEME_ICON } from './icons';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, useToast } from '../../ui';
@@ -220,42 +222,43 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
             </div>
             <label className="field">
               <span>{tx('Template', 'Plantilla')}</span>
-              <select className="input" value={template?.id ?? ''} onChange={(e) => setTemplateId(e.target.value)}>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.scope === 'personal' ? ` (${tx('mine', 'mía')})` : ''}
-                  </option>
-                ))}
-              </select>
+              <SelectField
+                value={template?.id ?? ''}
+                onChange={setTemplateId}
+                placeholder={tx('Choose a template', 'Elige una plantilla')}
+                options={templates.map((t) => ({
+                  value: t.id,
+                  label: t.name,
+                  icon: MARKETING_KIND_ICON[t.kind],
+                  description: `${pick(THEME_HEADLINES[t.theme].en, THEME_HEADLINES[t.theme].es)} · ${t.scope === 'personal' ? tx('only me', 'solo yo') : tx('whole agency', 'toda la agencia')}`,
+                }))}
+              />
             </label>
             {!template && <p className="small muted">{tx('There is no template of this kind yet.', 'Aún no hay plantillas de este tipo.')}</p>}
             {template && kind === 'social' && (
               <label className="field">
                 <span>{tx('Size', 'Tamaño')}</span>
-                <select className="input" value={format} onChange={(e) => setFormat(e.target.value as MarketingFormat)}>
-                  {template.formats.map((fm) => (
-                    <option key={fm} value={fm}>
-                      {formatLabel(fm)} · {MARKETING_FORMATS[fm].width}×{MARKETING_FORMATS[fm].height}
-                    </option>
-                  ))}
-                </select>
+                <SelectField
+                  value={format}
+                  onChange={(v) => setFormat(v as MarketingFormat)}
+                  options={template.formats.map((fm) => ({
+                    value: fm,
+                    label: formatLabel(fm),
+                    description: `${MARKETING_FORMATS[fm].width}×${MARKETING_FORMATS[fm].height}`,
+                    icon: <span className="block rounded-[2px] border-2 border-current" style={{ width: 14 * Math.min(1, MARKETING_FORMATS[fm].width / MARKETING_FORMATS[fm].height), height: 14 * Math.min(1, MARKETING_FORMATS[fm].height / MARKETING_FORMATS[fm].width) }} />,
+                  }))}
+                />
               </label>
             )}
             <div className="grid2" style={{ gap: 10 }}>
               <label className="field">
                 <span>{tx('Language', 'Idioma')}</span>
-                <select className="input" value={locale} onChange={(e) => setLocale(e.target.value as 'en' | 'es')}>
-                  <option value="es">Español</option>
-                  <option value="en">English</option>
-                </select>
+                <Segmented value={locale} onChange={setLocale} options={[{ value: 'es' as const, label: '🇪🇸 Español' }, { value: 'en' as const, label: '🇬🇧 English' }]} />
               </label>
               {kind === 'social' && (
                 <label className="field">
                   <span>{tx('Design', 'Diseño')}</span>
-                  <select className="input" value={layout} onChange={(e) => setLayout(e.target.value as TemplateLayout)}>
-                    {TEMPLATE_LAYOUTS.map((l) => <option key={l} value={l}>{pick(LAYOUT_LABELS[l].en, LAYOUT_LABELS[l].es)}</option>)}
-                  </select>
+                  <SelectField value={layout} onChange={(v) => setLayout(v as TemplateLayout)} options={TEMPLATE_LAYOUTS.map((l) => ({ value: l, label: pick(LAYOUT_LABELS[l].en, LAYOUT_LABELS[l].es) }))} />
                 </label>
               )}
             </div>
@@ -263,9 +266,7 @@ export function Studio({ propertyId, kind: startKind = 'social', onClose }: Stud
               <div className="grid2" style={{ gap: 10 }}>
                 <label className="field">
                   <span>{tx('Message', 'Mensaje')}</span>
-                  <select className="input" value={theme} onChange={(e) => setTheme(e.target.value as TemplateTheme)}>
-                    {TEMPLATE_THEMES.map((th) => <option key={th} value={th}>{pick(THEME_HEADLINES[th].en, THEME_HEADLINES[th].es)}</option>)}
-                  </select>
+                  <SelectField value={theme} onChange={(v) => setTheme(v as TemplateTheme)} options={TEMPLATE_THEMES.map((th) => ({ value: th, label: pick(THEME_HEADLINES[th].en, THEME_HEADLINES[th].es), icon: THEME_ICON[th] }))} />
                 </label>
                 <label className="field">
                   <span>{tx('Own headline', 'Titular propio')}</span>

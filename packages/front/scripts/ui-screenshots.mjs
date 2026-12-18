@@ -56,12 +56,12 @@ async function fillDemo() {
 
   console.log('Adding made-up buyers and owners…');
   const buyers = [
-    ['agent', { firstName: 'Ana', lastName: 'Martín', phone: '+34 600 111 201', email: 'ana.martin@example.com', stage: 'actively_searching', leadSource: 'website_enquiry', maxBudget: 420000, preferredLanguage: 'es' }],
-    ['agent', { firstName: 'James', lastName: 'Whitfield', phone: '+44 7700 900111', email: 'james.w@example.com', stage: 'qualified', leadSource: 'portal', maxBudget: 650000, preferredLanguage: 'en' }],
+    ['agent', { firstName: 'Ana', lastName: 'Martín', phone: '+34 600 111 201', email: 'ana.martin@example.com', stage: 'actively_searching', leadSource: 'website_enquiry', buyerType: 'first_home', needsFinancing: true, maxBudget: 420000, preferredLanguage: 'es' }],
+    ['agent', { firstName: 'James', lastName: 'Whitfield', phone: '+44 7700 900111', email: 'james.w@example.com', stage: 'qualified', leadSource: 'portal', buyerType: 'second_home', maxBudget: 650000, preferredLanguage: 'en' }],
     ['agent', { firstName: 'Sofía', lastName: 'Hernández', phone: '+34 600 111 203', email: 'sofia.h@example.com', stage: 'pending_qualification', leadSource: 'website_contact', maxBudget: 250000, preferredLanguage: 'es' }],
-    ['agent2', { firstName: 'Bruno', lastName: 'Keller', phone: '+49 151 0000 1111', email: 'b.keller@example.com', stage: 'negotiating', leadSource: 'referral', maxBudget: 900000, preferredLanguage: 'en' }],
+    ['agent2', { firstName: 'Bruno', lastName: 'Keller', phone: '+49 151 0000 1111', email: 'b.keller@example.com', stage: 'negotiating', leadSource: 'referral', buyerType: 'investor', needsFinancing: false, maxBudget: 900000, preferredLanguage: 'en' }],
     ['agent2', { firstName: 'Elena', lastName: 'Castro', phone: '+34 600 111 205', email: 'elena.c@example.com', stage: 'new_lead', leadSource: 'whatsapp', maxBudget: 180000, preferredLanguage: 'es' }],
-    ['manager', { firstName: 'Diego', lastName: 'Morales', phone: '+34 600 111 206', email: 'diego.m@example.com', stage: 'financially_assessed', leadSource: 'walk_in', maxBudget: 350000, preferredLanguage: 'es' }],
+    ['manager', { firstName: 'Diego', lastName: 'Morales', phone: '+34 600 111 206', email: 'diego.m@example.com', stage: 'financially_assessed', leadSource: 'walk_in', buyerType: 'relocation', needsFinancing: true, maxBudget: 350000, preferredLanguage: 'es' }],
   ];
   const buyerIds = {};
   for (const [who, values] of buyers) {
@@ -77,9 +77,9 @@ async function fillDemo() {
     }
   }
   const owners = [
-    ['agent', { firstName: 'Carmen', lastName: 'Delgado', phone: '+34 600 222 301', email: 'carmen.d@example.com', stage: 'valuation_scheduled', leadSource: 'website_valuation' }],
-    ['agent', { firstName: 'Peter', lastName: 'Lindqvist', phone: '+46 70 000 0000', email: 'peter.l@example.com', stage: 'on_market', leadSource: 'referral' }],
-    ['manager', { firstName: 'Rosa', lastName: 'Expósito', phone: '+34 600 222 303', email: 'rosa.e@example.com', stage: 'proposal_sent', leadSource: 'phone' }],
+    ['agent', { firstName: 'Carmen', lastName: 'Delgado', phone: '+34 600 222 301', email: 'carmen.d@example.com', stage: 'valuation_scheduled', leadSource: 'website_valuation', valuationAddress: 'Calle La Hoya 12, Adeje' }],
+    ['agent', { firstName: 'Peter', lastName: 'Lindqvist', phone: '+46 70 000 0000', email: 'peter.l@example.com', stage: 'on_market', leadSource: 'referral', valuationAddress: 'Avenida de Suecia 5, Arona', agreementType: 'exclusive', feeType: 'percentage', feeValue: 5, agreementStart: ymd(day(-30)) }],
+    ['manager', { firstName: 'Rosa', lastName: 'Expósito', phone: '+34 600 222 303', email: 'rosa.e@example.com', stage: 'proposal_sent', leadSource: 'phone', valuationAddress: 'Calle San Telmo 3, Puerto de la Cruz' }],
   ];
   const ownerIds = {};
   for (const [who, values] of owners) {

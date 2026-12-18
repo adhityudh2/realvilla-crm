@@ -4,6 +4,8 @@ import { ApiError } from '../../api';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../ui';
 import { PropertyImage } from './shared';
+import { ImagesIcon, Rotate3dIcon } from 'lucide-react';
+import { Segmented } from '@/components/select-field';
 
 const newKey = () => Math.random().toString(36).slice(2, 14);
 
@@ -109,10 +111,17 @@ export function MediaEditor({ value, onChange, disabled }: { value: PropertyMedi
             <div className="row" style={{ flex: 1 }}>
               <input className="input" value={g.titleEn} placeholder={tx('Group title (English)', 'Título del grupo (inglés)')} onChange={(e) => setGroup(g.key, { titleEn: e.target.value })} disabled={disabled} />
               <input className="input" value={g.titleEs} placeholder={tx('Group title (Spanish)', 'Título del grupo (español)')} onChange={(e) => setGroup(g.key, { titleEs: e.target.value })} disabled={disabled} />
-              <select className="input" value={g.type} onChange={(e) => setGroup(g.key, { type: e.target.value as MediaGroup['type'] })} disabled={disabled} style={{ width: 'auto' }}>
-                <option value="regular">{tx('Photos and videos', 'Fotos y vídeos')}</option>
-                <option value="virtualTour">{tx('Virtual tour', 'Visita virtual')}</option>
-              </select>
+              <Segmented
+                size="sm"
+                className="shrink-0"
+                disabled={disabled}
+                value={g.type}
+                onChange={(v) => setGroup(g.key, { type: v })}
+                options={[
+                  { value: 'regular' as MediaGroup['type'], label: tx('Photos and videos', 'Fotos y vídeos'), icon: <ImagesIcon /> },
+                  { value: 'virtualTour' as MediaGroup['type'], label: tx('Virtual tour', 'Visita virtual'), icon: <Rotate3dIcon /> },
+                ]}
+              />
             </div>
             {!disabled && (
               <div className="row">

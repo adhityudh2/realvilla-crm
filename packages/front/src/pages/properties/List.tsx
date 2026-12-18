@@ -9,6 +9,7 @@ import { PageHeader, PageMenu } from '@/components/page-header';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { downloadCsv, fetchAllPages } from '@/lib/csv';
 import { SelectField } from '@/components/select-field';
+import { useOptions } from '@/components/list-options';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -22,9 +23,9 @@ import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 const PAGE_SIZE = 24;
 
 function NewPropertyModal({ onClose }: { onClose: () => void }) {
-  const { tx, pick } = useI18n();
+  const { tx } = useI18n();
   const navigate = useNavigate();
-  const labels = useLabels();
+  const opts = useOptions();
   const [form, setForm] = useState({ titleEn: '', titleEs: '', propertyType: '', municipality: '', price: '' });
   const m = useMutation({
     mutationFn: () =>
@@ -51,16 +52,10 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
         <Field label={tx('Title (Spanish)', 'Título (español)')}><input className="input" value={form.titleEs} onChange={(e) => setForm({ ...form, titleEs: e.target.value })} /></Field>
         <div className="grid2">
           <Field label={tx('Property type', 'Tipo de inmueble')}>
-            <select className="input" value={form.propertyType} onChange={(e) => setForm({ ...form, propertyType: e.target.value })}>
-              <option value="">—</option>
-              {labels.list('property_types').filter((i) => i.isActive).map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)}
-            </select>
+            <SelectField value={form.propertyType} onChange={(v) => setForm({ ...form, propertyType: v })} emptyLabel="—" placeholder={tx('Choose a type', 'Elige un tipo')} options={opts.list('property_types', form.propertyType)} />
           </Field>
           <Field label={tx('Municipality', 'Municipio')}>
-            <select className="input" value={form.municipality} onChange={(e) => setForm({ ...form, municipality: e.target.value })}>
-              <option value="">—</option>
-              {labels.list('municipalities').filter((i) => i.isActive).map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)}
-            </select>
+            <SelectField value={form.municipality} onChange={(v) => setForm({ ...form, municipality: v })} emptyLabel="—" placeholder={tx('Choose a municipality', 'Elige un municipio')} searchable options={opts.list('municipalities', form.municipality)} />
           </Field>
         </div>
         <Field label={tx('Price (€)', 'Precio (€)')}><input className="input" type="number" min={0} step={1000} value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>

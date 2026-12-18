@@ -21,6 +21,7 @@ export interface User {
   status: 'invited' | 'active' | 'deactivated';
   roleId: string;
   totpEnabled: boolean;
+  twoFactorMethod?: 'totp' | 'email';
   lastLoginAt: string | null;
   deactivatedAt: string | null;
   avatarColor: string;
@@ -57,7 +58,10 @@ export interface Me {
   agency: Pick<AgencySettings, 'agencyName' | 'colleagueVisibility' | 'defaultLocale' | 'timeZone' | 'currency'>;
 }
 
-export type LoginResult = { next: 'done'; recoveryCodes?: string[] } | { next: 'two_factor' | 'two_factor_setup'; challengeToken: string };
+export type LoginResult =
+  | { next: 'done'; recoveryCodes?: string[] }
+  | { next: 'two_factor'; challengeToken: string; method?: 'totp' | 'email'; emailHint?: string }
+  | { next: 'two_factor_setup'; challengeToken: string };
 
 export interface ObjectMeta {
   key: ObjectKey;

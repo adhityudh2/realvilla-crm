@@ -73,6 +73,47 @@ export class AuthController {
     return { next: 'done', recoveryCodes };
   }
 
+  /** A fresh emailed code while signing in. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('two-factor/resend')
+  @HttpCode(200)
+  resendCode(@Body(new ZodPipe(challengeOnlySchema)) body: z.infer<typeof challengeOnlySchema>) {
+    return this.auth.resendChallengeCode(body.challengeToken);
+  }
+
+  /** Email setup during sign-in, for roles that require two-factor. */
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('two-factor/challenge-setup/email/start')
+  @HttpCode(200)
+  challengeEmailStart(@Body(new ZodPipe(challengeOnlySchema)) body: z.infer<typeof challengeOnlySchema>) {
+    return this.auth.startEmailSetupFromChallenge(body.challengeToken);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('two-factor/challenge-setup/email/confirm')
+  @HttpCode(200)
+  async challengeEmailConfirm(@Body(new ZodPipe(challengeSchema)) body: z.infer<typeof challengeSchema>, @Meta() meta: RequestMeta, @Res({ passthrough: true }) res: Response) {
+    const { session, recoveryCodes } = await this.auth.confirmEmailSetupFromChallenge(body.challengeToken, body.code, meta);
+    this.finish(res, session);
+    return { next: 'done', recoveryCodes };
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('two-factor/email/start')
+  @HttpCode(200)
+  emailStart(@Auth() auth: AuthState) {
+    return this.auth.startEmailTwoFactor(auth.user);
+  }
+
+  @Post('two-factor/email/confirm')
+  @HttpCode(200)
+  async emailConfirm(@Auth() auth: AuthState, @Body(new ZodPipe(codeSchema)) body: z.infer<typeof codeSchema>, @Meta() meta: RequestMeta) {
+    return { recoveryCodes: await this.auth.confirmEmailTwoFactor(auth.user.id, body.code, meta) };
+  }
+
   @Post('two-factor/setup/start')
   @HttpCode(200)
   setupStart(@Auth() auth: AuthState) {

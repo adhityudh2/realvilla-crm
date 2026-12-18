@@ -196,6 +196,17 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(ok.body.record.contactedAt).toBeTruthy();
   });
 
+  it('asks for the details of every stage on the way, so a buyer cannot skip to Purchased', async () => {
+    // maxBudget was given when the buyer was added; the rest belongs to the stages before Purchased.
+    const skip = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'purchased' }).expect(400);
+    expect(skip.body.code).toBe('REQUIRED_FIELDS');
+    expect(skip.body.fields).toEqual(['leadSource', 'buyerType', 'needsFinancing', 'privacyAcceptedAt']);
+    const qualified = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'qualified', leadSource: 'referral', buyerType: 'second_home' }).expect(200);
+    expect(qualified.body.record.stage).toBe('qualified');
+    // Back to where it was, for the tests that follow.
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'pending_qualification' }).expect(200);
+  });
+
   it('logs calls on the timeline and keeps consent with its wording', async () => {
     await as('agent').post(`/api/contacts/buyers/${buyerId}/timeline`, { type: 'call', body: 'Wants 3 bedrooms' }).expect(201);
     await as('agent').post(`/api/contacts/buyers/${buyerId}/timeline`, { type: 'call', body: 'Later', occurredAt: new Date(Date.now() + 86_400_000).toISOString() }).expect(400);

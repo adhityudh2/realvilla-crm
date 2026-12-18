@@ -32,6 +32,7 @@ import {
   normalizePhone,
   recordVisibility,
   scopeOf,
+  stageRequiredFields,
 } from '@realvilla/shared';
 import { Brackets, DataSource, EntityManager, In, Repository, SelectQueryBuilder } from 'typeorm';
 import type { AuthState, RequestMeta } from '../../common/request-context';
@@ -574,7 +575,9 @@ export class ContactsService {
     if (stage.kind === 'paused' && object === 'buyer' && changing && !(r as Buyer).onHoldUntil) {
       throw new BadRequestException({ code: 'REQUIRED_FIELDS', message: 'Set the date to follow up before putting the buyer on hold.', fields: ['onHoldUntil'] });
     }
-    const missing = stage.requiredFields.filter((f) => isEmpty((r as any)[f] ?? r.custom?.[f]));
+    // Checked when the stage changes, with the fields the stages before it ask for too, so a stage cannot be skipped
+    // past its details. Editing a record that is already in a stage is never blocked by a rule added later.
+    const missing = changing ? stageRequiredFields(stages, key).filter((f) => isEmpty((r as any)[f] ?? r.custom?.[f])) : [];
     if (missing.length) {
       throw new BadRequestException({ code: 'REQUIRED_FIELDS', message: `Fill in ${missing.join(', ')} before moving to ${stage.labelEn}.`, fields: missing });
     }

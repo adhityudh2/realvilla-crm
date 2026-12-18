@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CALENDAR_PROVIDER_NAMES, type CalendarConnectionView, type CalendarProvider } from '@realvilla/shared';
 import { useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useSession } from '../../auth';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
-import { ErrorAlert, useToast } from '../../ui';
+import { ErrorAlert, Loading, useToast } from '../../ui';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { CalendarDaysIcon, RefreshCwIcon } from 'lucide-react';
+import { CalendarDaysIcon, CalendarOffIcon, PlugIcon, RefreshCwIcon } from 'lucide-react';
 import { SettingsSection } from './Layout';
 
 interface Mine {
@@ -28,6 +29,7 @@ export function CalendarCard() {
   const { tx, formatDate } = useI18n();
   const toast = useToast();
   const qc = useQueryClient();
+  const manage = useSession().flag('settings.manage');
   const [params, setParams] = useSearchParams();
   const q = useQuery({ queryKey: ['calendar-sync'], queryFn: () => api.get<Mine>('/calendar-sync') });
   const refresh = () => qc.invalidateQueries({ queryKey: ['calendar-sync'] });
@@ -49,7 +51,50 @@ export function CalendarCard() {
   }, [result]);
 
   const data = q.data;
-  if (!data || (!data.available.length && !data.connections.length)) return null;
+  if (q.isLoading) return <Loading />;
+  if (!data) return <ErrorAlert error={q.error} />;
+  if (!data.available.length && !data.connections.length) {
+    return (
+      <SettingsSection
+        title={tx('Your calendar', 'Tu calendario')}
+        description={tx('Copy your CRM appointments to your own Google or Outlook calendar and see your other events here as busy.', 'Copia tus citas del CRM a tu propio calendario de Google u Outlook y ve aquí tus otros eventos como ocupado.')}
+      >
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-8 text-center">
+          <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground"><CalendarOffIcon className="size-5" /></span>
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">{tx('Calendar sync is not switched on yet', 'La sincronización de calendario aún no está activada')}</p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              {manage
+                ? tx(
+                    'Google Calendar and Outlook first need the agency’s app keys in Settings, Integrations. After that, each person connects their own calendar here in one click.',
+                    'Google Calendar y Outlook necesitan antes las claves de la app de la agencia en Ajustes, Integraciones. Después, cada persona conecta aquí su propio calendario con un clic.',
+                  )
+                : tx(
+                    'An admin has to switch on Google Calendar or Outlook in Settings, Integrations first. Your appointments still show in the CRM calendar meanwhile.',
+                    'Un administrador tiene que activar antes Google Calendar u Outlook en Ajustes, Integraciones. Mientras tanto tus citas siguen en el calendario del CRM.',
+                  )}
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {manage && (
+              <Button asChild>
+                <Link to="/settings/integrations">
+                  <PlugIcon />
+                  {tx('Set up in Integrations', 'Configurar en Integraciones')}
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <Link to="/calendar">
+                <CalendarDaysIcon />
+                {tx('Open the CRM calendar', 'Abrir el calendario del CRM')}
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </SettingsSection>
+    );
+  }
   const providers = [...new Set<CalendarProvider>([...data.available, ...data.connections.map((c) => c.provider)])];
   return (
     <SettingsSection

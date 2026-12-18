@@ -8,10 +8,9 @@ import {
   canDo,
   displayName,
   emptySearchCriteria,
-  websitePath,
 } from '@realvilla/shared';
 import { DataSource, EntityManager, In } from 'typeorm';
-import { websiteBase } from '../../config/env';
+import { listingUrl, noLinkReason } from '../../config/env';
 import type { AuthState, RequestMeta } from '../../common/request-context';
 import { Buyer, BuyerPropertyMatch, Property, User, WebsiteAttribute } from '../../entities';
 import { AuditService } from '../audit/audit.service';
@@ -327,7 +326,7 @@ export class MatchingService {
     const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n));
     const lines = props.map((p) => {
       const title = (es ? p.titleEs || p.titleEn : p.titleEn || p.titleEs) || p.reference;
-      const url = p.websiteState === 'published' && websiteBase() ? `${websiteBase()}${websitePath(p.reference, locale)}` : '';
+      const url = listingUrl(p, locale) ?? '';
       return `• ${p.reference} · ${title}${p.price != null ? ` · ${money(p.price)}` : ''}${url ? `\n  ${url}` : ''}`;
     });
     const hello = es ? `Hola ${buyer.firstName},` : `Hello ${buyer.firstName},`;
@@ -338,7 +337,9 @@ export class MatchingService {
     const sign = agent ? `\n${displayName(agent)}\nREALVILLA` : '\nREALVILLA';
     const text = `${hello}\n\n${intro}\n\n${lines.join('\n')}\n\n${outro}\n${sign}`;
     const subject = es ? `Inmuebles para ti · REALVILLA` : `Properties for you · REALVILLA`;
-    return { subject, text };
+    // Listings that go without a link, so the agent knows before sending.
+    const unlinked = props.filter((p) => !listingUrl(p, locale)).map((p) => ({ reference: p.reference, reason: noLinkReason(p) }));
+    return { subject, text, unlinked };
   }
 
   /** The message as it would go to the buyer, for the agent to read and edit first. */

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NOTIFICATION_GROUPS } from '@realvilla/shared';
-import { CameraIcon, LaptopIcon, LogOutIcon, MonitorIcon, MoonIcon, SmartphoneIcon, SunIcon, Trash2Icon } from 'lucide-react';
+import { CameraIcon, LaptopIcon, LogOutIcon, MailIcon, MonitorIcon, MoonIcon, SmartphoneIcon, SunIcon, Trash2Icon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
@@ -18,6 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from '../../components/ui/toggle-group';
 import { useI18n } from '../../i18n';
 import { useTheme, type ThemeMode } from '../../theme';
 import type { Locale } from '../../types';
+import { cn } from '../../lib/utils';
 import { Avatar, ErrorAlert, Modal, useToast } from '../../ui';
 import { CalendarCard } from './CalendarCard';
 
@@ -279,20 +280,24 @@ function PasswordCard() {
 function TwoFactorCard() {
   const { me, refresh } = useSession();
   const { tx } = useI18n();
+  const [mode, setMode] = useState<'email' | 'totp' | null>(null);
   const [setup, setSetup] = useState<{ secret: string; qrDataUrl: string } | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
   const [disabling, setDisabling] = useState(false);
   const [password, setPassword] = useState('');
-  const start = useMutation({ mutationFn: () => api.post<{ secret: string; qrDataUrl: string }>('/auth/two-factor/setup/start'), onSuccess: setSetup });
+  const close = () => (setMode(null), setSetup(null), setHint(null), setCode(''));
+  const done = async (r: { recoveryCodes: string[] }) => {
+    close();
+    setCodes(r.recoveryCodes);
+    await refresh();
+  };
+  const startApp = useMutation({ mutationFn: () => api.post<{ secret: string; qrDataUrl: string }>('/auth/two-factor/setup/start'), onSuccess: (r) => (setMode('totp'), setSetup(r)) });
+  const startEmail = useMutation({ mutationFn: () => api.post<{ emailHint: string }>('/auth/two-factor/email/start'), onSuccess: (r) => (setMode('email'), setHint(r.emailHint)) });
   const confirm = useMutation({
-    mutationFn: () => api.post<{ recoveryCodes: string[] }>('/auth/two-factor/setup/confirm', { code }),
-    onSuccess: async (r) => {
-      setSetup(null);
-      setCode('');
-      setCodes(r.recoveryCodes);
-      await refresh();
-    },
+    mutationFn: () => api.post<{ recoveryCodes: string[] }>(mode === 'email' ? '/auth/two-factor/email/confirm' : '/auth/two-factor/setup/confirm', { code }),
+    onSuccess: done,
   });
   const disable = useMutation({
     mutationFn: () => api.post('/auth/two-factor/disable', { password }),
@@ -303,6 +308,12 @@ function TwoFactorCard() {
     },
   });
   const on = me!.user.totpEnabled;
+  const method = me!.user.twoFactorMethod ?? 'totp';
+  const busy = startApp.isPending || startEmail.isPending;
+  const methods = [
+    { key: 'email' as const, icon: <MailIcon />, title: tx('Code by email', 'Código por email'), text: tx('A 6-digit code to your email at each sign-in. Nothing to install.', 'Un código de 6 dígitos a tu email en cada inicio de sesión. Sin instalar nada.'), go: () => startEmail.mutate() },
+    { key: 'totp' as const, icon: <SmartphoneIcon />, title: tx('Authenticator app', 'App de autenticación'), text: tx('Google Authenticator, Microsoft Authenticator or 1Password on your phone.', 'Google Authenticator, Microsoft Authenticator o 1Password en tu móvil.'), go: () => startApp.mutate() },
+  ];
   return (
     <Card>
       <CardHeader>
@@ -310,45 +321,72 @@ function TwoFactorCard() {
           {tx('Two-step sign-in', 'Verificación en dos pasos')}
           <Badge variant={on ? 'secondary' : 'outline'} className={on ? 'text-success' : 'text-warning'}>{on ? tx('On', 'Activada') : tx('Off', 'Desactivada')}</Badge>
         </CardTitle>
-        <CardDescription>{tx('A 6-digit code from an authenticator app on your phone, asked after your password.', 'Un código de 6 dígitos de una app de autenticación en tu móvil, que se pide después de la contraseña.')}</CardDescription>
-        {!on && !setup && (
-          <CardAction>
-            <Button size="sm" onClick={() => start.mutate()} disabled={start.isPending}>{tx('Turn on', 'Activar')}</Button>
-          </CardAction>
-        )}
-        {on && !me!.role.requireTwoFactor && (
+        <CardDescription>{tx('After your password, a 6-digit code proves it is really you.', 'Después de la contraseña, un código de 6 dígitos demuestra que eres tú.')}</CardDescription>
+        {on && !me!.role.requireTwoFactor && !mode && (
           <CardAction>
             <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDisabling(true)}>{tx('Turn off', 'Desactivar')}</Button>
           </CardAction>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {on && me!.role.requireTwoFactor && <p className="text-sm text-muted-foreground">{tx('Your role requires it, so it stays on.', 'Tu rol lo exige, así que se mantiene activada.')}</p>}
         {codes && (
           <div className="flex flex-col gap-3">
-            <Alert><AlertDescription>{tx('Save these recovery codes. Each one works once if you lose your phone. They will not be shown again.', 'Guarda estos códigos de recuperación. Cada uno sirve una vez si pierdes el móvil. No se volverán a mostrar.')}</AlertDescription></Alert>
+            <Alert><AlertDescription>{tx('Save these recovery codes. Each one lets you in once if you cannot get a code. They will not be shown again.', 'Guarda estos códigos de recuperación. Cada uno te deja entrar una vez si no puedes recibir un código. No se volverán a mostrar.')}</AlertDescription></Alert>
             <div className="codes">{codes.map((c) => <span key={c}>{c}</span>)}</div>
             <div><Button size="sm" variant="outline" onClick={() => setCodes(null)}>{tx('I saved them', 'Ya los he guardado')}</Button></div>
           </div>
         )}
-        <ErrorAlert error={start.error} />
-        {setup && (
+        {!mode && (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {methods.map((m) => {
+              const current = on && method === m.key;
+              return (
+                <div key={m.key} className={cn('flex items-start gap-3 rounded-lg border p-3', current && 'border-primary/40 bg-primary/5')}>
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4">{m.icon}</span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      {m.title}
+                      {m.key === 'email' && !current && <Badge variant="outline">{tx('Recommended', 'Recomendado')}</Badge>}
+                      {current && <Badge variant="success">{tx('In use', 'En uso')}</Badge>}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{m.text}</span>
+                    {!current && (
+                      <Button size="sm" variant={on ? 'outline' : 'default'} className="mt-1 self-start" disabled={busy} onClick={m.go}>
+                        {on ? tx('Switch to this', 'Cambiar a este') : tx('Turn on', 'Activar')}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {on && me!.role.requireTwoFactor && !mode && <p className="text-sm text-muted-foreground">{tx('Your role requires it, so it stays on. You can still change how you get the code.', 'Tu rol lo exige, así que se mantiene activada. Puedes cambiar cómo recibes el código.')}</p>}
+        <ErrorAlert error={startApp.error ?? startEmail.error} />
+        {mode && (
           <form className="flex flex-col items-start gap-4 sm:flex-row" onSubmit={(e) => (e.preventDefault(), confirm.mutate())}>
-            <img className="qr" src={setup.qrDataUrl} alt={tx('QR code', 'Código QR')} />
+            {mode === 'totp' && setup && <img className="qr" src={setup.qrDataUrl} alt={tx('QR code', 'Código QR')} />}
             <div className="flex flex-1 flex-col gap-3">
-              <ol className="m-0 list-decimal pl-5 text-sm text-muted-foreground">
-                <li>{tx('Scan the code with Google Authenticator, 1Password or a similar app.', 'Escanea el código con Google Authenticator, 1Password o una app parecida.')}</li>
-                <li>{tx('Type the 6-digit code it shows.', 'Escribe el código de 6 dígitos que aparece.')}</li>
-              </ol>
-              <p className="text-xs text-muted-foreground">{tx('Key', 'Clave')}: <code>{setup.secret}</code></p>
+              {mode === 'totp' && setup ? (
+                <>
+                  <ol className="m-0 list-decimal pl-5 text-sm text-muted-foreground">
+                    <li>{tx('Scan the code with Google Authenticator, 1Password or a similar app.', 'Escanea el código con Google Authenticator, 1Password o una app parecida.')}</li>
+                    <li>{tx('Type the 6-digit code it shows.', 'Escribe el código de 6 dígitos que aparece.')}</li>
+                  </ol>
+                  <p className="text-xs text-muted-foreground">{tx('Key', 'Clave')}: <code>{setup.secret}</code></p>
+                </>
+              ) : (
+                <p className="m-0 text-sm text-muted-foreground">{tx(`We sent a 6-digit code to ${hint}. Type it here to turn this on.`, `Hemos enviado un código de 6 dígitos a ${hint}. Escríbelo aquí para activarlo.`)}</p>
+              )}
               <Field>
                 <FieldLabel htmlFor="tf-code">{tx('6-digit code', 'Código de 6 dígitos')}</FieldLabel>
-                <Input id="tf-code" inputMode="numeric" autoComplete="one-time-code" className="max-w-40 tabular-nums" value={code} onChange={(e) => setCode(e.target.value)} required />
+                <Input id="tf-code" inputMode="numeric" autoComplete="one-time-code" autoFocus className="max-w-40 text-center tracking-[0.3em] tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required />
               </Field>
               <ErrorAlert error={confirm.error} />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button disabled={confirm.isPending || code.length < 6}>{tx('Confirm', 'Confirmar')}</Button>
-                <Button type="button" variant="ghost" onClick={() => setSetup(null)}>{tx('Cancel', 'Cancelar')}</Button>
+                {mode === 'email' && <Button type="button" variant="outline" disabled={startEmail.isPending} onClick={() => startEmail.mutate()}>{tx('Send a new code', 'Enviar otro código')}</Button>}
+                <Button type="button" variant="ghost" onClick={close}>{tx('Cancel', 'Cancelar')}</Button>
               </div>
             </div>
           </form>

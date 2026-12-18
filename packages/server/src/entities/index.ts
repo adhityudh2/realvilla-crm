@@ -93,6 +93,13 @@ export class User {
   @Column({ type: 'varchar', default: 'invited' }) status: 'invited' | 'active' | 'deactivated';
   @Column({ type: 'varchar', nullable: true }) totpSecretEnc: string | null;
   @Column({ default: false }) totpEnabled: boolean;
+  /** How the second step works once two-factor sign-in is on: an authenticator app, or a code sent by email. */
+  @Column({ type: 'varchar', default: 'totp' }) twoFactorMethod: 'totp' | 'email';
+  /** The last emailed sign-in code (hashed), when it runs out, and how many wrong tries it has had. */
+  @Column({ type: 'varchar', nullable: true }) emailCodeHash: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) emailCodeExpiresAt: Date | null;
+  @Column({ type: 'timestamptz', nullable: true }) emailCodeSentAt: Date | null;
+  @Column({ default: 0 }) emailCodeAttempts: number;
   @Column({ type: 'jsonb', default: [] }) recoveryCodeHashes: string[];
   @Column({ default: 0 }) failedLoginCount: number;
   @Column({ type: 'timestamptz', nullable: true }) lockedUntil: Date | null;

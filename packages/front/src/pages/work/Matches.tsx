@@ -5,7 +5,9 @@ import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
-import { ErrorAlert, Loading, Modal, useToast } from '../../ui';
+import { ErrorAlert, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
+import { SelectField } from '@/components/select-field';
+import { LinkNotice, type Unlinked } from '@/components/link-notice';
 import { useAgentName, waNumber } from '../contacts/shared';
 import { formatPrice, useLabels } from '../properties/shared';
 import { useIntegrationsAvailable } from '../../integrations';
@@ -47,6 +49,8 @@ const CRITERIA: Record<string, [string, string]> = {
   garden: ['Garden', 'Jardín'],
   seaView: ['Sea view', 'Vistas al mar'],
 };
+
+const STATE_COLOR: Record<MatchState, string> = { sent: STAGE_COLOR_HEX.blue, viewed: STAGE_COLOR_HEX.amber, interested: STAGE_COLOR_HEX.green, rejected: STAGE_COLOR_HEX.red };
 
 const STATE_LABELS: Record<MatchState, [string, string]> = {
   sent: ['Sent', 'Enviado'],
@@ -135,10 +139,17 @@ export function BuyerMatches({ buyerId, buyerName }: { buyerId: string; buyerNam
                   <td><Fit m={m} /></td>
                   <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {canSend ? (
-                      <select className="input" style={{ width: 'auto', height: 30 }} value={m.state ?? ''} disabled={mark.isPending} onChange={(e) => mark.mutate({ propertyId: m.property.id, state: (e.target.value || null) as MatchState | null })} aria-label={tx('State', 'Estado')}>
-                        <option value="">{tx('Not sent', 'Sin enviar')}</option>
-                        {(Object.keys(STATE_LABELS) as MatchState[]).map((s) => <option key={s} value={s}>{tx(...STATE_LABELS[s])}</option>)}
-                      </select>
+                      <SelectField
+                        size="sm"
+                        className="ml-auto w-40"
+                        value={m.state ?? ''}
+                        disabled={mark.isPending}
+                        aria-label={tx('State', 'Estado')}
+                        onChange={(v) => mark.mutate({ propertyId: m.property.id, state: (v || null) as MatchState | null })}
+                        emptyLabel={tx('Not sent', 'Sin enviar')}
+                        placeholder={tx('Not sent', 'Sin enviar')}
+                        options={(Object.keys(STATE_LABELS) as MatchState[]).map((s) => ({ value: s, label: tx(...STATE_LABELS[s]), color: STATE_COLOR[s] }))}
+                      />
                     ) : m.state ? (
                       <span className="badge">{tx(...STATE_LABELS[m.state])}</span>
                     ) : null}
@@ -169,6 +180,7 @@ interface Preview {
   locale: 'en' | 'es';
   phone: string | null;
   email: string | null;
+  unlinked?: Unlinked[];
 }
 
 /** Shows the message before it goes, lets the agent edit it, then sends by email or opens WhatsApp. */
@@ -220,6 +232,7 @@ function SendModal({ buyerId, propertyIds, onClose, onSent }: { buyerId: string;
             </div>
           </div>
           {p?.email && <div className="small"><strong>{tx('Subject', 'Asunto')}:</strong> {p.subject}</div>}
+          <LinkNotice unlinked={p?.unlinked} />
           <textarea className="input" rows={14} value={body} onChange={(e) => setText(e.target.value)} />
           <div className="small muted">{tx('Nothing is sent until you press a button below.', 'No se envía nada hasta que pulses un botón.')}</div>
         </div>

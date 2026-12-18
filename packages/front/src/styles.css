@@ -112,6 +112,13 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .lang-switch { position: absolute; top: 16px; right: 16px; }
 .qr { display: block; width: 200px; height: 200px; border: 1px solid var(--border); border-radius: 8px; margin: 0 auto; background: #fff; }
 .codes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 12px; background: var(--accent); border-radius: 8px; font-family: var(--font-mono); text-align: center; }
+.method-choice { display: flex; width: 100%; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--foreground); text-align: left; cursor: pointer; transition: border-color .15s, background .15s; }
+.method-choice:hover { border-color: var(--primary); background: var(--accent); }
+.method-choice:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.method-choice > svg { width: 20px; height: 20px; flex-shrink: 0; color: var(--muted-foreground); }
+.method-choice strong { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.method-choice small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted-foreground); }
+.method-choice em { font-style: normal; font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--success-soft); color: var(--success); }
 
 /* ---------- page frame ---------- */
 .page { padding: 24px 32px 64px; max-width: 1240px; width: 100%; margin: 0 auto; }
@@ -339,3 +346,16 @@ a.bar-row:hover .bar-label { text-decoration: underline; }
 .mono-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; }
 .feed-url { display: block; word-break: break-all; padding: 6px 8px; background: var(--bg); border-radius: 6px; }
 }
+
+/* Formatted text, in the editor and where it is shown. */
+.rich-text > * + * { margin-top: 0.6em; }
+.rich-text h2 { font-size: 1.2em; font-weight: 700; }
+.rich-text h3 { font-size: 1.08em; font-weight: 700; }
+.rich-text h4 { font-weight: 700; }
+.rich-text ul { list-style: disc; padding-left: 1.4em; }
+.rich-text ol { list-style: decimal; padding-left: 1.4em; }
+.rich-text li > p { margin: 0; }
+.rich-text li + li { margin-top: 0.2em; }
+.rich-text blockquote { border-left: 3px solid var(--border); padding-left: 0.8em; color: var(--muted-foreground); }
+.rich-text a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.rich-text p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted-foreground); float: left; height: 0; pointer-events: none; }

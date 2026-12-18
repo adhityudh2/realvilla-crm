@@ -1,4 +1,4 @@
-import { FileTextIcon, MergeIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { ArrowUpDownIcon, BathIcon, BedDoubleIcon, BuildingIcon, CarIcon, EuroIcon, FileTextIcon, HomeIcon, ListChecksIcon, MapPinIcon, MergeIcon, PencilIcon, RulerIcon, SailboatIcon, SparklesIcon, SunIcon, Trash2Icon, TreesIcon, WavesIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SEARCH_FEATURES, emptySearchCriteria, type BuyerSearchCriteria, type ContactObject, type Importance } from '@realvilla/shared';
+import { SEARCH_FEATURES, emptySearchCriteria, stageRequiredFields, type BuyerSearchCriteria, type ContactObject, type Importance } from '@realvilla/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api';
@@ -22,10 +22,14 @@ import { RecordEvents, RecordTasks } from '../work/shared';
 import { RecordDeals } from '../deals/shared';
 import { RecordDocuments } from '../documents/shared';
 import { OwnerReportModal } from './OwnerReport';
-import { ContactActions, FactsCard, NextStepCard, RecentActivity, SearchSummary, StageStepper, TopMatches } from './Overview';
+import { ContactActions, FactsCard, NextStepCard, RecentActivity, SearchSummary, StageStepper } from './Overview';
 import { OBJECTS, useAgentName, useStages, type ContactDetail, type DuplicateMatch } from './shared';
 import { RecordComments } from '@/components/record-comments';
 import { SaveBar } from '@/components/save-bar';
+import { cn } from '@/lib/utils';
+import { DateField } from '../../components/date-field';
+import { useOptions } from '../../components/list-options';
+import { MultiSelectField, Segmented, SelectField } from '../../components/select-field';
 
 type Draft = Record<string, unknown>;
 
@@ -37,7 +41,7 @@ const TABS: Record<ContactObject, { key: string; en: string; es: string }[]> = {
   buyer: [
     { key: 'summary', en: 'Summary', es: 'Resumen' },
     { key: 'activity', en: 'Activity', es: 'Actividad' },
-    { key: 'search', en: 'Search and matches', es: 'Búsqueda' },
+    { key: 'search', en: 'Search', es: 'Búsqueda' },
     { key: 'deals', en: 'Deals and documents', es: 'Operaciones y documentos' },
     { key: 'team', en: 'Team and history', es: 'Equipo e historial' },
   ],
@@ -270,7 +274,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const pickStage = (key: string) => {
     const s = labels.stage(key);
     if (!s || key === c.stage) return;
-    if (s.requiresReason || (s.kind === 'paused' && object === 'buyer') || s.requiredFields.length) setStageTarget(key);
+    if (s.requiresReason || (s.kind === 'paused' && object === 'buyer') || missingForStage(labels.stages, key, c).length) setStageTarget(key);
     else changeStage.mutate(key);
   };
 
@@ -386,7 +390,11 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
             <div className="flex min-w-0 flex-col gap-4">
               {c.visibility !== 'limited' && <NextStepCard object={object} recordId={c.id} recordName={name} />}
               {object === 'buyer' && canRead('search') && <SearchSummary criteria={criteria} maxBudget={(c as { maxBudget?: number | null }).maxBudget ?? null} onEdit={() => setTab('search')} />}
-              {object === 'buyer' && c.visibility !== 'limited' && <TopMatches buyerId={c.id} onMore={() => setTab('search')} />}
+              {object === 'buyer' && c.visibility !== 'limited' && can('property', 'view') && (
+                <div className="card card-pad">
+                  <BuyerMatches buyerId={c.id} buyerName={c.firstName || name} />
+                </div>
+              )}
               <RecentActivity object={object} c={c} onMore={() => setTab('activity')} />
             </div>
             <div className="flex min-w-0 flex-col gap-4">
@@ -419,7 +427,6 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
                 {renderGroup('search', <SearchEditor value={criteria} disabled={!canEdit('search')} onChange={(v) => setDraft((d) => ({ ...d, searchCriteria: v }))} />)}
               </div>
             )}
-            {c.visibility !== 'limited' && can('property', 'view') && <div className="card card-pad"><BuyerMatches buyerId={c.id} buyerName={c.firstName || name} /></div>}
             {c.visibility === 'full' && <div className="card card-pad"><PortalLinksTab c={c} /></div>}
           </TabsContent>
         )}
@@ -487,6 +494,15 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   );
 }
 
+/** The required details for moving to a stage (with those of the stages before it) that the record still lacks. */
+function missingForStage(stages: { key?: string; kind?: string; isActive: boolean; requiredFields: string[] }[], target: string, c: ContactDetail): string[] {
+  const list = stages.map((x) => ({ key: x.key ?? '', kind: x.kind ?? 'open', isActive: x.isActive, requiredFields: x.requiredFields ?? [] }));
+  return stageRequiredFields(list, target).filter((f) => {
+    const v = (c as Record<string, unknown>)[f] ?? c.custom?.[f];
+    return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
+  });
+}
+
 /** Moving to a stage that needs a reason, a follow-up date or required fields. */
 function StageModal({ object, c, target, onClose, onSaved }: { object: ContactObject; c: ContactDetail; target: string; onClose: () => void; onSaved: (d: ContactDetail) => void }) {
   const { tx, pick } = useI18n();
@@ -496,11 +512,9 @@ function StageModal({ object, c, target, onClose, onSaved }: { object: ContactOb
   const [note, setNote] = useState('');
   const [until, setUntil] = useState((c.onHoldUntil as string | null)?.slice(0, 10) ?? '');
   const [values, setValues] = useState<Draft>({});
-  const fields = (labels.meta?.fields ?? []).filter((f) => f.objectKey === object && s?.requiredFields.includes(f.name));
-  const missing = fields.filter((f) => {
-    const v = f.isCustom ? c.custom?.[f.name] : c[f.name];
-    return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length);
-  });
+  // Everything the stages up to this one ask for, so skipping ahead still collects the details (B: stage requirements).
+  const needed = missingForStage(labels.stages, target, c);
+  const missing = (labels.meta?.fields ?? []).filter((f) => f.objectKey === object && needed.includes(f.name)).sort((x, y) => needed.indexOf(x.name) - needed.indexOf(y.name));
   const save = useMutation({
     mutationFn: () => {
       const body: Draft = { stage: target, ...values };
@@ -523,16 +537,21 @@ function StageModal({ object, c, target, onClose, onSaved }: { object: ContactOb
       <div className="stack">
         {s.requiresReason && (
           <Field label={tx('Reason', 'Motivo')}>
-            <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
-              <option value="">—</option>
-              {reasons.map((r) => <option key={r.key} value={r.key}>{pick(r.labelEn, r.labelEs)}</option>)}
-            </select>
+            <SelectField value={reason} onChange={setReason} placeholder={tx('Why?', '¿Por qué?')} options={reasons.map((r) => ({ value: r.key!, label: pick(r.labelEn, r.labelEs) }))} />
           </Field>
         )}
         {s.kind === 'paused' && object === 'buyer' && (
           <Field label={tx('Follow up on', 'Retomar el')} hint={tx('You get a reminder on this date.', 'Recibirás un aviso en esta fecha.')}>
-            <input className="input" type="date" value={until} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setUntil(e.target.value)} />
+            <DateField value={until} min={new Date().toISOString().slice(0, 10)} onChange={setUntil} />
           </Field>
+        )}
+        {missing.length > 0 && (
+          <p className="small muted">
+            {tx(
+              `${pick(s.labelEn, s.labelEs)} needs these details, including those asked for by the stages before it.`,
+              `${pick(s.labelEn, s.labelEs)} necesita estos datos, también los que piden las etapas anteriores.`,
+            )}
+          </p>
         )}
         {missing.map((f) => (
           <Field key={f.name} label={pick(f.labelEn, f.labelEs)}>
@@ -581,102 +600,192 @@ const FEATURE_LABELS: Record<string, [string, string]> = {
   garden: ['Garden', 'Jardín'],
   seaView: ['Sea view', 'Vistas al mar'],
 };
+const FEATURE_ICONS: Record<string, ReactNode> = { garage: <CarIcon />, terrace: <SunIcon />, pool: <WavesIcon />, lift: <ArrowUpDownIcon />, garden: <TreesIcon />, seaView: <SailboatIcon /> };
 
-function SearchEditor({ value, onChange, disabled }: { value: BuyerSearchCriteria; onChange: (v: BuyerSearchCriteria) => void; disabled: boolean }) {
-  const { tx, pick } = useI18n();
-  const labels = useStages('buyer');
-  const set = (patch: Partial<BuyerSearchCriteria>) => onChange({ ...value, ...patch });
-  const num = (v: string) => (v === '' ? null : Number(v));
-  const imp = (k: keyof BuyerSearchCriteria) => (
-    <select className="input compact" style={{ width: 'auto' }} disabled={disabled} value={value[k] as Importance} onChange={(e) => set({ [k]: e.target.value } as Partial<BuyerSearchCriteria>)}>
-      <option value="required">{tx('Must have', 'Imprescindible')}</option>
-      <option value="preferred">{tx('Nice to have', 'Deseable')}</option>
-    </select>
-  );
-  const chips = (listKey: string, selected: string[], key: 'locations' | 'propertyTypes') => (
-    <div className="row" style={{ gap: 6 }}>
-      {labels.list(listKey).filter((i) => i.isActive || selected.includes(i.key!)).map((i) => (
-        <label key={i.key} className="check small">
-          <input type="checkbox" disabled={disabled} checked={selected.includes(i.key!)} onChange={(e) => set({ [key]: e.target.checked ? [...selected, i.key!] : selected.filter((s) => s !== i.key) })} />
-          {pick(i.labelEn, i.labelEs)}
-        </label>
-      ))}
+/** One part of the search: a title with how much it matters, and its controls under it. */
+function Criterion({ title, icon, importance, children, className }: { title: string; icon: ReactNode; importance?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-2.5 rounded-lg border bg-card p-3.5', className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-sm font-semibold [&_svg]:size-4 [&_svg]:text-muted-foreground">
+          {icon}
+          {title}
+        </span>
+        {importance}
+      </div>
+      {children}
     </div>
   );
+}
+
+/** A number box with its unit at the front, such as € or m². */
+function UnitInput({ unit, value, onChange, disabled, placeholder, label }: { unit: string; value: number | null; onChange: (v: number | null) => void; disabled: boolean; placeholder: string; label: string }) {
+  return (
+    <div className="relative min-w-0 flex-1">
+      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-muted-foreground">{unit}</span>
+      <input
+        className="input"
+        style={{ paddingLeft: unit.length > 1 ? 34 : 26 }}
+        type="number"
+        min={0}
+        inputMode="numeric"
+        aria-label={label}
+        placeholder={placeholder}
+        disabled={disabled}
+        value={value ?? ''}
+        onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
+      />
+    </div>
+  );
+}
+
+function SearchEditor({ value, onChange, disabled }: { value: BuyerSearchCriteria; onChange: (v: BuyerSearchCriteria) => void; disabled: boolean }) {
+  const { tx } = useI18n();
+  const opts = useOptions();
+  const set = (patch: Partial<BuyerSearchCriteria>) => onChange({ ...value, ...patch });
+  const must = tx('Must have', 'Imprescindible');
+  const nice = tx('Nice to have', 'Deseable');
+  const imp = (k: keyof BuyerSearchCriteria) => (
+    <Segmented
+      size="sm"
+      aria-label={tx('How much it matters', 'Cuánto importa')}
+      disabled={disabled}
+      value={value[k] as Importance}
+      onChange={(v) => set({ [k]: v } as Partial<BuyerSearchCriteria>)}
+      options={[
+        { value: 'required', label: must },
+        { value: 'preferred', label: nice },
+      ]}
+    />
+  );
+  const atLeast = (k: 'minBedrooms' | 'minBathrooms', top: number) => (
+    <Segmented
+      className="w-full [&>button]:flex-1"
+      disabled={disabled}
+      value={value[k] == null ? 'any' : String(Math.min(value[k]!, top))}
+      onChange={(v) => set({ [k]: v === 'any' ? null : Number(v) } as Partial<BuyerSearchCriteria>)}
+      options={[{ value: 'any', label: tx('Any', 'Indif.') }, ...Array.from({ length: top }, (_, i) => ({ value: String(i + 1), label: `${i + 1}+` }))]}
+    />
+  );
+  const types = opts.list('property_types', value.propertyTypes);
   return (
     <div className="stack">
-      <p className="small muted">{tx('Used later to match this buyer with properties. “Must have” filters; “Nice to have” ranks.', 'Se usa después para cruzar al comprador con inmuebles. “Imprescindible” filtra; “Deseable” ordena.')}</p>
-      <div className="stack tight">
-        <div className="row"><strong>{tx('Areas', 'Zonas')}</strong>{imp('locationsImportance')}</div>
-        {chips('municipalities', value.locations, 'locations')}
+      <p className="small muted">{tx('Used to match this buyer with properties. “Must have” filters them out; “Nice to have” only ranks them.', 'Se usa para cruzar al comprador con inmuebles. “Imprescindible” filtra; “Deseable” solo ordena.')}</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Criterion title={tx('Areas', 'Zonas')} icon={<MapPinIcon />} importance={imp('locationsImportance')}>
+          <MultiSelectField
+            disabled={disabled}
+            max={6}
+            aria-label={tx('Areas', 'Zonas')}
+            placeholder={tx('Anywhere', 'Cualquier zona')}
+            value={value.locations}
+            onChange={(v) => set({ locations: v })}
+            options={opts.list('municipalities', value.locations)}
+          />
+        </Criterion>
+        <Criterion title={tx('Price', 'Precio')} icon={<EuroIcon />} importance={imp('priceImportance')}>
+          <div className="flex items-center gap-2">
+            <UnitInput unit="€" label={tx('Lowest price', 'Precio mínimo')} placeholder={tx('Min', 'Mín.')} disabled={disabled} value={value.minPrice} onChange={(v) => set({ minPrice: v })} />
+            <span className="text-muted-foreground">–</span>
+            <UnitInput unit="€" label={tx('Highest price', 'Precio máximo')} placeholder={tx('Max', 'Máx.')} disabled={disabled} value={value.maxPrice} onChange={(v) => set({ maxPrice: v })} />
+          </div>
+        </Criterion>
       </div>
-      <div className="stack tight">
-        <div className="row"><strong>{tx('Property types', 'Tipos de inmueble')}</strong>{imp('propertyTypesImportance')}</div>
-        {chips('property_types', value.propertyTypes, 'propertyTypes')}
+      <Criterion title={tx('Property types', 'Tipos de inmueble')} icon={<HomeIcon />} importance={imp('propertyTypesImportance')}>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+          {types.map((t) => {
+            const on = value.propertyTypes.includes(t.value);
+            return (
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={on}
+                disabled={disabled}
+                onClick={() => set({ propertyTypes: on ? value.propertyTypes.filter((x) => x !== t.value) : [...value.propertyTypes, t.value] })}
+                className={cn(
+                  'flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed [&_svg]:size-4',
+                  on ? 'border-primary bg-primary/10 font-medium text-foreground [&_svg]:text-primary' : 'bg-card text-muted-foreground hover:border-foreground/30 hover:text-foreground',
+                )}
+              >
+                {t.icon}
+                <span className="truncate">{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {!value.propertyTypes.length && <span className="text-xs text-muted-foreground">{tx('None chosen: any type matches.', 'Ninguno elegido: vale cualquier tipo.')}</span>}
+      </Criterion>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <Criterion title={tx('Built area', 'Superficie')} icon={<RulerIcon />} importance={imp('areaImportance')}>
+          <div className="flex items-center gap-2">
+            <UnitInput unit="m²" label={tx('Smallest area', 'Superficie mínima')} placeholder={tx('Min', 'Mín.')} disabled={disabled} value={value.minArea} onChange={(v) => set({ minArea: v })} />
+            <span className="text-muted-foreground">–</span>
+            <UnitInput unit="m²" label={tx('Largest area', 'Superficie máxima')} placeholder={tx('Max', 'Máx.')} disabled={disabled} value={value.maxArea} onChange={(v) => set({ maxArea: v })} />
+          </div>
+        </Criterion>
+        <Criterion title={tx('Bedrooms', 'Dormitorios')} icon={<BedDoubleIcon />} importance={imp('minBedroomsImportance')}>
+          {atLeast('minBedrooms', 5)}
+        </Criterion>
+        <Criterion title={tx('Bathrooms', 'Baños')} icon={<BathIcon />} importance={imp('minBathroomsImportance')}>
+          {atLeast('minBathrooms', 4)}
+        </Criterion>
+        <Criterion title={tx('New or resale', 'Obra nueva o segunda mano')} icon={<SparklesIcon />}>
+          <Segmented
+            className="w-full [&>button]:flex-1"
+            disabled={disabled}
+            value={value.newBuild ?? 'either'}
+            onChange={(v) => set({ newBuild: v === 'either' ? null : (v as BuyerSearchCriteria['newBuild']) })}
+            options={[
+              { value: 'either', label: tx('Either', 'Indiferente') },
+              { value: 'new', label: tx('New build', 'Obra nueva') },
+              { value: 'resale', label: tx('Resale', 'Segunda mano') },
+            ]}
+          />
+        </Criterion>
+        <Criterion title={tx('Floor', 'Planta')} icon={<BuildingIcon />} className="xl:col-span-2">
+          <Segmented
+            className="w-full [&>button]:flex-1"
+            disabled={disabled}
+            value={value.floorLevel ?? 'any'}
+            onChange={(v) => set({ floorLevel: v === 'any' ? null : (v as BuyerSearchCriteria['floorLevel']) })}
+            options={[
+              { value: 'any', label: tx('Any', 'Cualquiera') },
+              { value: 'ground', label: tx('Ground', 'Baja') },
+              { value: 'middle', label: tx('Middle', 'Intermedia') },
+              { value: 'top', label: tx('Top', 'Última') },
+            ]}
+          />
+        </Criterion>
       </div>
-      <div className="grid2">
-        <Field label={tx('Price from / to (€)', 'Precio desde / hasta (€)')}>
-          <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <input className="input" type="number" min={0} disabled={disabled} value={value.minPrice ?? ''} onChange={(e) => set({ minPrice: num(e.target.value) })} />
-            <input className="input" type="number" min={0} disabled={disabled} value={value.maxPrice ?? ''} onChange={(e) => set({ maxPrice: num(e.target.value) })} />
-            {imp('priceImportance')}
-          </div>
-        </Field>
-        <Field label={tx('Area from / to (m²)', 'Superficie desde / hasta (m²)')}>
-          <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <input className="input" type="number" min={0} disabled={disabled} value={value.minArea ?? ''} onChange={(e) => set({ minArea: num(e.target.value) })} />
-            <input className="input" type="number" min={0} disabled={disabled} value={value.maxArea ?? ''} onChange={(e) => set({ maxArea: num(e.target.value) })} />
-            {imp('areaImportance')}
-          </div>
-        </Field>
-        <Field label={tx('Bedrooms at least', 'Dormitorios mínimo')}>
-          <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <input className="input" type="number" min={0} disabled={disabled} value={value.minBedrooms ?? ''} onChange={(e) => set({ minBedrooms: num(e.target.value) })} />
-            {imp('minBedroomsImportance')}
-          </div>
-        </Field>
-        <Field label={tx('Bathrooms at least', 'Baños mínimo')}>
-          <div className="row" style={{ flexWrap: 'nowrap' }}>
-            <input className="input" type="number" min={0} disabled={disabled} value={value.minBathrooms ?? ''} onChange={(e) => set({ minBathrooms: num(e.target.value) })} />
-            {imp('minBathroomsImportance')}
-          </div>
-        </Field>
-        <Field label={tx('New or resale', 'Obra nueva o segunda mano')}>
-          <select className="input" disabled={disabled} value={value.newBuild ?? ''} onChange={(e) => set({ newBuild: (e.target.value || null) as BuyerSearchCriteria['newBuild'] })}>
-            <option value="">{tx('Either', 'Indiferente')}</option>
-            <option value="new">{tx('New build', 'Obra nueva')}</option>
-            <option value="resale">{tx('Resale', 'Segunda mano')}</option>
-          </select>
-        </Field>
-        <Field label={tx('Floor', 'Planta')}>
-          <select className="input" disabled={disabled} value={value.floorLevel ?? ''} onChange={(e) => set({ floorLevel: (e.target.value || null) as BuyerSearchCriteria['floorLevel'] })}>
-            <option value="">{tx('Any', 'Cualquiera')}</option>
-            <option value="ground">{tx('Ground floor', 'Planta baja')}</option>
-            <option value="middle">{tx('Middle floors', 'Plantas intermedias')}</option>
-            <option value="top">{tx('Top floor', 'Última planta')}</option>
-          </select>
-        </Field>
-      </div>
-      <div>
-        <strong>{tx('Features', 'Características')}</strong>
-        <div className="stack tight" style={{ marginTop: 6 }}>
+      <Criterion title={tx('Features', 'Características')} icon={<ListChecksIcon />}>
+        <div className="grid gap-x-6 gap-y-2 md:grid-cols-2">
           {SEARCH_FEATURES.map((f) => (
-            <div className="row" key={f}>
-              <span style={{ width: 140 }}>{tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])}</span>
-              <select className="input compact" style={{ width: 'auto' }} disabled={disabled} value={value.features[f] ?? ''} onChange={(e) => {
-                const features = { ...value.features };
-                if (e.target.value) features[f] = e.target.value as Importance;
-                else delete features[f];
-                set({ features });
-              }}>
-                <option value="">{tx('Doesn’t matter', 'Indiferente')}</option>
-                <option value="required">{tx('Must have', 'Imprescindible')}</option>
-                <option value="preferred">{tx('Nice to have', 'Deseable')}</option>
-              </select>
+            <div className="flex items-center justify-between gap-3 border-b border-dashed py-1.5 last:border-0 md:[&:nth-last-child(2)]:border-0" key={f}>
+              <span className="flex items-center gap-2 text-sm [&_svg]:size-4 [&_svg]:text-muted-foreground">
+                {FEATURE_ICONS[f]}
+                {tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])}
+              </span>
+              <Segmented
+                size="sm"
+                disabled={disabled}
+                aria-label={tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])}
+                value={value.features[f] ?? 'any'}
+                onChange={(v) => {
+                  const features = { ...value.features };
+                  if (v === 'any') delete features[f];
+                  else features[f] = v as Importance;
+                  set({ features });
+                }}
+                options={[
+                  { value: 'any', label: tx('Doesn’t matter', 'Indiferente') },
+                  { value: 'preferred', label: nice },
+                  { value: 'required', label: must, tone: 'positive' },
+                ]}
+              />
             </div>
           ))}
         </div>
-      </div>
+      </Criterion>
     </div>
   );
 }

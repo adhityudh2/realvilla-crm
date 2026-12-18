@@ -19,6 +19,7 @@ import { MatchingService } from '../matching/matching.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SettingsService } from '../settings/settings.service';
 import { WorkLinksService } from './work-links.service';
+import { listingUrl, noLinkReason } from '../../config/env';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -374,11 +375,14 @@ export class CalendarService {
     const when = new Intl.DateTimeFormat(es ? 'es-ES' : 'en-GB', { timeZone: agency.timeZone, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(e.startAt);
     const place = e.location || [prop?.streetAddress, prop?.municipality ? await this.municipalityLabel(prop.municipality) : null].filter(Boolean).join(', ');
     const what = prop ? `${prop.reference}${(es ? prop.titleEs : prop.titleEn) ? ` · ${es ? prop.titleEs : prop.titleEn}` : ''}` : e.title;
+    const url = prop ? listingUrl(prop, es ? 'es' : 'en') : null;
+    const link = url ? (es ? `\nFicha del inmueble: ${url}` : `\nThe property: ${url}`) : '';
     const text = es
-      ? `Hola ${buyer.firstName}, te confirmo la visita${what ? ` a ${what}` : ''} el ${when}${place ? `, en ${place}` : ''}. Si necesitas cambiarla, dímelo.\n${agent ? displayName(agent) : ''} · REALVILLA`
-      : `Hello ${buyer.firstName}, this confirms the viewing${what ? ` of ${what}` : ''} on ${when}${place ? ` at ${place}` : ''}. If you need to change it, just let me know.\n${agent ? displayName(agent) : ''} · REALVILLA`;
+      ? `Hola ${buyer.firstName}, te confirmo la visita${what ? ` a ${what}` : ''} el ${when}${place ? `, en ${place}` : ''}. Si necesitas cambiarla, dímelo.${link}\n${agent ? displayName(agent) : ''} · REALVILLA`
+      : `Hello ${buyer.firstName}, this confirms the viewing${what ? ` of ${what}` : ''} on ${when}${place ? ` at ${place}` : ''}. If you need to change it, just let me know.${link}\n${agent ? displayName(agent) : ''} · REALVILLA`;
     const subject = es ? 'Confirmación de visita · REALVILLA' : 'Viewing confirmation · REALVILLA';
-    return { text: text.trim(), subject, phone: buyer.whatsapp || buyer.phone || null, email: buyer.email };
+    const unlinked = prop && !url ? [{ reference: prop.reference, reason: noLinkReason(prop) }] : [];
+    return { text: text.trim(), subject, phone: buyer.whatsapp || buyer.phone || null, email: buyer.email, unlinked };
   }
 
   private async municipalityLabel(key: string) {

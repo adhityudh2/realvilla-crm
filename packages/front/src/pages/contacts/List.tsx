@@ -25,6 +25,7 @@ import { wallYmd } from '../../lib/zone';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { OBJECTS, StageBadge, useAgentName, useStages, type ContactRow, type DuplicateMatch } from './shared';
 import { useOpenFromUrl } from '../../hooks/use-open-from-url';
+import { useOptions } from '../../components/list-options';
 
 const PAGE_SIZE = 50;
 
@@ -58,10 +59,10 @@ function DuplicateList({ matches, onAsk, asked = [] }: { matches: DuplicateMatch
 }
 
 function NewContactModal({ object, onClose }: { object: ContactObject; onClose: () => void }) {
-  const { tx, pick, errorText } = useI18n();
+  const { tx, errorText } = useI18n();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { list } = useStages(object);
+  const opts = useOptions();
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', leadSource: '', preferredLanguage: '' });
   const [found, setFound] = useState<DuplicateMatch[]>([]);
   const [blocked, setBlocked] = useState<{ code: string; message: string } | null>(null);
@@ -134,16 +135,10 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
           <Field label={tx('Phone', 'Teléfono')}><input className="input" type="tel" value={form.phone} onChange={(e) => (setForm({ ...form, phone: e.target.value }), setBlocked(null))} onBlur={check} /></Field>
           <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => (setForm({ ...form, email: e.target.value }), setBlocked(null))} onBlur={check} /></Field>
           <Field label={tx('Lead source', 'Origen del lead')}>
-            <select className="input" value={form.leadSource} onChange={(e) => setForm({ ...form, leadSource: e.target.value })}>
-              <option value="">—</option>
-              {list('lead_sources').filter((i) => i.isActive).map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)}
-            </select>
+            <SelectField value={form.leadSource} emptyLabel="—" onChange={(v) => setForm({ ...form, leadSource: v })} options={opts.list('lead_sources')} />
           </Field>
           <Field label={tx('Language', 'Idioma')}>
-            <select className="input" value={form.preferredLanguage} onChange={(e) => setForm({ ...form, preferredLanguage: e.target.value })}>
-              <option value="">—</option>
-              {['es', 'en', 'fr', 'de', 'it', 'nl', 'ru', 'other'].map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
-            </select>
+            <SelectField value={form.preferredLanguage} emptyLabel="—" onChange={(v) => setForm({ ...form, preferredLanguage: v })} options={opts.fixed(['es', 'en', 'fr', 'de', 'it', 'nl', 'ru', 'other'])} />
           </Field>
         </div>
         {found.length > 0 && !blocked && (

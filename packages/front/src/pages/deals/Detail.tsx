@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ChevronDownIcon, CircleSlashIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { ArrowRightIcon, BuildingIcon, ChevronDownIcon, CircleSlashIcon, HandshakeIcon, KeyRoundIcon, PencilIcon, Trash2Icon, UserIcon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
@@ -23,6 +23,9 @@ import { formatPrice, useDirectory, useLabels } from '../properties/shared';
 import { RecordTasks } from '../work/shared';
 import { DealStageBadge, SPLIT_ROLE_LABELS, daysFromToday, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
 import { RecordComments } from '@/components/record-comments';
+import { DateTimeField } from '@/components/date-field';
+import { UserSelect } from '@/components/record-select';
+import { SelectField } from '@/components/select-field';
 import { SaveBar } from '@/components/save-bar';
 
 type Draft = Record<string, unknown>;
@@ -40,6 +43,13 @@ const TABS = [
 ] as const;
 /** Older links used the old tab names. */
 const OLD_TABS: Record<string, string> = { general: 'details', offer: 'details', tasks: 'activity', timeline: 'activity' };
+
+const SPLIT_ROLE_ICON: Record<string, React.ReactNode> = {
+  listing: <KeyRoundIcon />,
+  selling: <HandshakeIcon />,
+  agency: <BuildingIcon />,
+  other: <UserIcon />,
+};
 
 export function DealDetailPage() {
   const { id = '' } = useParams();
@@ -550,7 +560,7 @@ function Offers({ d, closed, onSaved }: { d: DealDetail; closed: boolean; onSave
           </div>
           <div className="grid2">
             <Field label={tx('Amount (€)', 'Importe (€)')}><input className="input" type="number" min={1} required value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus /></Field>
-            <Field label={tx('Valid until (optional)', 'Válida hasta (opcional)')}><input className="input" type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} /></Field>
+            <Field label={tx('Valid until (optional)', 'Válida hasta (opcional)')}><DateTimeField value={expires} onChange={setExpires} clearable /></Field>
           </div>
           <Field label={tx('Conditions (optional)', 'Condiciones (opcional)')}><textarea className="input" rows={2} value={conditions} onChange={(e) => setConditions(e.target.value)} /></Field>
           <div className="row">
@@ -609,14 +619,15 @@ function CommissionCard({ d, draft, setDraft }: { d: DealDetail; draft: Draft; s
         <div className="stack tight">
           {splits.map((s, i) => (
             <div className="row" key={i} style={{ flexWrap: 'nowrap' }}>
-              <select className="input compact" style={{ width: 'auto' }} value={s.role} onChange={(e) => setSplits(splits.map((x, j) => (j === i ? { ...x, role: e.target.value as SplitRole, userId: e.target.value === 'agency' ? null : x.userId } : x)))}>
-                {SPLIT_ROLES.map((r) => <option key={r} value={r}>{tx(SPLIT_ROLE_LABELS[r]![0], SPLIT_ROLE_LABELS[r]![1])}</option>)}
-              </select>
+              <SelectField
+                size="sm"
+                className="w-36 shrink-0"
+                value={s.role}
+                onChange={(v) => setSplits(splits.map((x, j) => (j === i ? { ...x, role: v as SplitRole, userId: v === 'agency' ? null : x.userId } : x)))}
+                options={SPLIT_ROLES.map((r) => ({ value: r, label: tx(SPLIT_ROLE_LABELS[r]![0], SPLIT_ROLE_LABELS[r]![1]), icon: SPLIT_ROLE_ICON[r] }))}
+              />
               {s.role !== 'agency' ? (
-                <select className="input compact" value={s.userId ?? ''} onChange={(e) => setSplits(splits.map((x, j) => (j === i ? { ...x, userId: e.target.value || null } : x)))}>
-                  <option value="">{tx('Choose the agent', 'Elige el agente')}</option>
-                  {directory.data?.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-                </select>
+                <UserSelect size="sm" className="min-w-0 flex-1" value={s.userId ?? ''} placeholder={tx('Choose the agent', 'Elige el agente')} onChange={(v) => setSplits(splits.map((x, j) => (j === i ? { ...x, userId: v || null } : x)))} />
               ) : (
                 <span className="small muted" style={{ flex: 1 }}>{tx('Kept by the agency', 'Se queda la agencia')}</span>
               )}
@@ -749,10 +760,7 @@ function StageModal({ d, target, onClose, onSaved }: { d: DealDetail; target: st
       <div className="stack">
         {lost && (
           <Field label={tx('Why did it fall through?', '¿Por qué se cayó?')}>
-            <select className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
-              <option value="">—</option>
-              {reasons.map((r) => <option key={r.key} value={r.key}>{pick(r.labelEn, r.labelEs)}</option>)}
-            </select>
+            <SelectField value={reason} onChange={setReason} placeholder={tx('Choose a reason', 'Elige un motivo')} options={reasons.map((r) => ({ value: r.key!, label: pick(r.labelEn, r.labelEs), icon: <CircleSlashIcon /> }))} />
           </Field>
         )}
         {fields.map((f) => (

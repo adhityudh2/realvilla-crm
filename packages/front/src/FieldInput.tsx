@@ -2,6 +2,11 @@ import { isValidPhone } from '@realvilla/shared';
 import { formatMoney, formatNumber, useI18n } from './i18n';
 import { OPTION_LABELS } from './labels';
 import { useDirectory, useLabels } from './pages/properties/shared';
+import { DateField, DateTimeField, isoToLocal } from './components/date-field';
+import { useOptions } from './components/list-options';
+import { UserSelect } from './components/record-select';
+import { RichText, RichTextEditor } from './components/rich-text';
+import { MultiSelectField, SelectField, TriToggle } from './components/select-field';
 import type { FieldMeta } from './types';
 
 /** A field's value as plain text, for people who may read but not change it. */
@@ -56,7 +61,8 @@ export function FieldValue({ field, value }: { field: FieldMeta; value: unknown 
     default:
       text = String(value);
   }
-  return <div className={field.type === 'RICH_TEXT' ? 'py-2 text-sm whitespace-pre-wrap' : 'min-h-9 py-2 text-sm'}>{text}</div>;
+  if (field.type === 'RICH_TEXT') return <RichText text={text} className="py-2" />;
+  return <div className="min-h-9 py-2 text-sm">{text}</div>;
 }
 
 /** One input for a field from the metadata, by its type. Fields the user may not change read as text. */
@@ -66,68 +72,44 @@ export function FieldInput({ field, value, onChange, disabled, readOnlyAsText = 
 }
 
 function FieldEditor({ field, value, onChange, disabled }: { field: FieldMeta; value: unknown; onChange: (v: unknown) => void; disabled: boolean }) {
-  const { tx, pick } = useI18n();
-  const labels = useLabels();
-  const directory = useDirectory();
+  const { pick, tx } = useI18n();
+  const opts = useOptions();
   const listKey = field.settings.listKey as string | undefined;
   const options = field.settings.options as string[] | undefined;
   const str = value === null || value === undefined ? '' : String(value);
+  const label = pick(field.labelEn, field.labelEs);
   switch (field.type) {
     case 'NUMBER':
     case 'MONEY':
     case 'RATING':
-      return <input className="input" type="number" step="any" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
+      return <input className="input" type="number" step="any" inputMode="decimal" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />;
     case 'BOOLEAN':
-      return (
-        <select className="input" value={value === true ? 'yes' : value === false ? 'no' : ''} disabled={disabled} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'yes')}>
-          <option value="">—</option>
-          <option value="yes">{tx('Yes', 'Sí')}</option>
-          <option value="no">{tx('No', 'No')}</option>
-        </select>
-      );
+      return <div><TriToggle value={value as boolean | null} onChange={onChange} disabled={disabled} aria-label={label} /></div>;
     case 'DATE':
-      return <input className="input" type="date" value={str.slice(0, 10)} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
+      return <DateField value={str.slice(0, 10)} disabled={disabled} aria-label={label} onChange={(v) => onChange(v || null)} />;
     case 'DATE_TIME':
-      return <input className="input" type="datetime-local" value={str ? str.slice(0, 16) : ''} disabled={disabled} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : null)} />;
+      return <DateTimeField value={isoToLocal(str)} disabled={disabled} aria-label={label} onChange={(v) => onChange(v ? new Date(v).toISOString() : null)} />;
     case 'SELECT':
       return (
-        <select className="input" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
-          <option value="">—</option>
-          {listKey
-            ? labels.list(listKey).filter((i) => i.isActive || i.key === str).map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)
-            : options?.map((o) => <option key={o} value={o}>{OPTION_LABELS[o] ? tx(OPTION_LABELS[o][0], OPTION_LABELS[o][1]) : o.replace(/_/g, ' ')}</option>)}
-        </select>
+        <SelectField
+          value={str}
+          disabled={disabled}
+          aria-label={label}
+          emptyLabel="—"
+          onChange={(v) => onChange(v || null)}
+          options={listKey ? opts.list(listKey, str) : opts.fixed(options ?? [])}
+        />
       );
     case 'MULTI_SELECT': {
       const selected = Array.isArray(value) ? (value as string[]) : [];
-      const items = listKey
-        ? labels.list(listKey).filter((i) => i.isActive || selected.includes(i.key!))
-        : field.settings.tags
-          ? (labels.meta?.tags ?? []).filter((t) => t.isActive || selected.includes(t.key!))
-          : [];
-      return (
-        <div className="row" style={{ gap: 6 }}>
-          {items.map((i) => (
-            <label key={i.key} className="check small">
-              <input type="checkbox" disabled={disabled} checked={selected.includes(i.key!)} onChange={(e) => onChange(e.target.checked ? [...selected, i.key] : selected.filter((s) => s !== i.key))} />
-              {pick(i.labelEn, i.labelEs)}
-            </label>
-          ))}
-        </div>
-      );
+      const items = listKey ? opts.list(listKey, selected) : field.settings.tags ? opts.tags(selected) : opts.fixed(options ?? []);
+      return <MultiSelectField value={selected} disabled={disabled} aria-label={label} options={items} onChange={(v) => onChange(v)} />;
     }
     case 'RELATION':
-      if (field.settings.target === 'user') {
-        return (
-          <select className="input" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
-            <option value="">—</option>
-            {(directory.data ?? []).map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-          </select>
-        );
-      }
+      if (field.settings.target === 'user') return <UserSelect value={str} disabled={disabled} aria-label={label} emptyLabel="—" onChange={(v) => onChange(v || null)} />;
       return <input className="input" value={str} disabled />;
     case 'RICH_TEXT':
-      return <textarea className="input" rows={8} value={str} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+      return <RichTextEditor value={str} disabled={disabled} aria-label={label} onChange={(v) => onChange(v)} />;
     case 'EMAIL':
       return <input className="input" type="email" value={str} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />;
     case 'PHONE': {

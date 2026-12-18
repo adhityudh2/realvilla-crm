@@ -1,4 +1,6 @@
-import { PlusIcon } from 'lucide-react';
+import { PlusIcon, UserIcon, UsersIcon } from 'lucide-react';
+import { MARKETING_KIND_ICON, THEME_ICON } from './icons';
+import { Segmented, SelectField } from '@/components/select-field';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -35,6 +37,8 @@ import { AssetLibrary } from './Library';
 import { RecordPicker } from '../work/shared';
 import { MARKETING_SETTINGS_KEY, TEMPLATES_KEY, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
 import type { StudioSettings, TemplateView } from './types';
+
+const fontOptions = BRAND_FONTS.map((f) => ({ value: f, label: f, icon: <span className="text-sm leading-none font-semibold" style={{ fontFamily: fontStack(f) }}>Aa</span> }));
 
 interface Draft {
   name: string;
@@ -96,33 +100,33 @@ function TemplateEditor({ start, canAgency, onClose }: { start: TemplateView | n
             <input className="input" value={d.name} maxLength={120} onChange={(e) => set('name', e.target.value)} />
           </Field>
           <Field label={tx('Who uses it', 'Quién la usa')}>
-            <select className="input" value={d.scope} disabled={!!start || !canAgency} onChange={(e) => set('scope', e.target.value as TemplateScope)}>
-              <option value="personal">{tx('Only me', 'Solo yo')}</option>
-              {canAgency && <option value="agency">{tx('The whole agency', 'Toda la agencia')}</option>}
-            </select>
+            <Segmented
+              className="self-start"
+              value={d.scope}
+              disabled={!!start || !canAgency}
+              onChange={(v) => set('scope', v)}
+              options={[
+                { value: 'personal' as TemplateScope, label: tx('Only me', 'Solo yo'), icon: <UserIcon /> },
+                ...(canAgency ? [{ value: 'agency' as TemplateScope, label: tx('The whole agency', 'Toda la agencia'), icon: <UsersIcon /> }] : []),
+              ]}
+            />
           </Field>
           <Field label={tx('Kind', 'Tipo')}>
-            <select
-              className="input"
+            <SelectField
               value={d.kind}
-              onChange={(e) => {
-                const k = e.target.value as TemplateKind;
+              onChange={(v) => {
+                const k = v as TemplateKind;
                 setD((x) => ({ ...x, kind: k, formats: KIND_FORMATS[k] }));
               }}
-            >
-              {TEMPLATE_KINDS.map((k) => <option key={k} value={k}>{pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es)}</option>)}
-            </select>
+              options={TEMPLATE_KINDS.map((k) => ({ value: k, label: pick(TEMPLATE_KIND_LABELS[k].en, TEMPLATE_KIND_LABELS[k].es), icon: MARKETING_KIND_ICON[k] }))}
+            />
           </Field>
           <Field label={tx('Message', 'Mensaje')}>
-            <select className="input" value={d.theme} onChange={(e) => set('theme', e.target.value as TemplateTheme)}>
-              {TEMPLATE_THEMES.map((t) => <option key={t} value={t}>{pick(THEME_HEADLINES[t].en, THEME_HEADLINES[t].es)}</option>)}
-            </select>
+            <SelectField value={d.theme} onChange={(v) => set('theme', v as TemplateTheme)} options={TEMPLATE_THEMES.map((t) => ({ value: t, label: pick(THEME_HEADLINES[t].en, THEME_HEADLINES[t].es), icon: THEME_ICON[t] }))} />
           </Field>
           {d.kind === 'social' && (
             <Field label={tx('Design', 'Diseño')}>
-              <select className="input" value={d.layout} onChange={(e) => set('layout', e.target.value as TemplateLayout)}>
-                {TEMPLATE_LAYOUTS.map((l) => <option key={l} value={l}>{pick(LAYOUT_LABELS[l].en, LAYOUT_LABELS[l].es)}</option>)}
-              </select>
+              <Segmented className="self-start" value={d.layout} onChange={(v) => set('layout', v)} options={TEMPLATE_LAYOUTS.map((l) => ({ value: l, label: pick(LAYOUT_LABELS[l].en, LAYOUT_LABELS[l].es) }))} />
             </Field>
           )}
         </div>
@@ -336,14 +340,10 @@ function BrandTab({ settings }: { settings: StudioSettings }) {
           <ColorField label={tx('Light background', 'Fondo claro')} value={brand.backgroundColor} onChange={(v) => set('backgroundColor', v)} disabled={!editable} />
           <div />
           <Field label={tx('Heading font', 'Fuente de títulos')}>
-            <select className="input" value={brand.headingFont} disabled={!editable} onChange={(e) => set('headingFont', e.target.value as BrandKit['headingFont'])}>
-              {BRAND_FONTS.map((f) => <option key={f}>{f}</option>)}
-            </select>
+            <SelectField value={brand.headingFont} disabled={!editable} onChange={(v) => set('headingFont', v as BrandKit['headingFont'])} options={fontOptions} />
           </Field>
           <Field label={tx('Text font', 'Fuente del texto')}>
-            <select className="input" value={brand.bodyFont} disabled={!editable} onChange={(e) => set('bodyFont', e.target.value as BrandKit['bodyFont'])}>
-              {BRAND_FONTS.map((f) => <option key={f}>{f}</option>)}
-            </select>
+            <SelectField value={brand.bodyFont} disabled={!editable} onChange={(v) => set('bodyFont', v as BrandKit['bodyFont'])} options={fontOptions} />
           </Field>
         </div>
       </div>

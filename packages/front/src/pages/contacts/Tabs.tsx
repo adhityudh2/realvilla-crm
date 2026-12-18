@@ -3,7 +3,10 @@ import { CONSENT_CHANNELS, MANUAL_ACTIVITY_TYPES, OWNER_PROPERTY_ROLES, PORTAL_L
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { SelectField } from '../../components/select-field';
+import { CalendarDaysIcon, MailIcon, MessageCircleIcon, PhoneIcon, ShieldCheckIcon, StickyNoteIcon } from 'lucide-react';
+import { DateTimeField } from '../../components/date-field';
+import { RecordPicker, type PickResult } from '../../components/record-select';
+import { Segmented, SelectField } from '../../components/select-field';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../components/ui/alert-dialog';
 import { Button } from '../../components/ui/button';
@@ -11,8 +14,10 @@ import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { Avatar, ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
-import { formatPrice, useDirectory, type PropertyRow } from '../properties/shared';
+import { formatPrice, useDirectory } from '../properties/shared';
 import { ACTIVITY_LABELS, CHANNEL_LABELS, CONSENT_LABELS, OBJECTS, StageBadge, useAgentName, type Activity, type ContactDetail, type ContactRow } from './shared';
+
+const ACTIVITY_ICONS: Record<string, React.ReactNode> = { call: <PhoneIcon />, whatsapp: <MessageCircleIcon />, email: <MailIcon />, meeting: <CalendarDaysIcon />, note: <StickyNoteIcon /> };
 
 type Saved = (c: ContactDetail) => void;
 
@@ -52,10 +57,8 @@ export function TimelineTab({ object, c }: { object: ContactObject; c: ContactDe
       {c.permissions.edit && (
         <form className="stack tight" onSubmit={(e) => (e.preventDefault(), log.mutate())}>
           <div className="row">
-            <select className="input" style={{ width: 'auto' }} value={type} onChange={(e) => setType(e.target.value)} aria-label={tx('Type', 'Tipo')}>
-              {MANUAL_ACTIVITY_TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}
-            </select>
-            <input className="input" style={{ width: 'auto' }} type="datetime-local" value={when} max={new Date().toISOString().slice(0, 16)} onChange={(e) => setWhen(e.target.value)} aria-label={tx('When', 'Cuándo')} />
+            <Segmented aria-label={tx('Type', 'Tipo')} value={type} onChange={setType} className="flex-wrap" options={MANUAL_ACTIVITY_TYPES.map((t) => ({ value: t, label: label(t), icon: ACTIVITY_ICONS[t] }))} />
+            <DateTimeField className="w-auto min-w-64" value={when} onChange={setWhen} aria-label={tx('When', 'Cuándo')} />
             <span className="small muted">{tx('Leave empty for now.', 'Vacío para ahora.')}</span>
           </div>
           <textarea className="input" rows={3} placeholder={tx('What was said or agreed?', '¿Qué se habló o se acordó?')} value={body} onChange={(e) => setBody(e.target.value)} />
@@ -160,18 +163,13 @@ export function ConsentRecords({ object, c }: { object: ContactObject; c: Contac
         >
           <div className="stack">
             <Field label={tx('Consent', 'Consentimiento')}>
-              <select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-                {kinds.map((k) => <option key={k} value={k}>{pair(CONSENT_LABELS, k)}</option>)}
-              </select>
+              <SelectField value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} options={kinds.map((k) => ({ value: k, label: pair(CONSENT_LABELS, k), icon: <ShieldCheckIcon /> }))} />
             </Field>
             <div className="row">
-              <label className="check"><input type="radio" checked={form.granted} onChange={() => setForm({ ...form, granted: true })} />{tx('Given', 'Dado')}</label>
-              <label className="check"><input type="radio" checked={!form.granted} onChange={() => setForm({ ...form, granted: false })} />{tx('Withdrawn', 'Retirado')}</label>
+              <Segmented value={form.granted ? 'yes' : 'no'} onChange={(v) => setForm({ ...form, granted: v === 'yes' })} options={[{ value: 'yes', label: tx('Given', 'Dado'), tone: 'positive' }, { value: 'no', label: tx('Withdrawn', 'Retirado'), tone: 'negative' }]} />
             </div>
             <Field label={tx('How', 'Cómo')}>
-              <select className="input" value={form.channel} onChange={(e) => setForm({ ...form, channel: e.target.value })}>
-                {CONSENT_CHANNELS.map((k) => <option key={k} value={k}>{pair(CHANNEL_LABELS, k)}</option>)}
-              </select>
+              <SelectField value={form.channel} onChange={(v) => setForm({ ...form, channel: v })} options={CONSENT_CHANNELS.map((k) => ({ value: k, label: pair(CHANNEL_LABELS, k) }))} />
             </Field>
             <Field label={tx('Wording or note (optional)', 'Texto o nota (opcional)')}>
               <textarea className="input" rows={3} value={form.wording} onChange={(e) => setForm({ ...form, wording: e.target.value })} />
@@ -297,9 +295,7 @@ export function PortalLinksTab({ c }: { c: ContactDetail }) {
                     </div>
                   </td>
                   <td>
-                    <select className="input compact" value={l.status} disabled={!canEdit} onChange={(e) => patch.mutate({ id: l.id, body: { status: e.target.value } })}>
-                      {PORTAL_LINK_STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
-                    </select>
+                    <SelectField size="sm" value={l.status} disabled={!canEdit} onChange={(v) => patch.mutate({ id: l.id, body: { status: v } })} options={PORTAL_LINK_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))} />
                   </td>
                   <td className="hide-mobile">
                     <label className="check small"><input type="checkbox" checked={l.unavailable} disabled={!canEdit} onChange={(e) => patch.mutate({ id: l.id, body: { unavailable: e.target.checked } })} />{tx('Gone', 'Ya no está')}</label>
@@ -392,19 +388,13 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
   const base = `/contacts/owners/${c.id}/properties`;
   const key = ['contact', 'owner', c.id, 'properties'];
   const list = useQuery({ queryKey: key, queryFn: () => api.get<OwnerPropertyLink[]>(base) });
-  const [q, setQ] = useState('');
-  const [pick, setPick] = useState<PropertyRow | null>(null);
+  const [pick, setPick] = useState<PickResult | null>(null);
   const [role, setRole] = useState('owner');
   const [share, setShare] = useState('');
-  const search = useQuery({
-    queryKey: ['properties', 'search', q],
-    queryFn: () => api.get<{ items: PropertyRow[] }>(`/properties?q=${encodeURIComponent(q)}&pageSize=8`),
-    enabled: q.trim().length >= 2,
-  });
   const refresh = () => qc.invalidateQueries({ queryKey: key });
   const add = useMutation({
     mutationFn: () => api.post(base, { propertyId: pick!.id, role, sharePercent: share === '' ? null : Number(share) }),
-    onSuccess: () => (setPick(null), setQ(''), setShare(''), refresh()),
+    onSuccess: () => (setPick(null), setShare(''), refresh()),
   });
   const patch = useMutation({ mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`${base}/${id}`, body), onSuccess: refresh });
   const remove = useMutation({ mutationFn: (id: string) => api.del(`${base}/${id}`), onSuccess: refresh });
@@ -422,9 +412,7 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
                   <div className="small muted">{l.canOpen ? [l.title, l.price != null ? formatPrice(l.price, locale) : ''].filter(Boolean).join(' · ') : tx('You cannot open this property.', 'No puedes abrir este inmueble.')}</div>
                 </td>
                 <td>
-                  <select className="input compact" value={l.role} disabled={!c.permissions.edit} onChange={(e) => patch.mutate({ id: l.id, body: { role: e.target.value } })}>
-                    {OWNER_PROPERTY_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
-                  </select>
+                  <SelectField size="sm" value={l.role} disabled={!c.permissions.edit} onChange={(v) => patch.mutate({ id: l.id, body: { role: v } })} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r) }))} />
                 </td>
                 <td style={{ width: 110 }}>
                   <input className="input compact" type="number" min={0} max={100} defaultValue={l.sharePercent ?? ''} disabled={!c.permissions.edit} placeholder="%" aria-label={tx('Share %', 'Porcentaje')}
@@ -445,26 +433,9 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
       {c.permissions.edit && (
         <div className="card card-pad stack tight" style={{ boxShadow: 'none' }}>
           <h3>{tx('Link a property', 'Vincular un inmueble')}</h3>
-          {pick ? (
-            <div className="row">
-              <strong>{pick.reference}</strong>
-              <span className="muted small">{pick.titleEs || pick.titleEn}</span>
-              <button className="btn ghost small" onClick={() => setPick(null)}>{tx('Change', 'Cambiar')}</button>
-            </div>
-          ) : (
-            <>
-              <input className="input" placeholder={tx('Search by reference or title', 'Busca por referencia o título')} value={q} onChange={(e) => setQ(e.target.value)} />
-              {search.data?.items.map((p) => (
-                <button key={p.id} type="button" className="btn ghost small" style={{ justifyContent: 'flex-start' }} onClick={() => setPick(p)}>
-                  <strong>{p.reference}</strong>&nbsp;<span className="muted">{p.titleEs || p.titleEn}</span>
-                </button>
-              ))}
-            </>
-          )}
+          <RecordPicker object="property" value={pick} onPick={setPick} onClear={() => setPick(null)} exclude={list.data?.map((l) => l.propertyId)} />
           <div className="row">
-            <select className="input" style={{ width: 'auto' }} value={role} onChange={(e) => setRole(e.target.value)}>
-              {OWNER_PROPERTY_ROLES.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}
-            </select>
+            <SelectField className="w-auto min-w-40" value={role} onChange={setRole} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r) }))} />
             <input className="input" style={{ width: 120 }} type="number" min={0} max={100} placeholder={tx('Share %', '% propiedad')} value={share} onChange={(e) => setShare(e.target.value)} />
             <button className="btn primary small" disabled={!pick || add.isPending} onClick={() => add.mutate()}>{tx('Link', 'Vincular')}</button>
           </div>

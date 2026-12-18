@@ -13,6 +13,7 @@ import { SwitchRow } from '@/components/switch-row';
 import { UnsavedChangesGuard } from '@/components/unsaved-guard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { TimeField } from '@/components/date-field';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { SendIcon } from 'lucide-react';
 import { SettingsHeader, SettingsSection } from './Layout';
@@ -228,9 +229,9 @@ export function AgencyPage() {
               {WEEKDAYS.map(([d, en, es]) => <ToggleGroupItem key={d} value={String(d)} className="px-2.5">{tx(en, es)}</ToggleGroupItem>)}
             </ToggleGroup>
             <div className="flex items-center gap-2">
-              <Input className="w-28" type="time" value={wh.start} onChange={(e) => set('workingHours', { ...wh, start: e.target.value })} aria-label={tx('From', 'Desde')} />
+              <TimeField className="w-28" value={wh.start} onChange={(v) => set('workingHours', { ...wh, start: v })} aria-label={tx('From', 'Desde')} />
               <span className="text-muted-foreground">–</span>
-              <Input className="w-28" type="time" value={wh.end} onChange={(e) => set('workingHours', { ...wh, end: e.target.value })} aria-label={tx('To', 'Hasta')} />
+              <TimeField className="w-28" value={wh.end} onChange={(v) => set('workingHours', { ...wh, end: v })} aria-label={tx('To', 'Hasta')} />
             </div>
           </div>
         </div>

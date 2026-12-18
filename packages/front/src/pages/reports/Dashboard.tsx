@@ -8,7 +8,7 @@ import { SelectField } from '@/components/select-field';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
+import { DateField } from '@/components/date-field';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '../../api';
 import { useSession } from '../../auth';
@@ -107,8 +107,8 @@ export function DashboardPage() {
         </ToggleGroup>
         {period === 'custom' && (
           <>
-            <Input type="date" className="w-auto bg-card" value={from} onChange={(e) => set({ from: e.target.value })} aria-label={tx('From', 'Desde')} />
-            <Input type="date" className="w-auto bg-card" value={to} onChange={(e) => set({ to: e.target.value })} aria-label={tx('To', 'Hasta')} />
+            <DateField className="w-44 bg-card" value={from} max={to || undefined} onChange={(v) => set({ from: v })} aria-label={tx('From', 'Desde')} placeholder={tx('From', 'Desde')} />
+            <DateField className="w-44 bg-card" value={to} min={from || undefined} onChange={(v) => set({ to: v })} aria-label={tx('To', 'Hasta')} placeholder={tx('To', 'Hasta')} />
           </>
         )}
         {d?.scope === 'agency' && (
