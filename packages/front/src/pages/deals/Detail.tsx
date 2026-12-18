@@ -132,6 +132,11 @@ export function DealDetailPage() {
   const current = labels.stage(d.stage);
   const activeStages = labels.stages.filter((s) => s.isActive || s.key === d.stage);
   const position = activeStages.findIndex((s) => s.key === d.stage);
+  // Stages the deal really went through, so one it jumped over (a counter-offer that never happened) is not shown as done (B17).
+  const history = useQuery({ queryKey: ['deal', d.id, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${d.id}/activity`) });
+  const visited = history.data
+    ? new Set(history.data.filter((a) => a.type === 'stage_changed' || a.type === 'created').flatMap((a) => [a.meta?.from, a.meta?.to, a.meta?.stage]).filter((k): k is string => typeof k === 'string'))
+    : null;
   const closed = current?.kind === 'won' || current?.kind === 'lost';
   const price = dealPrice(d);
 
@@ -181,9 +186,10 @@ export function DealDetailPage() {
             {canEdit('general') && <button className="btn ghost small" style={{ marginLeft: 6 }} onClick={() => setRenaming(true)} aria-label={tx('Rename', 'Renombrar')}>✎</button>}
           </h1>
           <div className="row small muted">
-            {d.property && <Link to={`/properties/${d.property.id}`}>{d.property.reference}</Link>}
-            <Link to={`/buyers/${d.buyerId}`}>{tx('Buyer', 'Comprador')}: {d.buyerName || '—'}</Link>
-            {d.ownerId && <Link to={`/owners/${d.ownerId}`}>{tx('Owner', 'Propietario')}: {d.ownerName || '—'}</Link>}
+            {/* A name the role cannot open stays plain text, not a link to a refusal (B32). */}
+            {d.property && (can('property', 'view') ? <Link to={`/properties/${d.property.id}`}>{d.property.reference}</Link> : <span>{d.property.reference}</span>)}
+            {can('buyer', 'view') ? <Link to={`/buyers/${d.buyerId}`}>{tx('Buyer', 'Comprador')}: {d.buyerName || '—'}</Link> : <span>{tx('Buyer', 'Comprador')}: {d.buyerName || '—'}</span>}
+            {d.ownerId && (can('owner', 'view') ? <Link to={`/owners/${d.ownerId}`}>{tx('Owner', 'Propietario')}: {d.ownerName || '—'}</Link> : <span>{tx('Owner', 'Propietario')}: {d.ownerName || '—'}</span>)}
             <span>{tx('Agent', 'Agente')}: {d.responsibleName || tx('unassigned', 'sin asignar')}</span>
             {d.source === 'website' && <span className="badge gold">{tx('Offer from the website', 'Oferta desde la web')}</span>}
           </div>
@@ -200,7 +206,8 @@ export function DealDetailPage() {
         {activeStages.map((s, i) => (
           <button
             key={s.key}
-            className={`${s.key === d.stage ? 'current' : i < position && s.kind !== 'lost' && current?.kind !== 'lost' ? 'done' : ''}${s.kind === 'lost' ? ' lost' : ''}`}
+            className={`${s.key === d.stage ? 'current' : i < position && s.kind !== 'lost' && current?.kind !== 'lost' ? (!visited || i === 0 || visited.has(s.key!) ? 'done' : 'skipped') : ''}${s.kind === 'lost' ? ' lost' : ''}`}
+            aria-label={i < position && visited && i > 0 && !visited.has(s.key!) ? `${pick(s.labelEn, s.labelEs)} (${tx('skipped', 'omitida')})` : undefined}
             disabled={!(d.can.stage ?? d.can.edit) || changeStage.isPending || dirty}
             title={dirty ? tx('Save or discard your changes first.', 'Guarda o descarta tus cambios primero.') : undefined}
             onClick={() => s.key && pickStage(s.key)}
@@ -308,7 +315,8 @@ function DepositAlert({ d, onSaved }: { d: DealDetail; onSaved: (d: DealDetail) 
 function KeyDates({ d }: { d: DealDetail }) {
   const { tx, formatDate } = useI18n();
   const dates: [string, string, unknown, boolean][] = [
-    ['Offer expires', 'Caduca la oferta', d.offerExpiresAt, true],
+    // Once an offer is accepted its expiry no longer matters (B17).
+    ['Offer expires', 'Caduca la oferta', d.offers.some((o) => o.status === 'accepted') || d.agreedPrice != null ? null : d.offerExpiresAt, true],
     ['Reservation', 'Reserva', d.reservationDate, false],
     ['Deposit received', 'Señal recibida', d.depositReceivedAt, true],
     ['Arras signed', 'Arras firmadas', d.arrasSignedAt, false],

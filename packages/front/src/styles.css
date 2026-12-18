@@ -261,6 +261,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .stagebar { display: flex; gap: 3px; overflow-x: auto; margin: 12px 0 14px; padding-bottom: 2px; }
 .stagebar button { flex: 1 0 auto; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); padding: 6px 10px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; border-radius: 6px; }
 .stagebar button.done { background: var(--gold-soft); color: var(--gold-dark); border-color: var(--gold-soft); }
+.stagebar button.skipped { background: transparent; color: var(--muted-foreground); border-style: dashed; text-decoration: line-through; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); }
 .stagebar button.current { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); font-weight: 600; }
 .stagebar button.lost { color: var(--danger); }
 .stagebar button:disabled { cursor: default; }

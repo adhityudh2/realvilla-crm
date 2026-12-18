@@ -10,6 +10,7 @@ import {
   type TaskRecurrence,
   type ViewingOutcome,
   type WorkLinkObject,
+  type ObjectKey,
 } from '@realvilla/shared';
 import { agencyTimeZone } from '../../i18n';
 import { fromWallTime, parseWallInput, wallInput, wallTime, wallYmd } from '@/lib/zone';
@@ -237,10 +238,16 @@ export function RecordPicker({ object, onPick, placeholder }: { object: WorkLink
   );
 }
 
+const PATH_OBJECT: Record<string, ObjectKey> = { owners: 'owner', buyers: 'buyer', properties: 'property', deals: 'deal' };
+
 function Chip({ label, onRemove, to }: { label: string; onRemove?: () => void; to?: string }) {
+  const { can } = useSession();
+  // A record the role cannot open is shown without a link (B32).
+  const object = to ? PATH_OBJECT[to.split('/')[1] ?? ''] : undefined;
+  const open = to && (!object || can(object, 'view'));
   return (
     <span className="badge gold" style={{ gap: 6 }}>
-      {to ? <Link to={to} style={{ color: 'inherit' }}>{label}</Link> : label}
+      {open ? <Link to={to} style={{ color: 'inherit' }}>{label}</Link> : label}
       {onRemove && (
         <button type="button" onClick={onRemove} style={{ border: 0, background: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }} aria-label="✕">
           ✕

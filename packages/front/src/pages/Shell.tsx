@@ -3,6 +3,7 @@ import type { ObjectKey } from '@realvilla/shared';
 import {
   BellIcon,
   CheckCheckIcon,
+  CheckIcon,
   ChevronsUpDownIcon,
   DownloadIcon,
   LanguagesIcon,
@@ -489,6 +490,7 @@ export function HomePage() {
   const { me, flag } = useSession();
   const { tx } = useI18n();
   const [hideSteps, setHideSteps] = useState(() => localStorage.getItem('rv-hide-getting-started') === '1');
+  const done = useQuery({ queryKey: ['getting-started'], queryFn: () => api.get<Record<string, boolean>>('/auth/me/getting-started'), enabled: !!me && !hideSteps && !me.role.isExternal });
   if (!me) return null;
   // Outside partners get their own simple screen (brief: financial advisor, "Simple screen").
   if (me.role.isExternal) return <AdvisorHome />;
@@ -504,6 +506,8 @@ export function HomePage() {
     flag('settings.manage') && { to: '/settings/agency', en: 'Review agency settings', es: 'Revisa los ajustes de la agencia', den: 'Colleague visibility, lead assignment, session length and more.', des: 'Visibilidad entre compañeros, asignación de leads, duración de la sesión y más.' },
     { to: '/settings/profile', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
   ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
+  const finished = steps.filter((s) => done.data?.[s.to]).length;
+  const allDone = !!done.data && finished === steps.length;
   return (
     <div className="page">
       <div className="page-head">
@@ -516,10 +520,13 @@ export function HomePage() {
         </Button>
       </div>
       <MyDayPanel />
-      {!hideSteps && (
+      {!hideSteps && !allDone && (
         <div className="card mt-4">
           <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
-            <h3>{tx('Getting started', 'Primeros pasos')}</h3>
+            <h3>
+              {tx('Getting started', 'Primeros pasos')}{' '}
+              {done.data && <span className="text-sm font-normal text-muted-foreground tabular-nums">{finished}/{steps.length}</span>}
+            </h3>
             <Button
               variant="ghost"
               size="sm"
@@ -532,17 +539,24 @@ export function HomePage() {
             </Button>
           </div>
           <ul className="divide-y">
-            {steps.map((s) => (
-              <li key={s.to} className="flex items-center gap-3 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="font-semibold">{tx(s.en, s.es)}</div>
-                  <div className="text-xs text-muted-foreground">{tx(s.den, s.des)}</div>
-                </div>
-                <Button variant="outline" size="sm" asChild>
-                  <Link to={s.to}>{tx('Open', 'Abrir')}</Link>
-                </Button>
-              </li>
-            ))}
+            {steps.map((s) => {
+              const ok = !!done.data?.[s.to];
+              return (
+                <li key={s.to} className="flex items-center gap-3 px-5 py-3">
+                  <span className={`grid size-5 shrink-0 place-items-center rounded-full border ${ok ? 'border-transparent bg-emerald-600 text-white' : 'border-border'}`} aria-hidden>
+                    {ok && <CheckIcon className="size-3.5" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className={`font-semibold ${ok ? 'text-muted-foreground line-through' : ''}`}>{tx(s.en, s.es)}</div>
+                    {!ok && <div className="text-xs text-muted-foreground">{tx(s.den, s.des)}</div>}
+                  </div>
+                  <span className="sr-only">{ok ? tx('Done', 'Hecho') : tx('To do', 'Pendiente')}</span>
+                  <Button variant={ok ? 'ghost' : 'outline'} size="sm" asChild>
+                    <Link to={s.to}>{ok ? tx('Review', 'Revisar') : tx('Open', 'Abrir')}</Link>
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

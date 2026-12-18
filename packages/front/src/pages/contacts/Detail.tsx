@@ -119,6 +119,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
       setDraft({});
       setSaved(res.record);
       setDuplicates(res.duplicates ?? []);
+      // An older stage error no longer applies once a save goes through (B30).
+      changeStage.reset();
       toast(tx('Saved', 'Guardado'));
     },
   });
@@ -192,7 +194,11 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
     return (
       <div className="page stack">
         <ErrorAlert error={q.error} />
-        <Link to={conf.path}>{tx(`Back to ${conf.many[0].toLowerCase()}`, `Volver a ${conf.many[1].toLowerCase()}`)}</Link>
+        {can(object, 'view') ? (
+          <Link to={conf.path}>{tx(`Back to ${conf.many[0].toLowerCase()}`, `Volver a ${conf.many[1].toLowerCase()}`)}</Link>
+        ) : (
+          <Link to="/">{tx('Back to home', 'Volver al inicio')}</Link>
+        )}
       </div>
     );
   }
@@ -272,7 +278,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           </div>
           <div className="row" style={{ marginTop: 10 }}>
             <StageBadge object={object} stage={c.stage} />
-            {c.permissions.edit && (
+            {canEdit('general') && (
               <select className="input" style={{ width: 'auto' }} value={c.stage} disabled={changeStage.isPending || dirty} onChange={(e) => pickStage(e.target.value)} aria-label={tx('Change stage', 'Cambiar etapa')}>
                 {stageOptions.map((s) => <option key={s.key} value={s.key}>{pick(s.labelEn, s.labelEs)}</option>)}
               </select>

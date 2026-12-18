@@ -48,6 +48,33 @@ export class UsersService {
     private readonly settings: SettingsService,
   ) {}
 
+  /**
+   * Which "Getting started" steps are already done, read from what happened rather than from clicks,
+   * so the home page crosses off a step once it is really finished (audit B33).
+   */
+  async gettingStarted(auth: AuthState) {
+    const one = async (sql: string, params: unknown[] = []) => Number((await this.users.query(sql, params))[0]?.n ?? 0) > 0;
+    const audited = (pattern: string) => one(`SELECT 1 AS n FROM audit_log WHERE action LIKE $1 LIMIT 1`, [pattern]);
+    const [team, roles, pipelines, lists, website, contacts, agency] = await Promise.all([
+      one(`SELECT COUNT(*) - 1 AS n FROM "user"`),
+      audited('role.%'),
+      audited('pipeline.%'),
+      audited('list.%'),
+      one(`SELECT 1 AS n FROM property WHERE sanity_id_es IS NOT NULL OR sanity_id_en IS NOT NULL LIMIT 1`),
+      one(`SELECT 1 AS n FROM import_job LIMIT 1`),
+      audited('settings.updated'),
+    ]);
+    return {
+      '/settings/users': team,
+      '/settings/roles': roles,
+      '/settings/pipelines': pipelines || lists,
+      '/settings/website': website,
+      '/settings/import': contacts,
+      '/settings/agency': agency,
+      '/settings/profile': auth.user.totpEnabled,
+    } as Record<string, boolean>;
+  }
+
   async describeMe(auth: AuthState) {
     const agency = await this.settings.getAgency();
     const r = auth.role;
