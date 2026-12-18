@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ME_KEY, useSession } from '../../auth';
 import { SelectField } from '../../components/select-field';
+import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
@@ -325,7 +326,7 @@ function TwoFactorCard() {
         {on && me!.role.requireTwoFactor && <p className="text-sm text-muted-foreground">{tx('Your role requires it, so it stays on.', 'Tu rol lo exige, así que se mantiene activada.')}</p>}
         {codes && (
           <div className="flex flex-col gap-3">
-            <div className="alert info">{tx('Save these recovery codes. Each one works once if you lose your phone. They will not be shown again.', 'Guarda estos códigos de recuperación. Cada uno sirve una vez si pierdes el móvil. No se volverán a mostrar.')}</div>
+            <Alert><AlertDescription>{tx('Save these recovery codes. Each one works once if you lose your phone. They will not be shown again.', 'Guarda estos códigos de recuperación. Cada uno sirve una vez si pierdes el móvil. No se volverán a mostrar.')}</AlertDescription></Alert>
             <div className="codes">{codes.map((c) => <span key={c}>{c}</span>)}</div>
             <div><Button size="sm" variant="outline" onClick={() => setCodes(null)}>{tx('I saved them', 'Ya los he guardado')}</Button></div>
           </div>

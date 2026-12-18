@@ -5,16 +5,36 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import type { Locale, Role, User } from '../../types';
 import { Avatar, ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
+import { CheckIcon, CopyIcon, MinusIcon, UserPlusIcon } from 'lucide-react';
+import { SelectField } from '../../components/select-field';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Input } from '../../components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { SettingsHeader } from './Layout';
+
+const LOCALES = [
+  { value: 'es', label: 'Español' },
+  { value: 'en', label: 'English' },
+];
 
 function InviteLink({ link }: { link: string }) {
   const { tx } = useI18n();
   const toast = useToast();
   return (
-    <div className="stack tight">
-      <div className="alert ok">{tx('Invitation sent by email. You can also share this link with them directly. It works for 7 days.', 'Invitación enviada por correo. También puedes compartir este enlace directamente. Es válido durante 7 días.')}</div>
-      <div className="row">
-        <input className="input" readOnly value={link} onFocus={(e) => e.target.select()} style={{ flex: 1 }} />
-        <button className="btn" onClick={() => (navigator.clipboard?.writeText(link), toast(tx('Link copied', 'Enlace copiado')))}>{tx('Copy', 'Copiar')}</button>
+    <div className="flex flex-col gap-2">
+      <Alert>
+        <CheckIcon />
+        <AlertDescription>{tx('Invitation sent by email. You can also share this link with them directly. It works for 7 days.', 'Invitación enviada por correo. También puedes compartir este enlace directamente. Es válido durante 7 días.')}</AlertDescription>
+      </Alert>
+      <div className="flex gap-2">
+        <Input readOnly value={link} onFocus={(e) => e.target.select()} className="flex-1" />
+        <Button type="button" variant="outline" onClick={() => (navigator.clipboard?.writeText(link), toast(tx('Link copied', 'Enlace copiado')))}>
+          <CopyIcon />
+          {tx('Copy', 'Copiar')}
+        </Button>
       </div>
     </div>
   );
@@ -36,34 +56,29 @@ function InviteModal({ roles, onClose }: { roles: Role[]; onClose: () => void })
       onClose={onClose}
       footer={
         m.isSuccess ? (
-          <button className="btn primary" onClick={onClose}>{tx('Done', 'Hecho')}</button>
+          <Button onClick={onClose}>{tx('Done', 'Hecho')}</Button>
         ) : (
-          <button className="btn primary" form="invite-form" disabled={m.isPending}>{tx('Send invitation', 'Enviar invitación')}</button>
+          <Button form="invite-form" disabled={m.isPending}>{tx('Send invitation', 'Enviar invitación')}</Button>
         )
       }
     >
       {m.isSuccess ? (
         <InviteLink link={m.data.inviteLink} />
       ) : (
-        <form id="invite-form" className="stack" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
-          <div className="grid2">
-            <Field label={tx('First name', 'Nombre')}><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required autoFocus /></Field>
-            <Field label={tx('Last name', 'Apellidos')}><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
+        <form id="invite-form" className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={tx('First name', 'Nombre')}><Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required autoFocus /></Field>
+            <Field label={tx('Last name', 'Apellidos')}><Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
           </div>
-          <Field label={tx('Email', 'Correo')}><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
-          <div className="grid2">
-            <Field label={tx('Phone', 'Teléfono')}><input className="input" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+          <Field label={tx('Email', 'Correo')}><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={tx('Phone', 'Teléfono')}><Input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
             <Field label={tx('Language', 'Idioma')}>
-              <select className="input" value={form.locale} onChange={(e) => setForm({ ...form, locale: e.target.value as Locale })}>
-                <option value="es">Español</option>
-                <option value="en">English</option>
-              </select>
+              <SelectField value={form.locale} onChange={(v) => setForm({ ...form, locale: v as Locale })} options={LOCALES} />
             </Field>
           </div>
           <Field label={tx('Role', 'Rol')} hint={role ? pick(role.descriptionEn, role.descriptionEs) : undefined}>
-            <select className="input" value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
-              {roles.map((r) => <option key={r.id} value={r.id}>{pick(r.nameEn, r.nameEs)}</option>)}
-            </select>
+            <SelectField value={form.roleId} onChange={(roleId) => setForm({ ...form, roleId })} options={roles.map((r) => ({ value: r.id, label: pick(r.nameEn, r.nameEs) }))} />
           </Field>
           <ErrorAlert error={m.error} />
         </form>
@@ -92,42 +107,46 @@ function EditModal({ user, roles, onClose }: { user: User; roles: Role[]; onClos
     },
   });
   const self = me?.user.id === user.id;
+  const [confirm, setConfirm] = useState(false);
   return (
     <Modal
       title={`${user.firstName} ${user.lastName}`.trim()}
       onClose={onClose}
-      footer={<button className="btn primary" form="edit-user" disabled={save.isPending}>{tx('Save', 'Guardar')}</button>}
+      footer={<Button form="edit-user" disabled={save.isPending}>{tx('Save', 'Guardar')}</Button>}
     >
-      <form id="edit-user" className="stack" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
-        <div className="grid2">
-          <Field label={tx('First name', 'Nombre')}><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></Field>
-          <Field label={tx('Last name', 'Apellidos')}><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
-          <Field label={tx('Phone', 'Teléfono')}><input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+      <form id="edit-user" className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tx('First name', 'Nombre')}><Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></Field>
+          <Field label={tx('Last name', 'Apellidos')}><Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
+          <Field label={tx('Phone', 'Teléfono')}><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
           <Field label={tx('Language', 'Idioma')}>
-            <select className="input" value={form.locale} onChange={(e) => setForm({ ...form, locale: e.target.value as Locale })}>
-              <option value="es">Español</option>
-              <option value="en">English</option>
-            </select>
+            <SelectField value={form.locale} onChange={(v) => setForm({ ...form, locale: v as Locale })} options={LOCALES} />
           </Field>
         </div>
         <Field label={tx('Role', 'Rol')} hint={form.roleId !== user.roleId ? tx('Changing the role signs this user out so the new permissions apply at once.', 'Cambiar el rol cierra la sesión de este usuario para aplicar los nuevos permisos al momento.') : undefined}>
-          <select className="input" value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })}>
-            {roles.map((r) => <option key={r.id} value={r.id}>{pick(r.nameEn, r.nameEs)}</option>)}
-          </select>
+          <SelectField value={form.roleId} onChange={(roleId) => setForm({ ...form, roleId })} options={roles.map((r) => ({ value: r.id, label: pick(r.nameEn, r.nameEs) }))} />
         </Field>
         <ErrorAlert error={save.error ?? action.error} />
         {action.data?.inviteLink && <InviteLink link={action.data.inviteLink} />}
-        <div className="row" style={{ borderTop: '1px solid var(--line)', paddingTop: 14 }}>
-          {user.status === 'invited' && <button type="button" className="btn small" onClick={() => action.mutate('resend-invite')}>{tx('Resend invitation', 'Reenviar invitación')}</button>}
-          {user.totpEnabled && <button type="button" className="btn small" onClick={() => action.mutate('reset-two-factor')}>{tx('Reset two-step sign-in', 'Restablecer verificación en dos pasos')}</button>}
-          <span className="spacer" />
-          {!self && user.status !== 'deactivated' && (
-            <button type="button" className="btn small danger" onClick={() => action.mutate('deactivate')}>{tx('Deactivate', 'Desactivar')}</button>
-          )}
-          {user.status === 'deactivated' && <button type="button" className="btn small" onClick={() => action.mutate('reactivate')}>{tx('Reactivate', 'Reactivar')}</button>}
-        </div>
+        {(user.status === 'invited' || user.totpEnabled || user.status === 'deactivated') && (
+          <div className="flex flex-wrap gap-2 border-t pt-4">
+            {user.status === 'invited' && <Button type="button" variant="outline" size="sm" disabled={action.isPending} onClick={() => action.mutate('resend-invite')}>{tx('Resend invitation', 'Reenviar invitación')}</Button>}
+            {user.totpEnabled && <Button type="button" variant="outline" size="sm" disabled={action.isPending} onClick={() => action.mutate('reset-two-factor')}>{tx('Reset two-step sign-in', 'Restablecer verificación en dos pasos')}</Button>}
+            {user.status === 'deactivated' && <Button type="button" variant="outline" size="sm" disabled={action.isPending} onClick={() => action.mutate('reactivate')}>{tx('Reactivate', 'Reactivar')}</Button>}
+          </div>
+        )}
         {!self && user.status !== 'deactivated' && (
-          <p className="small muted">{tx('Deactivating signs them out at once. Their records stay and can be reassigned.', 'Al desactivar se cierra su sesión al momento. Sus registros se mantienen y se pueden reasignar.')}</p>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-3">
+            <p className="max-w-sm text-sm text-muted-foreground">{tx('Deactivating signs them out at once. Their records stay and can be reassigned.', 'Al desactivar se cierra su sesión al momento. Sus registros se mantienen y se pueden reasignar.')}</p>
+            {confirm ? (
+              <div className="flex gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setConfirm(false)}>{tx('Cancel', 'Cancelar')}</Button>
+                <Button type="button" variant="destructive" size="sm" disabled={action.isPending} onClick={() => action.mutate('deactivate')}>{tx('Yes, deactivate', 'Sí, desactivar')}</Button>
+              </div>
+            ) : (
+              <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirm(true)}>{tx('Deactivate', 'Desactivar')}</Button>
+            )}
+          </div>
         )}
       </form>
     </Modal>
@@ -146,49 +165,55 @@ export function UsersPage() {
     return r ? pick(r.nameEn, r.nameEs) : '';
   };
   const status = (u: User) =>
-    u.status === 'active' ? <span className="badge ok">{tx('Active', 'Activo')}</span> : u.status === 'invited' ? <span className="badge warn">{tx('Invited', 'Invitado')}</span> : <span className="badge">{tx('Deactivated', 'Desactivado')}</span>;
+    u.status === 'active' ? <Badge variant="success">{tx('Active', 'Activo')}</Badge> : u.status === 'invited' ? <Badge variant="warning">{tx('Invited', 'Invitado')}</Badge> : <Badge variant="secondary">{tx('Deactivated', 'Desactivado')}</Badge>;
+  const list = users.data ?? [];
   return (
-    <div className="stack">
-      <div className="row between">
-        <div>
-          <h2>{tx('Users', 'Usuarios')}</h2>
-          <p className="muted">{tx('Everyone who can sign in, and their role.', 'Todas las personas que pueden entrar y su rol.')}</p>
-        </div>
-        <button className="btn primary" onClick={() => setInviting(true)}>{tx('Invite user', 'Invitar usuario')}</button>
-      </div>
+    <div className="flex flex-col gap-4">
+      <SettingsHeader
+        title={tx('Users', 'Usuarios')}
+        description={tx('Everyone who can sign in, and their role.', 'Todas las personas que pueden entrar y su rol.')}
+        action={
+          <Button onClick={() => setInviting(true)}>
+            <UserPlusIcon />
+            {tx('Invite user', 'Invitar usuario')}
+          </Button>
+        }
+      />
       <ErrorAlert error={users.error ?? roles.error} />
-      <div className="card table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>{tx('Name', 'Nombre')}</th>
-              <th>{tx('Role', 'Rol')}</th>
-              <th>{tx('Status', 'Estado')}</th>
-              <th className="hide-mobile">{tx('Two-step', 'Dos pasos')}</th>
-              <th className="hide-mobile">{tx('Last sign-in', 'Último acceso')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(users.data ?? []).map((u) => (
-              <tr key={u.id} className="clickable" onClick={() => setEditing(u)}>
-                <td>
-                  <div className="row" style={{ flexWrap: 'nowrap' }}>
+      <Card className="gap-0 overflow-hidden py-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-4">{tx('Name', 'Nombre')}</TableHead>
+              <TableHead>{tx('Role', 'Rol')}</TableHead>
+              <TableHead>{tx('Status', 'Estado')}</TableHead>
+              <TableHead className="max-md:hidden">{tx('Two-step', 'Dos pasos')}</TableHead>
+              <TableHead className="pr-4 max-md:hidden">{tx('Last sign-in', 'Último acceso')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.map((u) => (
+              <TableRow key={u.id} className="cursor-pointer" onClick={() => setEditing(u)}>
+                <TableCell className="pl-4">
+                  <div className="flex items-center gap-3">
                     <Avatar name={`${u.firstName} ${u.lastName}`} color={u.avatarColor} src={u.avatarUrl} />
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{u.firstName} {u.lastName}</div>
-                      <div className="small muted">{u.email}</div>
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{u.firstName} {u.lastName}</div>
+                      <div className="truncate text-xs text-muted-foreground">{u.email}</div>
                     </div>
                   </div>
-                </td>
-                <td>{roleName(u.roleId)}</td>
-                <td>{status(u)}</td>
-                <td className="hide-mobile">{u.totpEnabled ? '✓' : '—'}</td>
-                <td className="hide-mobile small muted">{formatDate(u.lastLoginAt, true)}</td>
-              </tr>
+                </TableCell>
+                <TableCell>{roleName(u.roleId)}</TableCell>
+                <TableCell>{status(u)}</TableCell>
+                <TableCell className="max-md:hidden">
+                  {u.totpEnabled ? <CheckIcon className="size-4 text-[var(--success)]" aria-label={tx('On', 'Activada')} /> : <MinusIcon className="size-4 text-muted-foreground" aria-label={tx('Off', 'Desactivada')} />}
+                </TableCell>
+                <TableCell className="pr-4 text-xs text-muted-foreground max-md:hidden">{u.lastLoginAt ? formatDate(u.lastLoginAt, true) : tx('Never', 'Nunca')}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </Card>
       {inviting && roles.data && <InviteModal roles={roles.data} onClose={() => setInviting(false)} />}
       {editing && roles.data && <EditModal user={editing} roles={roles.data} onClose={() => setEditing(null)} />}
     </div>

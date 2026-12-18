@@ -344,7 +344,7 @@ async function shoot(data) {
   await run('admin', 'settings-integrations', '/settings/integrations', { full: true });
   await run('admin', 'settings-document-templates', '/settings/document-templates', { full: true });
   await run('admin', 'document-template-editor', '/settings/document-templates', {
-    action: async (page) => page.locator('table .link-button').first().click(),
+    action: async (page) => page.locator('table tbody tr').first().click(),
   });
   if (firstProperty) {
     await run('agent', 'from-template', `/properties/${firstProperty.id}`, {
@@ -395,6 +395,13 @@ async function shoot(data) {
       await page.getByRole('dialog').waitFor({ timeout: 15_000 });
     },
   });
+  // Settings on shadcn: grouped navigation, one header pattern per page.
+  await run('admin', 'settings-fields', '/settings/fields', { full: true });
+  await run('admin', 'settings-lists', '/settings/lists', { full: true });
+  await run('admin', 'settings-audit', '/settings/audit');
+  await run('admin', 'settings-import', '/settings/import');
+  await run('admin', 'settings-agency-dark', '/settings/agency', { theme: 'dark' });
+  await run('admin', 'mobile-settings', '/settings/roles', { mobile: true, full: true });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

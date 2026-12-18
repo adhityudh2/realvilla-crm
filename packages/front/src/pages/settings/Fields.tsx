@@ -7,6 +7,16 @@ import { OBJECT_LABELS } from '../../labels';
 import type { FieldGroup, FieldMeta } from '../../types';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { useMetadata } from './Customize';
+import { SelectField } from '@/components/select-field';
+import { SwitchRow } from '@/components/switch-row';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, FolderPlusIcon, MoreHorizontalIcon, PencilIcon, PlusIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { SettingsHeader, SettingsSection } from './Layout';
 
 const TYPE_LABELS: Record<string, [string, string]> = {
   TEXT: ['Short text', 'Texto corto'],
@@ -58,37 +68,30 @@ function FieldModal({ objectKey, groups, field, onClose }: { objectKey: ObjectKe
     <Modal
       title={field ? tx('Edit field', 'Editar campo') : tx('New field', 'Nuevo campo')}
       onClose={onClose}
-      footer={<button className="btn primary" form="field-form" disabled={m.isPending}>{tx('Save', 'Guardar')}</button>}
+      footer={<Button form="field-form" disabled={m.isPending || (needsList && (!field || field.isCustom) && !form.listKey)}>{tx('Save', 'Guardar')}</Button>}
     >
-      <form id="field-form" className="stack" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
-        <div className="grid2">
-          <Field label={tx('Name in English', 'Nombre en inglés')}><input className="input" value={form.labelEn} onChange={(e) => setForm({ ...form, labelEn: e.target.value })} required autoFocus /></Field>
-          <Field label={tx('Name in Spanish', 'Nombre en español')}><input className="input" value={form.labelEs} onChange={(e) => setForm({ ...form, labelEs: e.target.value })} required /></Field>
-          <Field label={tx('Help text in English', 'Ayuda en inglés')}><input className="input" value={form.descriptionEn} onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })} /></Field>
-          <Field label={tx('Help text in Spanish', 'Ayuda en español')}><input className="input" value={form.descriptionEs} onChange={(e) => setForm({ ...form, descriptionEs: e.target.value })} /></Field>
+      <form id="field-form" className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tx('Name in English', 'Nombre en inglés')}><Input value={form.labelEn} onChange={(e) => setForm({ ...form, labelEn: e.target.value })} required autoFocus /></Field>
+          <Field label={tx('Name in Spanish', 'Nombre en español')}><Input value={form.labelEs} onChange={(e) => setForm({ ...form, labelEs: e.target.value })} required /></Field>
+          <Field label={tx('Help text in English', 'Ayuda en inglés')}><Input value={form.descriptionEn} onChange={(e) => setForm({ ...form, descriptionEn: e.target.value })} /></Field>
+          <Field label={tx('Help text in Spanish', 'Ayuda en español')}><Input value={form.descriptionEs} onChange={(e) => setForm({ ...form, descriptionEs: e.target.value })} /></Field>
         </div>
-        <div className="grid2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tx('Type', 'Tipo')} hint={field ? tx('The type cannot change after the field is created.', 'El tipo no se puede cambiar tras crear el campo.') : undefined}>
-            <select className="input" value={form.type} disabled={!!field} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-              {(field ? [field.type] : CUSTOM_FIELD_TYPES).map((t) => <option key={t} value={t}>{tx(...(TYPE_LABELS[t] ?? [t, t]))}</option>)}
-            </select>
+            <SelectField value={form.type} disabled={!!field} onChange={(type) => setForm({ ...form, type })} options={(field ? [field.type] : CUSTOM_FIELD_TYPES).map((t) => ({ value: t, label: tx(...(TYPE_LABELS[t] ?? [t, t])) }))} />
           </Field>
           <Field label={tx('Group', 'Grupo')}>
-            <select className="input" value={form.fieldGroupKey} disabled={!!field && !field.isCustom} onChange={(e) => setForm({ ...form, fieldGroupKey: e.target.value })}>
-              {groups.map((g) => <option key={g.key} value={g.key}>{pick(g.labelEn, g.labelEs)}</option>)}
-            </select>
+            <SelectField value={form.fieldGroupKey} disabled={!!field && !field.isCustom} onChange={(fieldGroupKey) => setForm({ ...form, fieldGroupKey })} options={groups.map((g) => ({ value: g.key, label: pick(g.labelEn, g.labelEs) }))} />
           </Field>
         </div>
         {needsList && (!field || field.isCustom) && (
           <Field label={tx('Options come from', 'Las opciones vienen de')}>
-            <select className="input" value={form.listKey} onChange={(e) => setForm({ ...form, listKey: e.target.value })} required>
-              <option value="">{tx('Choose a list', 'Elige una lista')}</option>
-              {meta.data?.lists.map((l) => <option key={l.key} value={l.key}>{pick(l.labelEn, l.labelEs)}</option>)}
-            </select>
+            <SelectField value={form.listKey} onChange={(listKey) => setForm({ ...form, listKey })} placeholder={tx('Choose a list', 'Elige una lista')} options={(meta.data?.lists ?? []).map((l) => ({ value: l.key, label: pick(l.labelEn, l.labelEs) }))} />
           </Field>
         )}
-        {field && !field.isCustom && <p className="small muted">{tx('This is a built-in field: you can rename or hide it, but not move it.', 'Es un campo predefinido: puedes renombrarlo u ocultarlo, pero no moverlo.')}</p>}
-        <label className="check"><input type="checkbox" checked={form.isRequired} disabled={!!field && !field.isCustom} onChange={(e) => setForm({ ...form, isRequired: e.target.checked })} />{tx('Required', 'Obligatorio')}</label>
+        {field && !field.isCustom && <p className="text-xs text-muted-foreground">{tx('This is a built-in field: you can rename or hide it, but not move it.', 'Es un campo predefinido: puedes renombrarlo u ocultarlo, pero no moverlo.')}</p>}
+        <SwitchRow className="py-0" checked={form.isRequired} disabled={!!field && !field.isCustom} onChange={(isRequired) => setForm({ ...form, isRequired })} label={tx('Required', 'Obligatorio')} />
         <ErrorAlert error={m.error} />
       </form>
     </Modal>
@@ -108,11 +111,11 @@ function GroupModal({ objectKey, group, onClose }: { objectKey: ObjectKey; group
     },
   });
   return (
-    <Modal title={group ? tx('Edit group', 'Editar grupo') : tx('New group', 'Nuevo grupo')} onClose={onClose} footer={<button className="btn primary" form="group-form" disabled={m.isPending}>{tx('Save', 'Guardar')}</button>}>
-      <form id="group-form" className="stack" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
-        <Field label={tx('Name in English', 'Nombre en inglés')}><input className="input" value={form.labelEn} onChange={(e) => setForm({ ...form, labelEn: e.target.value })} required autoFocus /></Field>
-        <Field label={tx('Name in Spanish', 'Nombre en español')}><input className="input" value={form.labelEs} onChange={(e) => setForm({ ...form, labelEs: e.target.value })} required /></Field>
-        <label className="check"><input type="checkbox" checked={form.isSensitive} onChange={(e) => setForm({ ...form, isSensitive: e.target.checked })} />{tx('Sensitive: hidden from roles until you allow it', 'Sensible: oculto a los roles hasta que lo permitas')}</label>
+    <Modal title={group ? tx('Edit group', 'Editar grupo') : tx('New group', 'Nuevo grupo')} onClose={onClose} footer={<Button form="group-form" disabled={m.isPending}>{tx('Save', 'Guardar')}</Button>}>
+      <form id="group-form" className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
+        <Field label={tx('Name in English', 'Nombre en inglés')}><Input value={form.labelEn} onChange={(e) => setForm({ ...form, labelEn: e.target.value })} required autoFocus /></Field>
+        <Field label={tx('Name in Spanish', 'Nombre en español')}><Input value={form.labelEs} onChange={(e) => setForm({ ...form, labelEs: e.target.value })} required /></Field>
+        <SwitchRow className="py-0" checked={form.isSensitive} onChange={(isSensitive) => setForm({ ...form, isSensitive })} label={tx('Sensitive', 'Sensible')} description={tx('Hidden from roles until you allow it.', 'Oculto a los roles hasta que lo permitas.')} />
         <ErrorAlert error={m.error} />
       </form>
     </Modal>
@@ -152,55 +155,90 @@ export function FieldsPage() {
     reorder.mutate(ids);
   };
   return (
-    <div className="stack">
-      <div className="row between">
-        <div>
-          <h2>{tx('Fields', 'Campos')}</h2>
-          <p className="muted">{tx('The information each record holds. Add your own fields and groups; hidden fields keep their data.', 'La información de cada registro. Añade tus propios campos y grupos; los campos ocultos conservan sus datos.')}</p>
-        </div>
-        <div className="row">
-          <button className="btn" onClick={() => setGroupEditing('new')}>{tx('New group', 'Nuevo grupo')}</button>
-          <button className="btn primary" onClick={() => setEditing('new')}>{tx('New field', 'Nuevo campo')}</button>
-        </div>
-      </div>
-      <div className="tabs">
-        {objects.map((o) => <button key={o} className={o === objectKey ? 'active' : ''} onClick={() => setObjectKey(o)}>{tx(...OBJECT_LABELS[o])}</button>)}
-      </div>
+    <div className="flex flex-col gap-4">
+      <SettingsHeader
+        title={tx('Fields', 'Campos')}
+        description={tx('The information each record holds. Add your own fields and groups; hidden fields keep their data.', 'La información de cada registro. Añade tus propios campos y grupos; los campos ocultos conservan sus datos.')}
+        action={
+          <>
+            <Button onClick={() => setEditing('new')}>
+              <PlusIcon />
+              {tx('New field', 'Nuevo campo')}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label={tx('More', 'Más')}><MoreHorizontalIcon /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setGroupEditing('new')}>
+                  <FolderPlusIcon />
+                  {tx('New group', 'Nuevo grupo')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
+      <Tabs value={objectKey} onValueChange={(v) => setObjectKey(v as ObjectKey)} className="gap-0 border-b">
+        <TabsList variant="line" className="max-w-full overflow-x-auto [scrollbar-width:none]">
+          {objects.map((o) => <TabsTrigger key={o} value={o}>{tx(...OBJECT_LABELS[o])}</TabsTrigger>)}
+        </TabsList>
+      </Tabs>
       {groups.map((g) => {
         const inGroup = fields.filter((f) => f.fieldGroupKey === g.key);
         return (
-          <div key={g.id} className="card">
-            <div className="card-pad row between" style={{ paddingBottom: 6 }}>
-              <h3>{pick(g.labelEn, g.labelEs)} {g.isSensitive && <span className="badge danger" style={{ fontFamily: 'Manrope' }}>{tx('Sensitive', 'Sensible')}</span>}</h3>
-              <button className="btn small ghost" onClick={() => setGroupEditing(g)}>{tx('Edit group', 'Editar grupo')}</button>
-            </div>
+          <SettingsSection
+            key={g.id}
+            title={pick(g.labelEn, g.labelEs)}
+            description={g.isSensitive ? <Badge variant="destructive">{tx('Sensitive', 'Sensible')}</Badge> : undefined}
+            className="gap-0 px-0 py-0 sm:px-0"
+            action={
+              <Button variant="ghost" size="sm" onClick={() => setGroupEditing(g)}>
+                <PencilIcon />
+                {tx('Edit group', 'Editar grupo')}
+              </Button>
+            }
+          >
             {inGroup.length === 0 ? (
-              <div className="empty small">{tx('No fields yet', 'Aún no hay campos')}</div>
+              <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-muted-foreground sm:px-5">
+                {tx('No fields yet', 'Aún no hay campos')}
+                <Button variant="outline" size="sm" onClick={() => setEditing('new')}><PlusIcon />{tx('Add a field', 'Añadir un campo')}</Button>
+              </div>
             ) : (
-              <div className="table-wrap">
-                <table className="table">
-                  <tbody>
-                    {inGroup.map((f) => (
-                      <tr key={f.id} style={{ opacity: f.isActive ? 1 : 0.45 }}>
-                        <td style={{ width: 70 }}><span className="row" style={{ gap: 0, flexWrap: 'nowrap' }}>
-                          <button className="btn ghost small" onClick={() => moveField(f, -1)} aria-label={tx('Move up', 'Subir')}>↑</button>
-                          <button className="btn ghost small" onClick={() => moveField(f, 1)} aria-label={tx('Move down', 'Bajar')}>↓</button>
-                        </span></td>
-                        <td>
-                          <div style={{ fontWeight: 600 }}>{pick(f.labelEn, f.labelEs)} {f.isRequired && <span className="muted">*</span>}</div>
-                          <div className="small muted">{tx(...(TYPE_LABELS[f.type] ?? [f.type, f.type]))}{f.isCustom ? ` · ${tx('custom', 'personalizado')}` : ''}</div>
-                        </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="btn small ghost" onClick={() => setEditing(f)}>{tx('Edit', 'Editar')}</button>
-                          <button className="btn small ghost" onClick={() => toggle.mutate(f)}>{f.isActive ? tx('Hide', 'Ocultar') : tx('Show', 'Mostrar')}</button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="divide-y">
+                {inGroup.map((f, i) => (
+                  <div key={f.id} className={cn('flex items-center gap-2 px-2 py-2 sm:px-3', !f.isActive && 'opacity-50')}>
+                    <div className="flex shrink-0 flex-col">
+                      <Button variant="ghost" size="icon-xs" disabled={i === 0 || reorder.isPending} onClick={() => moveField(f, -1)} aria-label={tx('Move up', 'Subir')}><ChevronUpIcon /></Button>
+                      <Button variant="ghost" size="icon-xs" disabled={i === inGroup.length - 1 || reorder.isPending} onClick={() => moveField(f, 1)} aria-label={tx('Move down', 'Bajar')}><ChevronDownIcon /></Button>
+                    </div>
+                    <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(f)}>
+                      <div className="truncate text-sm font-medium">
+                        {pick(f.labelEn, f.labelEs)} {f.isRequired && <span className="text-muted-foreground">*</span>}
+                      </div>
+                      <div className="truncate text-xs text-muted-foreground">
+                        {tx(...(TYPE_LABELS[f.type] ?? [f.type, f.type]))}
+                        {f.isCustom ? ` · ${tx('custom', 'personalizado')}` : ''}
+                        {!f.isActive ? ` · ${tx('hidden', 'oculto')}` : ''}
+                      </div>
+                    </button>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon-sm" aria-label={tx('More', 'Más')}><MoreHorizontalIcon /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onSelect={() => setEditing(f)}><PencilIcon />{tx('Edit', 'Editar')}</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => toggle.mutate(f)}>
+                          {f.isActive ? <EyeOffIcon /> : <EyeIcon />}
+                          {f.isActive ? tx('Hide', 'Ocultar') : tx('Show', 'Mostrar')}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                ))}
               </div>
             )}
-          </div>
+          </SettingsSection>
         );
       })}
       {editing && <FieldModal objectKey={objectKey} groups={groups} field={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}

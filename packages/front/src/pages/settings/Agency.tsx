@@ -7,6 +7,20 @@ import { useI18n } from '../../i18n';
 import { VISIBILITY_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, useToast } from '../../ui';
 import { useDirectory, useLabels } from '../properties/shared';
+import { SaveBar } from '@/components/save-bar';
+import { SelectField } from '@/components/select-field';
+import { SwitchRow } from '@/components/switch-row';
+import { UnsavedChangesGuard } from '@/components/unsaved-guard';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { SendIcon } from 'lucide-react';
+import { SettingsHeader, SettingsSection } from './Layout';
+
+const LOCALES = [
+  { value: 'es', label: 'Español' },
+  { value: 'en', label: 'English' },
+];
 
 const WEEKDAYS: [number, string, string][] = [
   [1, 'Mon', 'Lun'],
@@ -60,172 +74,209 @@ export function AgencyPage() {
   ];
   const wh = form.workingHours ?? DEFAULT_WORKING_HOURS;
   const num = (k: keyof AgencySettings) => (e: React.ChangeEvent<HTMLInputElement>) => set(k, Number(e.target.value) as never);
+  const daysOf = (txt: string) => txt.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isFinite(n));
+  const dirty = !!q.data && JSON.stringify({ ...form, exclusivityReminderDays: daysOf(days) }) !== JSON.stringify(q.data);
+  const userOptions = users.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }));
+  const participantEdits = form.dealParticipantEdits ?? ['offer'];
   return (
-    <form className="stack" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
-      <div>
-        <h2>{tx('Agency', 'Agencia')}</h2>
-        <p className="muted">{tx('Rules that apply to everyone in the CRM.', 'Reglas que se aplican a todos en el CRM.')}</p>
-      </div>
-      <div className="card card-pad stack">
-        <h3>{tx('General', 'General')}</h3>
-        <div className="grid2">
-          <Field label={tx('Agency name', 'Nombre de la agencia')}><input className="input" value={form.agencyName} onChange={(e) => set('agencyName', e.target.value)} required /></Field>
+    <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+      <UnsavedChangesGuard dirty={dirty} />
+      <SettingsHeader title={tx('Agency', 'Agencia')} description={tx('Rules that apply to everyone in the CRM.', 'Reglas que se aplican a todos en el CRM.')} />
+      <SettingsSection title={tx('General', 'General')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tx('Agency name', 'Nombre de la agencia')}><Input value={form.agencyName} onChange={(e) => set('agencyName', e.target.value)} required /></Field>
           <Field label={tx('Default language', 'Idioma por defecto')}>
-            <select className="input" value={form.defaultLocale} onChange={(e) => set('defaultLocale', e.target.value as 'en' | 'es')}>
-              <option value="es">Español</option>
-              <option value="en">English</option>
-            </select>
+            <SelectField value={form.defaultLocale} onChange={(v) => set('defaultLocale', v as 'en' | 'es')} options={LOCALES} />
           </Field>
-          <Field label={tx('Time zone', 'Zona horaria')}><input className="input" value={form.timeZone} onChange={(e) => set('timeZone', e.target.value)} /></Field>
-          <Field label={tx('Currency', 'Moneda')}><input className="input" value={form.currency} maxLength={3} onChange={(e) => set('currency', e.target.value.toUpperCase())} /></Field>
+          <Field label={tx('Time zone', 'Zona horaria')}><Input value={form.timeZone} onChange={(e) => set('timeZone', e.target.value)} /></Field>
+          <Field label={tx('Currency', 'Moneda')}><Input value={form.currency} maxLength={3} onChange={(e) => set('currency', e.target.value.toUpperCase())} /></Field>
         </div>
-      </div>
-      <div className="card card-pad stack">
-        <h3>{tx('Agents and leads', 'Agentes y leads')}</h3>
+      </SettingsSection>
+      <SettingsSection title={tx('Sharing between agents', 'Compartir entre agentes')} description={tx('Who sees and changes a colleague’s clients and deals.', 'Quién ve y cambia los clientes y operaciones de un compañero.')}>
         <Field label={tx('How agents see colleagues’ buyers and owners', 'Cómo ven los agentes los compradores y propietarios de sus compañeros')} hint={tx(VISIBILITY_LABELS[form.colleagueVisibility][2], VISIBILITY_LABELS[form.colleagueVisibility][3])}>
-          <select className="input" value={form.colleagueVisibility} onChange={(e) => set('colleagueVisibility', e.target.value as AgencySettings['colleagueVisibility'])}>
-            {VISIBILITY_MODES.map((v) => <option key={v} value={v}>{tx(VISIBILITY_LABELS[v][0], VISIBILITY_LABELS[v][1])}</option>)}
-          </select>
+          <SelectField
+            value={form.colleagueVisibility}
+            onChange={(v) => set('colleagueVisibility', v as AgencySettings['colleagueVisibility'])}
+            options={VISIBILITY_MODES.map((v) => ({ value: v, label: tx(VISIBILITY_LABELS[v][0], VISIBILITY_LABELS[v][1]) }))}
+          />
         </Field>
-        <div className="grid2">
-          <Field label={tx('When two agents register the same contact', 'Cuando dos agentes registran el mismo contacto')}>
-            <select className="input" value={form.duplicateOwnership} onChange={(e) => set('duplicateOwnership', e.target.value as AgencySettings['duplicateOwnership'])}>
-              <option value="first_registered">{tx('The first agent keeps it', 'Lo mantiene el primer agente')}</option>
-              <option value="admin_decides">{tx('An admin decides', 'Decide un administrador')}</option>
-              <option value="shared">{tx('They share it', 'Lo comparten')}</option>
-            </select>
-          </Field>
-          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
-            <input type="checkbox" checked={form.agentsShareOwnClients ?? true} onChange={(e) => set('agentsShareOwnClients', e.target.checked)} />
-            <span>
-              {tx('Agents can share their own clients and hand them to a colleague', 'Los agentes pueden compartir sus propios clientes y pasárselos a un compañero')}
-              <br />
-              <span className="muted">{tx('Without a manager. Managers can always do it.', 'Sin un responsable. Los responsables siempre pueden.')}</span>
-            </span>
-          </label>
-          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
-            <input type="checkbox" checked={form.collaborationRequests ?? true} onChange={(e) => set('collaborationRequests', e.target.checked)} />
-            <span>
-              {tx('Agents can ask to collaborate on a colleague’s client', 'Los agentes pueden pedir colaborar en el cliente de un compañero')}
-              <br />
-              <span className="muted">{tx('The client’s agent accepts or declines.', 'El agente del cliente acepta o rechaza.')}</span>
-            </span>
-          </label>
-          <div className="small" style={{ gridColumn: '1 / -1' }}>
-            <strong>{tx('On a colleague’s deal, the buyer’s agent and the listing agent can change', 'En la operación de un compañero, el agente del comprador y el captador pueden cambiar')}</strong>
-            <div className="muted">{tx('They can always read the deal, add notes, tasks and documents, and read the buyer. The deal’s agent and managers can change everything.', 'Siempre pueden ver la operación, añadir notas, tareas y documentos, y ver al comprador. El agente de la operación y los responsables pueden cambiarlo todo.')}</div>
-            <div className="row" style={{ gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
-              {([
-                ['stage', 'The stage', 'La etapa'],
-                ['general', 'Title, agents and dates', 'Título, agentes y fechas'],
-                ['offer', 'Offers and prices', 'Ofertas y precios'],
-                ['commission', 'Commission', 'Comisión'],
-              ] as const).map(([k, en, es]) => {
-                const list = form.dealParticipantEdits ?? ['offer'];
-                return (
-                  <label key={k} className="check">
-                    <input type="checkbox" checked={list.includes(k)} onChange={(e) => set('dealParticipantEdits', e.target.checked ? [...list, k] : list.filter((x) => x !== k))} />
-                    {tx(en, es)}
-                  </label>
-                );
-              })}
-            </div>
+        <Field label={tx('When two agents register the same contact', 'Cuando dos agentes registran el mismo contacto')}>
+          <SelectField
+            value={form.duplicateOwnership}
+            onChange={(v) => set('duplicateOwnership', v as AgencySettings['duplicateOwnership'])}
+            options={[
+              { value: 'first_registered', label: tx('The first agent keeps it', 'Lo mantiene el primer agente') },
+              { value: 'admin_decides', label: tx('An admin decides', 'Decide un administrador') },
+              { value: 'shared', label: tx('They share it', 'Lo comparten') },
+            ]}
+          />
+        </Field>
+        <div className="divide-y rounded-lg border px-3">
+          <SwitchRow
+            checked={form.agentsShareOwnClients ?? true}
+            onChange={(v) => set('agentsShareOwnClients', v)}
+            label={tx('Agents can share their own clients and hand them to a colleague', 'Los agentes pueden compartir sus propios clientes y pasárselos a un compañero')}
+            description={tx('Without a manager. Managers can always do it.', 'Sin un responsable. Los responsables siempre pueden.')}
+          />
+          <SwitchRow
+            checked={form.collaborationRequests ?? true}
+            onChange={(v) => set('collaborationRequests', v)}
+            label={tx('Agents can ask to collaborate on a colleague’s client', 'Los agentes pueden pedir colaborar en el cliente de un compañero')}
+            description={tx('The client’s agent accepts or declines.', 'El agente del cliente acepta o rechaza.')}
+          />
+        </div>
+        <div className="flex flex-col gap-2">
+          <div>
+            <div className="text-sm font-medium">{tx('On a colleague’s deal, the buyer’s agent and the listing agent can change', 'En la operación de un compañero, el agente del comprador y el captador pueden cambiar')}</div>
+            <p className="mt-0.5 text-xs text-muted-foreground">{tx('They can always read the deal, add notes, tasks and documents, and read the buyer. The deal’s agent and managers can change everything.', 'Siempre pueden ver la operación, añadir notas, tareas y documentos, y ver al comprador. El agente de la operación y los responsables pueden cambiarlo todo.')}</p>
           </div>
+          <ToggleGroup type="multiple" variant="outline" size="sm" className="flex-wrap" value={participantEdits} onValueChange={(v) => set('dealParticipantEdits', v as typeof participantEdits)}>
+            {([
+              ['stage', 'The stage', 'La etapa'],
+              ['general', 'Title, agents and dates', 'Título, agentes y fechas'],
+              ['offer', 'Offers and prices', 'Ofertas y precios'],
+              ['commission', 'Commission', 'Comisión'],
+            ] as const).map(([k, en, es]) => (
+              <ToggleGroupItem key={k} value={k} className="px-3">{tx(en, es)}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
+      </SettingsSection>
+      <SettingsSection title={tx('Website leads', 'Leads de la web')} description={tx('Who gets a new lead, and who hears when nobody answers it.', 'Quién recibe un lead nuevo y a quién se avisa si nadie lo atiende.')}>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label={tx('New website leads go to', 'Los leads nuevos de la web van a')}>
-            <select className="input" value={form.leadAssignment} onChange={(e) => set('leadAssignment', e.target.value as AgencySettings['leadAssignment'])}>
-              <option value="by_property_agent">{tx('The property’s agent', 'El agente del inmueble')}</option>
-              <option value="round_robin">{tx('Each agent in turn', 'Cada agente por turnos')}</option>
-              <option value="by_municipality">{tx('The agent for that area', 'El agente de esa zona')}</option>
-              <option value="manual">{tx('Nobody: an admin assigns them', 'Nadie: los asigna un administrador')}</option>
-            </select>
+            <SelectField
+              value={form.leadAssignment}
+              onChange={(v) => set('leadAssignment', v as AgencySettings['leadAssignment'])}
+              options={[
+                { value: 'by_property_agent', label: tx('The property’s agent', 'El agente del inmueble') },
+                { value: 'round_robin', label: tx('Each agent in turn', 'Cada agente por turnos') },
+                { value: 'by_municipality', label: tx('The agent for that area', 'El agente de esa zona') },
+                { value: 'manual', label: tx('Nobody: an admin assigns them', 'Nadie: los asigna un administrador') },
+              ]}
+            />
           </Field>
-          <Field label={tx('Alert if a new lead is not contacted within (hours)', 'Avisar si un lead nuevo no se contacta en (horas)')}><input className="input" type="number" min={1} max={168} value={form.uncontactedLeadHours} onChange={num('uncontactedLeadHours')} /></Field>
-          <Field label={tx('Price margin when matching buyers (%)', 'Margen de precio al cruzar compradores (%)')} hint={tx('Shows homes slightly above a buyer’s budget.', 'Muestra inmuebles algo por encima del presupuesto.')}><input className="input" type="number" min={0} max={50} step={0.5} value={form.stretchPricePercent} onChange={num('stretchPricePercent')} /></Field>
-          <Field label={tx('Remind before an exclusive agreement ends (days)', 'Avisar antes de que acabe una exclusiva (días)')} hint={tx('Separate with commas, e.g. 30, 7', 'Separados por comas, p. ej. 30, 7')}><input className="input" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
           <Field label={tx('If nobody fits, leads go to', 'Si no encaja nadie, los leads van a')} hint={tx('Also used when assignment is manual.', 'También se usa cuando la asignación es manual.')}>
-            <select className="input" value={form.leadFallbackUserId ?? ''} onChange={(e) => set('leadFallbackUserId', e.target.value || null)}>
-              <option value="">{tx('Nobody: managers are told', 'Nadie: se avisa a los responsables')}</option>
-              {users.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-            </select>
-          </Field>
-          <Field label={tx('Who hears about leads not contacted in time', 'Quién se entera de los leads no contactados a tiempo')}>
-            <select className="input" value={form.leadEscalateTo} onChange={(e) => set('leadEscalateTo', e.target.value as AgencySettings['leadEscalateTo'])}>
-              <option value="both">{tx('Managers and super admins', 'Responsables y superadministradores')}</option>
-              <option value="managers">{tx('Managers', 'Responsables')}</option>
-              <option value="super_admins">{tx('Super admins', 'Superadministradores')}</option>
-            </select>
+            <SelectField value={form.leadFallbackUserId ?? ''} onChange={(v) => set('leadFallbackUserId', v || null)} emptyLabel={tx('Nobody: managers are told', 'Nadie: se avisa a los responsables')} options={userOptions} />
           </Field>
         </div>
         {form.leadAssignment === 'round_robin' && (
-          <Field label={tx('Roles that take turns', 'Roles que entran en el turno')}>
-            <div className="row">
-              {roles.map((r) => (
-                <label key={r[0]} className="check">
-                  <input type="checkbox" checked={form.leadRotationRoleKeys.includes(r[0])} onChange={(e) => set('leadRotationRoleKeys', e.target.checked ? [...form.leadRotationRoleKeys, r[0]] : form.leadRotationRoleKeys.filter((k) => k !== r[0]))} />
-                  {tx(r[1], r[2])}
-                </label>
-              ))}
-            </div>
-          </Field>
+          <div className="flex flex-col gap-2">
+            <div className="text-sm font-medium">{tx('Roles that take turns', 'Roles que entran en el turno')}</div>
+            <ToggleGroup type="multiple" variant="outline" size="sm" className="flex-wrap" value={form.leadRotationRoleKeys} onValueChange={(v) => set('leadRotationRoleKeys', v)}>
+              {roles.map((r) => <ToggleGroupItem key={r[0]} value={r[0]} className="px-3">{tx(r[1], r[2])}</ToggleGroupItem>)}
+            </ToggleGroup>
+          </div>
         )}
         {form.leadAssignment === 'by_municipality' && (
-          <div className="stack tight">
-            <strong>{tx('Agent for each area', 'Agente de cada zona')}</strong>
-            <p className="small muted">{tx('Areas without an agent go to the property’s agent, then to the fallback above.', 'Las zonas sin agente van al agente del inmueble y después al indicado arriba.')}</p>
-            <div className="grid2">
+          <div className="flex flex-col gap-2">
+            <div>
+              <div className="text-sm font-medium">{tx('Agent for each area', 'Agente de cada zona')}</div>
+              <p className="mt-0.5 text-xs text-muted-foreground">{tx('Areas without an agent go to the property’s agent, then to the fallback above.', 'Las zonas sin agente van al agente del inmueble y después al indicado arriba.')}</p>
+            </div>
+            <div className="grid gap-x-6 rounded-lg border px-3 sm:grid-cols-2">
               {labels.list('municipalities').filter((m) => m.isActive).map((m) => (
-                <div className="row" key={m.key} style={{ flexWrap: 'nowrap' }}>
-                  <span style={{ flex: 1 }}>{pick(m.labelEn, m.labelEs)}</span>
-                  <select className="input compact" style={{ width: 180 }} value={form.leadMunicipalityAgents[m.key!] ?? ''} onChange={(e) => {
-                    const next = { ...form.leadMunicipalityAgents };
-                    if (e.target.value) next[m.key!] = e.target.value;
-                    else delete next[m.key!];
-                    set('leadMunicipalityAgents', next);
-                  }}>
-                    <option value="">—</option>
-                    {users.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-                  </select>
+                <div className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0" key={m.key}>
+                  <span className="min-w-0 truncate text-sm">{pick(m.labelEn, m.labelEs)}</span>
+                  <SelectField
+                    size="sm"
+                    className="w-44 shrink-0"
+                    aria-label={pick(m.labelEn, m.labelEs)}
+                    value={form.leadMunicipalityAgents[m.key!] ?? ''}
+                    emptyLabel="—"
+                    options={userOptions}
+                    onChange={(v) => {
+                      const next = { ...form.leadMunicipalityAgents };
+                      if (v) next[m.key!] = v;
+                      else delete next[m.key!];
+                      set('leadMunicipalityAgents', next);
+                    }}
+                  />
                 </div>
               ))}
             </div>
           </div>
         )}
-        <Field label={tx('Working hours', 'Horario laboral')} hint={tx('The not-contacted alert only counts these hours.', 'El aviso de lead sin contactar solo cuenta estas horas.')}>
-          <div className="row">
-            {WEEKDAYS.map(([d, en, es]) => (
-              <label key={d} className="check small">
-                <input type="checkbox" checked={wh.days.includes(d)} onChange={(e) => set('workingHours', { ...wh, days: e.target.checked ? [...wh.days, d].sort() : wh.days.filter((x) => x !== d) })} />
-                {tx(en, es)}
-              </label>
-            ))}
-            <input className="input compact" style={{ width: 110 }} type="time" value={wh.start} onChange={(e) => set('workingHours', { ...wh, start: e.target.value })} aria-label={tx('From', 'Desde')} />
-            <span>–</span>
-            <input className="input compact" style={{ width: 110 }} type="time" value={wh.end} onChange={(e) => set('workingHours', { ...wh, end: e.target.value })} aria-label={tx('To', 'Hasta')} />
-          </div>
-        </Field>
-      </div>
-      <div className="card card-pad stack">
-        <h3>{tx('Security and data', 'Seguridad y datos')}</h3>
-        <div className="grid2">
-          <Field label={tx('Sign out after inactivity (minutes)', 'Cerrar sesión tras inactividad (minutos)')}><input className="input" type="number" min={15} max={10080} value={form.sessionTimeoutMinutes} onChange={num('sessionTimeoutMinutes')} /></Field>
-          <Field label={tx('Keep data of inactive contacts (months)', 'Conservar datos de contactos inactivos (meses)')} hint={tx('For GDPR. After this, the CRM asks to anonymise them.', 'Por el RGPD. Después, el CRM propone anonimizarlos.')}><input className="input" type="number" min={6} max={120} value={form.dataRetentionMonths} onChange={num('dataRetentionMonths')} /></Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tx('Alert if a new lead is not contacted within (hours)', 'Avisar si un lead nuevo no se contacta en (horas)')}><Input type="number" min={1} max={168} value={form.uncontactedLeadHours} onChange={num('uncontactedLeadHours')} /></Field>
+          <Field label={tx('Who hears about leads not contacted in time', 'Quién se entera de los leads no contactados a tiempo')}>
+            <SelectField
+              value={form.leadEscalateTo}
+              onChange={(v) => set('leadEscalateTo', v as AgencySettings['leadEscalateTo'])}
+              options={[
+                { value: 'both', label: tx('Managers and super admins', 'Responsables y superadministradores') },
+                { value: 'managers', label: tx('Managers', 'Responsables') },
+                { value: 'super_admins', label: tx('Super admins', 'Superadministradores') },
+              ]}
+            />
+          </Field>
         </div>
-      </div>
-      <div className="card card-pad stack">
-        <h3>{tx('Reports', 'Informes')}</h3>
-        <label className="check">
-          <input type="checkbox" checked={form.monthlySummaryEmail ?? true} onChange={(e) => set('monthlySummaryEmail', e.target.checked)} />
-          {tx('Email a summary of the month to the Super Admins on the 1st', 'Enviar a los Super Admin un resumen del mes el día 1')}
-        </label>
-        <div>
-          <button type="button" className="btn small" disabled={testSummary.isPending} onClick={() => testSummary.mutate()}>
-            {tx('Send me last month now', 'Envíame ahora el del mes pasado')}
-          </button>
+        <div className="flex flex-col gap-2">
+          <div>
+            <div className="text-sm font-medium">{tx('Working hours', 'Horario laboral')}</div>
+            <p className="mt-0.5 text-xs text-muted-foreground">{tx('The not-contacted alert only counts these hours.', 'El aviso de lead sin contactar solo cuenta estas horas.')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <ToggleGroup
+              type="multiple"
+              variant="outline"
+              size="sm"
+              value={wh.days.map(String)}
+              onValueChange={(v) => set('workingHours', { ...wh, days: v.map(Number).sort() })}
+              aria-label={tx('Working days', 'Días laborables')}
+            >
+              {WEEKDAYS.map(([d, en, es]) => <ToggleGroupItem key={d} value={String(d)} className="px-2.5">{tx(en, es)}</ToggleGroupItem>)}
+            </ToggleGroup>
+            <div className="flex items-center gap-2">
+              <Input className="w-28" type="time" value={wh.start} onChange={(e) => set('workingHours', { ...wh, start: e.target.value })} aria-label={tx('From', 'Desde')} />
+              <span className="text-muted-foreground">–</span>
+              <Input className="w-28" type="time" value={wh.end} onChange={(e) => set('workingHours', { ...wh, end: e.target.value })} aria-label={tx('To', 'Hasta')} />
+            </div>
+          </div>
+        </div>
+      </SettingsSection>
+      <SettingsSection title={tx('Matching and reminders', 'Cruces y recordatorios')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tx('Price margin when matching buyers (%)', 'Margen de precio al cruzar compradores (%)')} hint={tx('Shows homes slightly above a buyer’s budget.', 'Muestra inmuebles algo por encima del presupuesto.')}><Input type="number" min={0} max={50} step={0.5} value={form.stretchPricePercent} onChange={num('stretchPricePercent')} /></Field>
+          <Field label={tx('Remind before an exclusive agreement ends (days)', 'Avisar antes de que acabe una exclusiva (días)')} hint={tx('Separate with commas, e.g. 30, 7', 'Separados por comas, p. ej. 30, 7')}><Input value={days} onChange={(e) => setDays(e.target.value)} /></Field>
+        </div>
+      </SettingsSection>
+      <SettingsSection title={tx('Security and data', 'Seguridad y datos')}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={tx('Sign out after inactivity (minutes)', 'Cerrar sesión tras inactividad (minutos)')}><Input type="number" min={15} max={10080} value={form.sessionTimeoutMinutes} onChange={num('sessionTimeoutMinutes')} /></Field>
+          <Field label={tx('Keep data of inactive contacts (months)', 'Conservar datos de contactos inactivos (meses)')} hint={tx('For GDPR. After this, the CRM asks to anonymise them.', 'Por el RGPD. Después, el CRM propone anonimizarlos.')}><Input type="number" min={6} max={120} value={form.dataRetentionMonths} onChange={num('dataRetentionMonths')} /></Field>
+        </div>
+      </SettingsSection>
+      <SettingsSection
+        title={tx('Reports', 'Informes')}
+        action={
+          <Button type="button" variant="outline" size="sm" disabled={testSummary.isPending} onClick={() => testSummary.mutate()}>
+            <SendIcon />
+            {tx('Send me last month', 'Envíame el mes pasado')}
+          </Button>
+        }
+      >
+        <div className="-my-3">
+          <SwitchRow
+            checked={form.monthlySummaryEmail ?? true}
+            onChange={(v) => set('monthlySummaryEmail', v)}
+            label={tx('Monthly summary by email', 'Resumen mensual por correo')}
+            description={tx('Sent to the Super Admins on the 1st of each month.', 'Se envía a los Super Admin el día 1 de cada mes.')}
+          />
         </div>
         <ErrorAlert error={testSummary.error} />
-      </div>
-      <ErrorAlert error={save.error} />
-      <div><button className="btn primary" disabled={save.isPending}>{tx('Save settings', 'Guardar ajustes')}</button></div>
+      </SettingsSection>
+      <SaveBar
+        show={dirty}
+        onDiscard={() => {
+          setForm(q.data!);
+          setDays(q.data!.exclusivityReminderDays.join(', '));
+        }}
+        onSave={() => save.mutate()}
+        pending={save.isPending}
+        saveLabel={tx('Save settings', 'Guardar ajustes')}
+        error={save.error ? <ErrorAlert error={save.error} /> : null}
+      />
     </form>
   );
 }

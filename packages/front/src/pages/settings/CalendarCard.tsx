@@ -5,6 +5,10 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, useToast } from '../../ui';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { CalendarDaysIcon, RefreshCwIcon } from 'lucide-react';
+import { SettingsSection } from './Layout';
 
 interface Mine {
   available: CalendarProvider[];
@@ -48,40 +52,59 @@ export function CalendarCard() {
   if (!data || (!data.available.length && !data.connections.length)) return null;
   const providers = [...new Set<CalendarProvider>([...data.available, ...data.connections.map((c) => c.provider)])];
   return (
-    <div className="card card-pad stack tight">
-      <h3>{tx('Your calendar', 'Tu calendario')}</h3>
-      <p className="small muted" style={{ margin: 0 }}>
-        {tx(
-          'Connect your own calendar: your CRM appointments are copied there and kept up to date, a change of time there comes back here, and your other events show here as busy so clashes are caught. Private events come in as "Busy" only.',
-          'Conecta tu propio calendario: tus citas del CRM se copian allí y se mantienen al día, un cambio de hora allí vuelve aquí, y tus otros eventos aparecen aquí como ocupado para ver los solapes. Los eventos privados solo entran como "Ocupado".',
-        )}
-      </p>
-      {providers.map((p) => {
-        const c = data.connections.find((x) => x.provider === p);
-        return (
-          <div key={p} className="row" style={{ alignItems: 'flex-start', gap: 12 }}>
-            <div style={{ flex: 1 }}>
-              <strong>{CALENDAR_PROVIDER_NAMES[p]}</strong>
-              {c ? (
-                <div className="small muted">
-                  {c.accountEmail}
-                  {c.lastSyncAt ? ` · ${tx('synced', 'sincronizado')} ${formatDate(c.lastSyncAt, true)}` : ''}
-                  {c.status === 'error' && <span className="badge danger" style={{ marginLeft: 6 }}>{tx('Connect again', 'Vuelve a conectar')}</span>}
-                  {c.lastError && <div style={{ color: 'var(--danger)' }}>{c.lastError}</div>}
+    <SettingsSection
+      title={tx('Your calendar', 'Tu calendario')}
+      description={tx(
+        'Connect your own calendar: your CRM appointments are copied there and kept up to date, a change of time there comes back here, and your other events show here as busy so clashes are caught. Private events come in as "Busy" only.',
+        'Conecta tu propio calendario: tus citas del CRM se copian allí y se mantienen al día, un cambio de hora allí vuelve aquí, y tus otros eventos aparecen aquí como ocupado para ver los solapes. Los eventos privados solo entran como "Ocupado".',
+      )}
+    >
+      <div className="divide-y rounded-lg border">
+        {providers.map((p) => {
+          const c = data.connections.find((x) => x.provider === p);
+          return (
+            <div key={p} className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><CalendarDaysIcon className="size-4" /></span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium">{CALENDAR_PROVIDER_NAMES[p]}</span>
+                    {c ? (
+                      c.status === 'error' ? <Badge variant="destructive">{tx('Connect again', 'Vuelve a conectar')}</Badge> : <Badge variant="success">{tx('Connected', 'Conectado')}</Badge>
+                    ) : (
+                      <Badge variant="secondary">{tx('Not connected', 'Sin conectar')}</Badge>
+                    )}
+                  </div>
+                  {c && (
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {c.accountEmail}
+                      {c.lastSyncAt ? ` · ${tx('synced', 'sincronizado')} ${formatDate(c.lastSyncAt, true)}` : ''}
+                    </p>
+                  )}
+                  {c?.lastError && <p className="mt-0.5 text-xs text-destructive">{c.lastError}</p>}
                 </div>
-              ) : (
-                <div className="small muted">{tx('Not connected', 'Sin conectar')}</div>
-              )}
+              </div>
+              <div className="flex flex-wrap gap-2 sm:justify-end">
+                {c && c.status === 'active' && (
+                  <Button variant="outline" size="sm" disabled={sync.isPending} onClick={() => sync.mutate(p)}>
+                    <RefreshCwIcon className={sync.isPending ? 'animate-spin' : undefined} />
+                    {tx('Sync now', 'Sincronizar')}
+                  </Button>
+                )}
+                {(!c || c.status === 'error') && data.available.includes(p) && (
+                  <Button size="sm" disabled={connect.isPending} onClick={() => connect.mutate(p)}>{tx('Connect', 'Conectar')}</Button>
+                )}
+                {c && (
+                  <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={remove.isPending} onClick={() => remove.mutate(p)}>
+                    {tx('Disconnect', 'Desconectar')}
+                  </Button>
+                )}
+              </div>
             </div>
-            {c && c.status === 'active' && <button className="btn small" disabled={sync.isPending} onClick={() => sync.mutate(p)}>{tx('Sync now', 'Sincronizar')}</button>}
-            {(!c || c.status === 'error') && data.available.includes(p) && (
-              <button className="btn small primary" disabled={connect.isPending} onClick={() => connect.mutate(p)}>{tx('Connect', 'Conectar')}</button>
-            )}
-            {c && <button className="btn small ghost danger" disabled={remove.isPending} onClick={() => remove.mutate(p)}>{tx('Disconnect', 'Desconectar')}</button>}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       <ErrorAlert error={connect.error ?? sync.error ?? remove.error} />
-    </div>
+    </SettingsSection>
   );
 }

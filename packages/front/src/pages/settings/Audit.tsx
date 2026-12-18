@@ -4,6 +4,13 @@ import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import type { AuditEntry, User } from '../../types';
 import { ErrorAlert, Loading } from '../../ui';
+import { SelectField } from '@/components/select-field';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from 'lucide-react';
+import { SettingsHeader } from './Layout';
 
 export function AuditPage() {
   const { tx, formatDate } = useI18n();
@@ -26,64 +33,73 @@ export function AuditPage() {
   };
   const pages = Math.max(1, Math.ceil((q.data?.total ?? 0) / 50));
   return (
-    <div className="stack">
-      <div>
-        <h2>{tx('Activity log', 'Registro de actividad')}</h2>
-        <p className="muted">{tx('Every sign-in and change, kept for good. Nobody can edit or delete it.', 'Cada acceso y cambio, guardado para siempre. Nadie puede editarlo ni borrarlo.')}</p>
-      </div>
-      <div className="row">
-        <select className="input" style={{ maxWidth: 240 }} value={userId} onChange={(e) => (setUserId(e.target.value), setPage(1))}>
-          <option value="">{tx('Everyone', 'Todos')}</option>
-          {users.data?.map((u) => <option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}
-        </select>
-        <input className="input" style={{ maxWidth: 240 }} placeholder={tx('Action, e.g. auth.sign_in', 'Acción, p. ej. auth.sign_in')} value={action} onChange={(e) => (setAction(e.target.value), setPage(1))} />
+    <div className="flex flex-col gap-4">
+      <SettingsHeader title={tx('Activity log', 'Registro de actividad')} description={tx('Every sign-in and change, kept for good. Nobody can edit or delete it.', 'Cada acceso y cambio, guardado para siempre. Nadie puede editarlo ni borrarlo.')} />
+      <div className="flex flex-wrap gap-2">
+        <SelectField
+          className="w-full sm:w-60"
+          aria-label={tx('Who', 'Quién')}
+          value={userId}
+          onChange={(v) => (setUserId(v), setPage(1))}
+          emptyLabel={tx('Everyone', 'Todos')}
+          options={(users.data ?? []).map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))}
+        />
+        <div className="relative w-full sm:w-64">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input className="pl-8" placeholder={tx('Action, e.g. auth.sign_in', 'Acción, p. ej. auth.sign_in')} value={action} onChange={(e) => (setAction(e.target.value), setPage(1))} />
+        </div>
       </div>
       <ErrorAlert error={q.error} />
       {q.isLoading ? (
         <Loading />
       ) : (
-        <div className="card table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{tx('When', 'Cuándo')}</th>
-                <th>{tx('Who', 'Quién')}</th>
-                <th>{tx('What', 'Qué')}</th>
-                <th className="hide-mobile">IP</th>
-              </tr>
-            </thead>
-            <tbody>
+        <Card className="gap-0 overflow-hidden py-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-4">{tx('When', 'Cuándo')}</TableHead>
+                <TableHead>{tx('Who', 'Quién')}</TableHead>
+                <TableHead>{tx('What', 'Qué')}</TableHead>
+                <TableHead className="pr-4 max-md:hidden">IP</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {q.data?.items.length === 0 && (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">{tx('Nothing matches these filters.', 'Nada coincide con estos filtros.')}</TableCell>
+                </TableRow>
+              )}
               {q.data?.items.map((a) => (
                 <Fragment key={a.id}>
-                  <tr className="clickable" onClick={() => setOpen(open === a.id ? null : a.id)}>
-                    <td className="small" style={{ whiteSpace: 'nowrap' }}>{formatDate(a.at, true)}</td>
-                    <td>{who(a.userId)}</td>
-                    <td>
-                      <code>{a.action}</code>
-                      {a.summary && <div className="small muted">{a.summary}</div>}
-                    </td>
-                    <td className="hide-mobile small muted">{a.ip}</td>
-                  </tr>
+                  <TableRow className="cursor-pointer" data-state={open === a.id ? 'selected' : undefined} onClick={() => setOpen(open === a.id ? null : a.id)}>
+                    <TableCell className="pl-4 text-xs whitespace-nowrap text-muted-foreground">{formatDate(a.at, true)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{who(a.userId)}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{a.action}</code>
+                      {a.summary && <div className="mt-1 text-xs text-muted-foreground">{a.summary}</div>}
+                    </TableCell>
+                    <TableCell className="pr-4 text-xs text-muted-foreground max-md:hidden">{a.ip}</TableCell>
+                  </TableRow>
                   {open === a.id && (a.before || a.after) ? (
-                    <tr>
-                      <td colSpan={4}>
-                        <div className="grid2">
-                          <div><strong className="small">{tx('Before', 'Antes')}</strong><pre className="small" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{JSON.stringify(a.before, null, 2) ?? '—'}</pre></div>
-                          <div><strong className="small">{tx('After', 'Después')}</strong><pre className="small" style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{JSON.stringify(a.after, null, 2) ?? '—'}</pre></div>
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={4} className="bg-muted/40 px-4 whitespace-normal">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div><div className="text-xs font-medium">{tx('Before', 'Antes')}</div><pre className="m-0 text-xs whitespace-pre-wrap">{JSON.stringify(a.before, null, 2) ?? '—'}</pre></div>
+                          <div><div className="text-xs font-medium">{tx('After', 'Después')}</div><pre className="m-0 text-xs whitespace-pre-wrap">{JSON.stringify(a.after, null, 2) ?? '—'}</pre></div>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ) : null}
                 </Fragment>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Card>
       )}
-      <div className="row" style={{ justifyContent: 'center' }}>
-        <button className="btn small" disabled={page <= 1} onClick={() => setPage(page - 1)}>←</button>
-        <span className="small muted">{page} / {pages}</span>
-        <button className="btn small" disabled={page >= pages} onClick={() => setPage(page + 1)}>→</button>
+      <div className="flex items-center justify-center gap-2">
+        <Button variant="outline" size="icon-sm" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label={tx('Previous page', 'Página anterior')}><ChevronLeftIcon /></Button>
+        <span className="text-sm text-muted-foreground tabular-nums">{page} / {pages}</span>
+        <Button variant="outline" size="icon-sm" disabled={page >= pages} onClick={() => setPage(page + 1)} aria-label={tx('Next page', 'Página siguiente')}><ChevronRightIcon /></Button>
       </div>
     </div>
   );
