@@ -1,3 +1,4 @@
+import { FileStore } from './modules/storage/file-store.service';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -106,6 +107,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     MarketingController,
   ],
   providers: [
+    FileStore,
     AuditService,
     SettingsService,
     MailService,

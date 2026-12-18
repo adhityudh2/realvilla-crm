@@ -17,11 +17,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_TYPES, canDoAny } from '@realvilla/shared';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { FileStore } from '../storage/file-store.service';
 import { Repository } from 'typeorm';
 import { Auth, AuthState } from '../../common/request-context';
-import { env } from '../../config/env';
 import { MediaFile } from '../../entities';
 
 const IMAGE_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -70,7 +68,21 @@ export const isDocumentPath = (path: string) => path.startsWith('documents/') ||
 
 @Injectable()
 export class MediaService {
-  constructor(@InjectRepository(MediaFile) private readonly files: Repository<MediaFile>) {}
+  constructor(
+    @InjectRepository(MediaFile) private readonly files: Repository<MediaFile>,
+    private readonly store: FileStore,
+  ) {}
+
+  /** A stored file's bytes; a 404 FILE_GONE when it is no longer there. */
+  read(f: { path: string }) {
+    return this.store.read(f.path);
+  }
+
+  /** Same file uploaded again: keep the row, and put the bytes back if they went missing. */
+  private async reuse(existing: MediaFile, buffer: Buffer) {
+    if (!(await this.store.exists(existing.path))) await this.store.write(existing.path, buffer);
+    return existing;
+  }
 
   async saveImage(file: Upload, userId: string) {
     const type = sniff(file.buffer);
@@ -79,11 +91,9 @@ export class MediaService {
     }
     const sha256 = createHash('sha256').update(file.buffer).digest('hex');
     const existing = await this.files.findOne({ where: { sha256 } });
-    if (existing) return existing;
-    const dir = join('photos', sha256.slice(0, 2));
-    const path = join(dir, `${sha256}.${IMAGE_TYPES[type]}`);
-    await mkdir(join(env.STORAGE_DIR, dir), { recursive: true });
-    await writeFile(join(env.STORAGE_DIR, path), file.buffer);
+    if (existing) return this.reuse(existing, file.buffer);
+    const path = `photos/${sha256.slice(0, 2)}/${sha256}.${IMAGE_TYPES[type]}`;
+    await this.store.write(path, file.buffer);
     const name = file.originalname.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `photo.${IMAGE_TYPES[type]}`;
     return this.files.save(this.files.create({ sha256, fileName: name, mimeType: type, size: file.size, path, uploadedById: userId }));
   }
@@ -98,10 +108,8 @@ export class MediaService {
     if (!type) throw new BadRequestException({ code: 'BAD_FILE', message: 'Send a PDF, Word, Excel, JPG, PNG or HEIC file.' });
     const sha256 = createHash('sha256').update(buffer).digest('hex');
     const ext = DOCUMENT_TYPES[type];
-    const dir = join('documents', sha256.slice(0, 2));
-    const path = join(dir, `${sha256}.${ext}`);
-    await mkdir(join(env.STORAGE_DIR, dir), { recursive: true });
-    await writeFile(join(env.STORAGE_DIR, path), buffer);
+    const path = `documents/${sha256.slice(0, 2)}/${sha256}.${ext}`;
+    await this.store.write(path, buffer);
     const name = originalName.replace(/[^\w.\- ]+/g, '_').slice(0, 120) || `document.${ext}`;
     return this.files.save(this.files.create({ sha256, fileName: name, mimeType: type, size: buffer.length, path, uploadedById }));
   }
@@ -134,9 +142,10 @@ export class MediaController {
     const f = await this.media.find(id);
     // Documents (IDs, receipts, offers) are served only through the record they belong to.
     if (isDocumentPath(f.path)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
+    const data = await this.media.read(f);
     res.setHeader('Content-Type', f.mimeType);
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(resolve(env.STORAGE_DIR, f.path));
+    res.send(data);
   }
 }

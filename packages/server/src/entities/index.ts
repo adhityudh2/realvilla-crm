@@ -260,6 +260,15 @@ export class RecordShare {
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
+/** An uploaded file's bytes, when files are kept in the database (serverless hosting). Keyed by the file's path. */
+@Entity('stored_blob')
+export class StoredBlob {
+  @PrimaryColumn({ type: 'varchar', length: 300 }) path: string;
+  @Column({ type: 'bytea' }) data: Buffer;
+  @Column({ type: 'int' }) size: number;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 /** A colleague asks to work on a buyer or owner they cannot open; the record's agent or a manager decides. */
 @Entity('collaboration_request')
 @Index(['objectKey', 'recordId', 'status'])
@@ -1030,6 +1039,7 @@ export const ENTITIES = [
   AppSetting,
   RecordShare,
   CollaborationRequest,
+  StoredBlob,
   AuditLog,
   Property,
   PropertyPriceChange,

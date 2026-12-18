@@ -20,8 +20,7 @@ import {
   parseReference,
 } from '@realvilla/shared';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { FileStore } from '../storage/file-store.service';
 import { DataSource, In, Repository } from 'typeorm';
 import { env } from '../../config/env';
 import {
@@ -100,6 +99,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     @InjectRepository(WebsiteAttribute) private readonly attributes: Repository<WebsiteAttribute>,
     @InjectRepository(MediaFile) private readonly files: Repository<MediaFile>,
     @InjectRepository(AppSetting) private readonly settingsRepo: Repository<AppSetting>,
+    private readonly store: FileStore,
     private readonly propertiesService: PropertiesService,
     private readonly audit: AuditService,
   ) {}
@@ -684,7 +684,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
       if (!file) throw new BadRequestException({ code: 'VALIDATION', message: 'A photo is missing; upload it again.' });
       let assetId = file.sanityAssetId;
       if (!assetId) {
-        const data = await readFile(join(env.STORAGE_DIR, file.path));
+        const data = await this.store.read(file.path);
         assetId = (await this.sanity.uploadImage(data, file.fileName, file.mimeType))._id;
         await this.files.update({ id: file.id }, { sanityAssetId: assetId });
       }

@@ -17,8 +17,6 @@ import {
   splitName,
 } from '@realvilla/shared';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { Brackets, DataSource, EntityManager, In, IsNull } from 'typeorm';
 import type { AuthState } from '../../common/request-context';
 import { env } from '../../config/env';
@@ -601,7 +599,7 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
     if (!ref) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
     const f = await this.db.getRepository(MediaFile).findOneOrFail({ where: { id: fileId } });
     await this.audit.log({ userId: auth.user.id, action: 'document.downloaded', objectKey: s.objectKey, recordId: s.recordId, summary: f.fileName });
-    return { file: f, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+    return { file: f, data: await this.media.read(f) };
   }
 
   private async checkSubmissionAccess(auth: AuthState, s: WebsiteSubmission) {

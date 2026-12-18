@@ -28,8 +28,6 @@ import {
   withTemplateOptions,
 } from '@realvilla/shared';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { Brackets, DataSource, In } from 'typeorm';
 import type { AuthState, RequestMeta } from '../../common/request-context';
 import { env } from '../../config/env';
@@ -374,7 +372,7 @@ export class MarketingService implements OnModuleInit {
     if (img.fileId) {
       const f = await this.db.getRepository(MediaFile).findOne({ where: { id: img.fileId } });
       if (!f || !f.path.startsWith('photos')) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Photo not found.' });
-      return { mimeType: f.mimeType, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+      return { mimeType: f.mimeType, data: await this.media.read(f) };
     }
     if (!img.assetId || !env.SANITY_PROJECT_ID) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Photo not found.' });
     // Photos imported from the live website keep their asset in that dataset.
@@ -575,14 +573,14 @@ export class MarketingService implements OnModuleInit {
     if (a.status !== 'ready' && !this.canApprove(auth)) throw new ForbiddenException({ code: 'APPROVAL_PENDING', message: 'This can be downloaded once it is approved.' });
     const f = await this.db.getRepository(MediaFile).findOne({ where: { id: a.fileId } });
     if (!f) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
-    return { fileName: a.fileName, mimeType: a.mimeType, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+    return { fileName: a.fileName, mimeType: a.mimeType, data: await this.media.read(f) };
   }
 
   /** The picture itself, for the public address Meta fetches it from. No access check: the caller has done it. */
   async assetData(a: MarketingAsset) {
     const f = await this.db.getRepository(MediaFile).findOne({ where: { id: a.fileId } });
     if (!f) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
-    return readFile(resolve(env.STORAGE_DIR, f.path));
+    return this.media.read(f);
   }
 
   /** Deletes the whole set (all slides of a carousel). */

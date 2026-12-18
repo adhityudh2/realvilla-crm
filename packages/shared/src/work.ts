@@ -137,3 +137,10 @@ export const weekStartYmd = (ymd: string): string => {
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   return addDaysYmd(ymd, -((dow + 6) % 7));
 };
+
+/**
+ * The one definition of an overdue task, as SQL on a task alias: open, and for an all-day task due before
+ * today (in the agency's zone), for a timed task due before now. Bind :startToday and :now.
+ */
+export const overdueTaskSql = (alias: string) =>
+  `(${alias}.status = 'open' AND ((${alias}.due_all_day AND ${alias}.due_at < :startToday) OR (NOT ${alias}.due_all_day AND ${alias}.due_at < :now)))`;

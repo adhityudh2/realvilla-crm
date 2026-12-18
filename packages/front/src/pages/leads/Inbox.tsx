@@ -13,6 +13,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
+import { useOpenFile } from '../../lib/files';
 import { ErrorAlert, Loading, Modal } from '../../ui';
 import { FORM_LABELS, OBJECTS, useAgentName } from '../contacts/shared';
 
@@ -169,6 +170,7 @@ const OFFER_LABELS: Record<string, [string, string]> = {
 
 function SubmissionModal({ id, onClose }: { id: string; onClose: () => void }) {
   const { tx } = useI18n();
+  const openFile = useOpenFile();
   const { me } = useSession();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['leads', 'submission', id], queryFn: () => api.get<SubmissionDetail>(`/leads/submissions/${id}`) });
@@ -217,7 +219,7 @@ function SubmissionModal({ id, onClose }: { id: string; onClose: () => void }) {
           {s.files.length > 0 && (
             <div className="row">
               {s.files.map((f) => (
-                <a key={f.fileId} className="btn small" download href={`/api/leads/submissions/${s.id}/files/${f.fileId}`}>{f.fileName}</a>
+                <button type="button" key={f.fileId} className="btn small" onClick={() => openFile(`/api/leads/submissions/${s.id}/files/${f.fileId}`, { download: true, fileName: f.fileName })}>{f.fileName}</button>
               ))}
             </div>
           )}

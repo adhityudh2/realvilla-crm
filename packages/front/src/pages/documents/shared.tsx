@@ -12,6 +12,7 @@ import { useOptionLabel } from '../deals/shared';
 import { FromTemplateModal } from './FromTemplate';
 import { SIGNABLE_TYPES, SignaturesModal } from './Signatures';
 import { useIntegrationsAvailable } from '../../integrations';
+import { useOpenFile } from '../../lib/files';
 
 export interface DocumentRow {
   id: string;
@@ -165,6 +166,7 @@ function EditModal({ doc, onClose, onSaved }: { doc: DocumentRow; onClose: () =>
   const { tx, pick, formatDate } = useI18n();
   const labels = useLabels();
   const option = useOptionLabel();
+  const openFile = useOpenFile();
   const [form, setForm] = useState({
     category: doc.category,
     title: doc.title,
@@ -205,7 +207,7 @@ function EditModal({ doc, onClose, onSaved }: { doc: DocumentRow; onClose: () =>
                   <td className="small">v{v.version}{v.version === doc.currentVersion && <span className="badge ok" style={{ marginLeft: 6 }}>{tx('Current', 'Actual')}</span>}</td>
                   <td className="small">{v.fileName} · {formatSize(v.size)}</td>
                   <td className="small muted hide-mobile">{formatDate(v.createdAt, true)}{v.uploadedByName ? ` · ${v.uploadedByName}` : ''}</td>
-                  <td style={{ textAlign: 'right' }}><a className="btn ghost small" href={fileUrl(doc.id, v.version, true)}>{tx('Download', 'Descargar')}</a></td>
+                  <td style={{ textAlign: 'right' }}><button type="button" className="btn ghost small" onClick={() => openFile(fileUrl(doc.id, v.version, true), { download: true, fileName: v.fileName })}>{tx('Download', 'Descargar')}</button></td>
                 </tr>
               ))}
             </tbody>
@@ -227,6 +229,7 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
   const [signing, setSigning] = useState<DocumentRow | null>(null);
   const available = useIntegrationsAvailable();
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/documents/${id}`), onSuccess: () => (setDeleting(null), onChanged()) });
+  const openFile = useOpenFile();
   return (
     <>
       <div className="table-wrap">
@@ -251,8 +254,8 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
                 <td><DocumentStatusBadge d={d} /></td>
                 <td className="small muted hide-mobile">{d.expiresAt ? `${tx('Expires', 'Caduca')} ${formatDate(d.expiresAt)}` : formatDate(d.updatedAt)}</td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  {d.file?.previewable && <a className="btn ghost small" href={fileUrl(d.id)} target="_blank" rel="noreferrer noopener">{tx('View', 'Ver')}</a>}
-                  <a className="btn ghost small" href={fileUrl(d.id, undefined, true)}>{tx('Download', 'Descargar')}</a>
+                  {d.file?.previewable && <button type="button" className="btn ghost small" onClick={() => openFile(fileUrl(d.id))}>{tx('View', 'Ver')}</button>}
+                  <button type="button" className="btn ghost small" onClick={() => openFile(fileUrl(d.id, undefined, true), { download: true, fileName: d.file?.fileName })}>{tx('Download', 'Descargar')}</button>
                   {available.esignature && (d.canEdit || d.status === 'sent_for_signature') && d.file && SIGNABLE_TYPES.includes(d.file.mimeType) && (
                     <button className="btn ghost small" onClick={() => setSigning(d)}>{d.status === 'sent_for_signature' ? tx('Signatures', 'Firmas') : tx('Sign', 'Firmar')}</button>
                   )}
