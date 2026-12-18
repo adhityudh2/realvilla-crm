@@ -305,7 +305,7 @@ export function RolesPage() {
         }
       />
       <ErrorAlert error={roles.error ?? meta.error} />
-      <div className="lg:hidden">
+      <div className="2xl:hidden">
         <SelectField
           aria-label={tx('Role', 'Rol')}
           value={current?.id ?? ''}
@@ -313,8 +313,8 @@ export function RolesPage() {
           options={list.map((r) => ({ value: r.id, label: `${pick(r.nameEn, r.nameEs)} · ${r.userCount ?? 0}` }))}
         />
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <Card className="gap-0 p-1.5 max-lg:hidden">
+      <div className="grid items-start gap-4 2xl:grid-cols-[220px_minmax(0,1fr)]">
+        <Card className="gap-0 p-1.5 max-2xl:hidden">
           {list.map((r) => (
             <button
               key={r.id}
