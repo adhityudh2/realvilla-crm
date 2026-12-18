@@ -283,6 +283,7 @@ function TwoFactorCard() {
   const [mode, setMode] = useState<'email' | 'totp' | null>(null);
   const [setup, setSetup] = useState<{ secret: string; qrDataUrl: string } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [demoCode, setDemoCode] = useState<string | undefined>();
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
   const [disabling, setDisabling] = useState(false);
@@ -294,7 +295,7 @@ function TwoFactorCard() {
     await refresh();
   };
   const startApp = useMutation({ mutationFn: () => api.post<{ secret: string; qrDataUrl: string }>('/auth/two-factor/setup/start'), onSuccess: (r) => (setMode('totp'), setSetup(r)) });
-  const startEmail = useMutation({ mutationFn: () => api.post<{ emailHint: string }>('/auth/two-factor/email/start'), onSuccess: (r) => (setMode('email'), setHint(r.emailHint)) });
+  const startEmail = useMutation({ mutationFn: () => api.post<{ emailHint: string; demoCode?: string }>('/auth/two-factor/email/start'), onSuccess: (r) => (setMode('email'), setHint(r.emailHint), setDemoCode(r.demoCode)) });
   const confirm = useMutation({
     mutationFn: () => api.post<{ recoveryCodes: string[] }>(mode === 'email' ? '/auth/two-factor/email/confirm' : '/auth/two-factor/setup/confirm', { code }),
     onSuccess: done,
@@ -361,7 +362,7 @@ function TwoFactorCard() {
             })}
           </div>
         )}
-        {on && me!.role.requireTwoFactor && !mode && <p className="text-sm text-muted-foreground">{tx('Your role requires it, so it stays on. You can still change how you get the code.', 'Tu rol lo exige, así que se mantiene activada. Puedes cambiar cómo recibes el código.')}</p>}
+        {on && me!.role.requireTwoFactor && !mode && <p className="text-sm text-muted-foreground">{tx('It is required for everyone at the agency, so it stays on. You can still change how you get the code.', 'Es obligatoria para todo el equipo de la agencia, así que se mantiene activada. Puedes cambiar cómo recibes el código.')}</p>}
         <ErrorAlert error={startApp.error ?? startEmail.error} />
         {mode && (
           <form className="flex flex-col items-start gap-4 sm:flex-row" onSubmit={(e) => (e.preventDefault(), confirm.mutate())}>
@@ -376,7 +377,10 @@ function TwoFactorCard() {
                   <p className="text-xs text-muted-foreground">{tx('Key', 'Clave')}: <code>{setup.secret}</code></p>
                 </>
               ) : (
-                <p className="m-0 text-sm text-muted-foreground">{tx(`We sent a 6-digit code to ${hint}. Type it here to turn this on.`, `Hemos enviado un código de 6 dígitos a ${hint}. Escríbelo aquí para activarlo.`)}</p>
+                <>
+                  <p className="m-0 text-sm text-muted-foreground">{tx(`We sent a 6-digit code to ${hint}. Type it here to turn this on.`, `Hemos enviado un código de 6 dígitos a ${hint}. Escríbelo aquí para activarlo.`)}</p>
+                  {demoCode && <p className="demo-code m-0">{tx('Demo account: this address gets no mail, so here is the code', 'Cuenta de demo: esta dirección no recibe correo, así que aquí tienes el código')}<strong>{demoCode}</strong></p>}
+                </>
               )}
               <Field>
                 <FieldLabel htmlFor="tf-code">{tx('6-digit code', 'Código de 6 dígitos')}</FieldLabel>

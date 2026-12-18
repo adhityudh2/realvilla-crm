@@ -55,16 +55,29 @@ function CodeInput({ value, onChange, autoFocus }: { value: string; onChange: (v
 }
 
 /** Two-factor setup during sign-in: an emailed code (simplest) or an authenticator app. */
+/** On the demo database the made-up people cannot get mail, so their code is shown here instead. */
+function DemoCode({ code }: { code?: string }) {
+  const { tx } = useI18n();
+  if (!code) return null;
+  return (
+    <div className="demo-code">
+      {tx('Demo account: this address gets no mail, so here is the code', 'Cuenta de demo: esta dirección no recibe correo, así que aquí tienes el código')}
+      <strong>{code.slice(0, 3)} {code.slice(3)}</strong>
+    </div>
+  );
+}
+
 function TwoFactorSetup({ challengeToken, onDone }: { challengeToken: string; onDone: (codes: string[]) => void }) {
   const { tx } = useI18n();
-  const [method, setMethod] = useState<'email' | 'totp' | null>(null);
+  // Emailed codes are the standard, so setup starts there; an app stays available from that screen.
+  const [method, setMethod] = useState<'email' | 'totp' | null>('email');
   if (method === 'email') return <EmailSetup challengeToken={challengeToken} onDone={onDone} onBack={() => setMethod(null)} />;
   if (method === 'totp') return <AppSetup challengeToken={challengeToken} onDone={onDone} onBack={() => setMethod(null)} />;
   return (
     <div className="stack">
       <div>
         <h1>{tx('Protect your account', 'Protege tu cuenta')}</h1>
-        <p className="muted">{tx('Your role needs a second step at sign-in. Choose how you want to get your code.', 'Tu rol necesita un segundo paso al iniciar sesión. Elige cómo quieres recibir tu código.')}</p>
+        <p className="muted">{tx('Every account needs a second step at sign-in. Choose how you want to get your code.', 'Todas las cuentas necesitan un segundo paso al iniciar sesión. Elige cómo quieres recibir tu código.')}</p>
       </div>
       <button type="button" className="method-choice" onClick={() => setMethod('email')}>
         <MailIcon />
@@ -89,7 +102,7 @@ function EmailSetup({ challengeToken, onDone, onBack }: { challengeToken: string
   const [code, setCode] = useState('');
   const wait = useCooldown(30);
   const send = useMutation({
-    mutationFn: () => api.post<{ emailHint: string }>('/auth/two-factor/challenge-setup/email/start', { challengeToken }),
+    mutationFn: () => api.post<{ emailHint: string; demoCode?: string }>('/auth/two-factor/challenge-setup/email/start', { challengeToken }),
     onSuccess: () => wait.start(),
   });
   const confirm = useMutation({
@@ -111,6 +124,7 @@ function EmailSetup({ challengeToken, onDone, onBack }: { challengeToken: string
         </p>
       </div>
       <ErrorAlert error={send.error} />
+      <DemoCode code={send.data?.demoCode} />
       <Field label={tx('6-digit code', 'Código de 6 dígitos')}>
         <CodeInput value={code} onChange={setCode} autoFocus />
       </Field>
@@ -207,14 +221,15 @@ function SecondStep({ result, finish }: { result: LoginResult; finish: () => voi
   const challengeToken = 'challengeToken' in result ? result.challengeToken : '';
   const byEmail = result.next === 'two_factor' && result.method === 'email';
   const [hint, setHint] = useState(result.next === 'two_factor' ? result.emailHint : undefined);
+  const [demoCode, setDemoCode] = useState(result.next === 'two_factor' ? result.demoCode : undefined);
   const wait = useCooldown(30);
   const verify = useMutation({
     mutationFn: () => api.post<LoginResult>('/auth/two-factor/verify', { challengeToken, code }),
     onSuccess: finish,
   });
   const resend = useMutation({
-    mutationFn: () => api.post<{ emailHint: string }>('/auth/two-factor/resend', { challengeToken }),
-    onSuccess: (r) => (setHint(r.emailHint), wait.start()),
+    mutationFn: () => api.post<{ emailHint: string; demoCode?: string }>('/auth/two-factor/resend', { challengeToken }),
+    onSuccess: (r) => (setHint(r.emailHint), setDemoCode(r.demoCode), wait.start()),
   });
   if (codes) return <RecoveryCodes codes={codes} onContinue={finish} />;
   if (result.next === 'two_factor_setup') return <TwoFactorSetup challengeToken={result.challengeToken} onDone={setCodes} />;
@@ -228,6 +243,7 @@ function SecondStep({ result, finish }: { result: LoginResult; finish: () => voi
             : tx('Type the 6-digit code from your authenticator app, or one of your recovery codes.', 'Escribe el código de 6 dígitos de tu app de autenticación, o uno de tus códigos de recuperación.')}
         </p>
       </div>
+      {byEmail && <DemoCode code={demoCode} />}
       <Field label={tx('Code', 'Código')}>
         <CodeInput value={code} onChange={setCode} autoFocus />
       </Field>
@@ -394,7 +410,7 @@ export function InvitePage() {
           </div>
           <NewPasswordFields password={password} setPassword={setPassword} confirm={confirm} setConfirm={setConfirm} />
           {invite.data?.requireTwoFactor && (
-            <div className="alert info">{tx('Next, you will set up a sign-in code on your phone.', 'Después configurarás un código de acceso en tu móvil.')}</div>
+            <div className="alert info">{tx('Next, we will email you a 6-digit code to confirm it is you. Every account at the agency uses it.', 'Después te enviaremos por email un código de 6 dígitos para confirmar que eres tú. Todas las cuentas de la agencia lo usan.')}</div>
           )}
           <ErrorAlert error={accept.error} />
           <button className="btn primary block" disabled={accept.isPending || password !== confirm || !invite.data}>{tx('Join', 'Unirme')}</button>

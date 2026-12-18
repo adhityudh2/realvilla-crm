@@ -22,6 +22,12 @@ describe('Phase 0 API', () => {
   let adminSecret: string;
   let agentCookie: string[];
 
+  const lastCode = (to = 'ana@example.com') => {
+    const msg = [...mail.outbox].reverse().find((m) => m.to === to);
+    const match = msg?.text.match(/(\d{3}) (\d{3})/);
+    if (!match) throw new Error(`no code mailed to ${to}`);
+    return match[1] + match[2];
+  };
   const lastLink = (to: string) => {
     const msg = [...mail.outbox].reverse().find((m) => m.to === to);
     const match = msg?.text.match(/token=([A-Za-z0-9_-]+)/);
@@ -86,7 +92,7 @@ describe('Phase 0 API', () => {
     await http().post('/api/auth/logout').set('Cookie', adminCookie).expect(403);
   });
 
-  it('lets the admin invite an agent who joins without two-factor', async () => {
+  it('lets the admin invite an agent, who also sets up two-step sign-in by emailed code', async () => {
     const roles = await http().get('/api/roles').set('Cookie', adminCookie).expect(200);
     const agentRole = roles.body.find((r: { key: string }) => r.key === 'agent');
     await http()
@@ -102,9 +108,19 @@ describe('Phase 0 API', () => {
       .send({ email: 'ana@example.com', firstName: 'Ana', roleId: agentRole.id, locale: 'es' })
       .expect(409);
     const token = lastLink('ana@example.com');
+    const info = await http().get(`/api/auth/invite/${token}`).expect(200);
+    expect(info.body.requireTwoFactor).toBe(true);
     const res = await http().post('/api/auth/invite/accept').set(H).send({ token, password: PASSWORD }).expect(200);
-    expect(res.body.next).toBe('done');
-    agentCookie = res.headers['set-cookie'] as unknown as string[];
+    expect(res.body.next).toBe('two_factor_setup');
+    const challengeToken = res.body.challengeToken;
+    const start = await http().post('/api/auth/two-factor/challenge-setup/email/start').set(H).send({ challengeToken }).expect(200);
+    expect(start.body.emailHint).toBe('an***@example.com');
+    expect(start.body.demoCode).toBeUndefined();
+    const done = await http().post('/api/auth/two-factor/challenge-setup/email/confirm').set(H).send({ challengeToken, code: lastCode() }).expect(200);
+    expect(done.body.recoveryCodes).toHaveLength(8);
+    agentCookie = done.headers['set-cookie'] as unknown as string[];
+    const me = await http().get('/api/auth/me').set('Cookie', agentCookie).expect(200);
+    expect(me.body.user).toMatchObject({ totpEnabled: true, twoFactorMethod: 'email' });
   });
 
   it('keeps agents out of admin settings', async () => {
@@ -236,22 +252,12 @@ describe('Phase 0 API', () => {
     await http().post('/api/auth/password/reset').set(H).send({ token, password: 'Another-house-77' }).expect(200);
     await http().get('/api/auth/me').set('Cookie', agentCookie).expect(401);
     const res = await http().post('/api/auth/login').set(H).send({ email: 'ana@example.com', password: 'Another-house-77' }).expect(200);
-    agentCookie = res.headers['set-cookie'] as unknown as string[];
+    expect(res.body.next).toBe('two_factor');
+    const ok = await http().post('/api/auth/two-factor/verify').set(H).send({ challengeToken: res.body.challengeToken, code: lastCode() }).expect(200);
+    agentCookie = ok.headers['set-cookie'] as unknown as string[];
   });
 
-  it('turns on two-factor by emailed code and asks for a fresh code at sign-in', async () => {
-    const lastCode = () => {
-      const msg = [...mail.outbox].reverse().find((m) => m.to === 'ana@example.com');
-      const match = msg?.text.match(/(\d{3}) (\d{3})/);
-      if (!match) throw new Error('no code mailed');
-      return match[1] + match[2];
-    };
-    const start = await http().post('/api/auth/two-factor/email/start').set(H).set('Cookie', agentCookie).expect(200);
-    expect(start.body.emailHint).toBe('an***@example.com');
-    await http().post('/api/auth/two-factor/email/confirm').set(H).set('Cookie', agentCookie).send({ code: '000000' }).expect(400);
-    const on = await http().post('/api/auth/two-factor/email/confirm').set(H).set('Cookie', agentCookie).send({ code: lastCode() }).expect(200);
-    expect(on.body.recoveryCodes).toHaveLength(8);
-
+  it('asks for a fresh emailed code at every sign-in, and two-step sign-in cannot be switched off', async () => {
     const login = await http().post('/api/auth/login').set(H).send({ email: 'ana@example.com', password: 'Another-house-77' }).expect(200);
     expect(login.body).toMatchObject({ next: 'two_factor', method: 'email', emailHint: 'an***@example.com' });
     // Asking again straight away is refused, so a code cannot be requested in a loop.
@@ -260,14 +266,20 @@ describe('Phase 0 API', () => {
     const ok = await http().post('/api/auth/two-factor/verify').set(H).send({ challengeToken: login.body.challengeToken, code: lastCode() }).expect(200);
     expect(ok.body.next).toBe('done');
     agentCookie = ok.headers['set-cookie'] as unknown as string[];
-    const me = await http().get('/api/auth/me').set('Cookie', agentCookie).expect(200);
-    expect(me.body.user.twoFactorMethod).toBe('email');
+
     // Email is already the method, so starting it again is refused; moving to an app is allowed.
     await http().post('/api/auth/two-factor/email/start').set(H).set('Cookie', agentCookie).expect(400);
     const app = await http().post('/api/auth/two-factor/setup/start').set(H).set('Cookie', agentCookie).expect(200);
     expect(app.body.qrDataUrl).toMatch(/^data:image/);
 
-    await http().post('/api/auth/two-factor/disable').set(H).set('Cookie', agentCookie).send({ password: 'Another-house-77' }).expect(200);
+    // Every role requires it, so it cannot be turned off, and a role cannot be saved without it.
+    const off = await http().post('/api/auth/two-factor/disable').set(H).set('Cookie', agentCookie).send({ password: 'Another-house-77' }).expect(403);
+    expect(off.body.code).toBe('TWO_FACTOR_REQUIRED');
+    const roles = await http().get('/api/roles').set('Cookie', adminCookie).expect(200);
+    const agentRole = roles.body.find((r: { key: string }) => r.key === 'agent');
+    expect(agentRole.requireTwoFactor).toBe(true);
+    const saved = await http().patch(`/api/roles/${agentRole.id}`).set(H).set('Cookie', adminCookie).send({ requireTwoFactor: false }).expect(200);
+    expect(saved.body.requireTwoFactor).toBe(true);
   });
 
   it('never leaves the agency without an active Super Admin', async () => {

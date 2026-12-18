@@ -60,7 +60,7 @@ export interface Me {
 
 export type LoginResult =
   | { next: 'done'; recoveryCodes?: string[] }
-  | { next: 'two_factor'; challengeToken: string; method?: 'totp' | 'email'; emailHint?: string }
+  | { next: 'two_factor'; challengeToken: string; method?: 'totp' | 'email'; emailHint?: string; demoCode?: string }
   | { next: 'two_factor_setup'; challengeToken: string };
 
 export interface ObjectMeta {

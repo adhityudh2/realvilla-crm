@@ -144,7 +144,7 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     },
     isSystem: true,
     isExternal: false,
-    requireTwoFactor: false,
+    requireTwoFactor: true,
     colleagueVisibility: 'open',
     publishMode: 'direct',
     objects: {
@@ -175,7 +175,7 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     },
     isSystem: true,
     isExternal: false,
-    requireTwoFactor: false,
+    requireTwoFactor: true,
     colleagueVisibility: null,
     publishMode: 'approval',
     objects: {
@@ -206,7 +206,7 @@ export const DEFAULT_ROLES: RoleDefinition[] = [
     },
     isSystem: true,
     isExternal: false,
-    requireTwoFactor: false,
+    requireTwoFactor: true,
     colleagueVisibility: 'private',
     publishMode: 'none',
     objects: {

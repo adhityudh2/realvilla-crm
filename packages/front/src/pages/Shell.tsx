@@ -164,7 +164,7 @@ export function Shell() {
         <CommandPalette areas={paletteAreas} />
         {me.mustSetUpTwoFactor && location.pathname !== '/settings/profile' && (
           <div className="alert warn mx-4 mt-4 md:mx-8">
-            {tx('Your role requires two-step sign-in. ', 'Tu rol exige la verificación en dos pasos. ')}
+            {tx('Two-step sign-in is required for every account. ', 'La verificación en dos pasos es obligatoria para todas las cuentas. ')}
             <Link to="/settings/profile?tab=security" className="font-semibold underline">{tx('Turn it on now', 'Actívala ahora')}</Link>
           </div>
         )}

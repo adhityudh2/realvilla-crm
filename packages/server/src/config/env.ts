@@ -17,6 +17,8 @@ const schema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   RESEND_API_KEY: z.string().optional(),
+  /** 1 on a throwaway demo database (staging). Its made-up people get their sign-in code on screen. */
+  DEMO_DATABASE: z.string().optional(),
   // The website sends from this address through the same Resend account, so its domain is already verified there.
   MAIL_FROM: z.string().default('REALVILLA CRM <hello@realvilla.es>'),
   /** Developer address that receives server error alerts. */
