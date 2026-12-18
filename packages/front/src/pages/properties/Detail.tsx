@@ -406,7 +406,7 @@ function HistoryTab({ p, fields, dirty, onSaved }: { p: PropertyDetail; fields: 
             <ul className="divide-y rounded-lg border">
               {priceHistory.map((h) => (
                 <li key={h.id} className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center">
-                  <span className="text-xs text-muted-foreground tabular-nums sm:text-sm">{formatDate(h.at, true)}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums sm:text-sm">{formatDate(h.changedAt, true)}</span>
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
                     {h.oldPrice !== null && (
                       <>
@@ -1075,7 +1075,7 @@ export function PropertyDetailPage() {
             )}
             {p.priceHistory.length > 1 && (
               <p className="m-0 text-xs text-muted-foreground tabular-nums">
-                {tx('Price changed', 'Precio cambiado')} {formatDate(p.priceHistory[0]!.at)}
+                {tx('Price changed', 'Precio cambiado')} {formatDate(p.priceHistory[0]!.changedAt)}
                 {p.priceHistory[0]!.oldPrice !== null && ` · ${formatPrice(p.priceHistory[0]!.oldPrice, locale)} → ${p.priceHistory[0]!.newPrice === null ? '—' : formatPrice(p.priceHistory[0]!.newPrice, locale)}`}
               </p>
             )}

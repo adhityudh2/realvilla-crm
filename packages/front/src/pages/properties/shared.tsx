@@ -52,7 +52,7 @@ export interface PropertyDetail extends Record<string, unknown> {
   custom?: Record<string, unknown>;
   access: Record<string, 'none' | 'read' | 'edit'>;
   shares: { userId: string; access: 'view' | 'edit' }[];
-  priceHistory: { id: string; at: string; oldPrice: number | null; newPrice: number | null; source: string; changedById: string | null }[];
+  priceHistory: { id: string; changedAt: string; oldPrice: number | null; newPrice: number | null; source: string; changedById: string | null }[];
   permissions: { edit: boolean; delete: boolean; assign: boolean; publish: boolean; sendForReview: boolean };
 }
 
