@@ -507,8 +507,6 @@ async function shoot(data) {
       },
     });
   }
-  // Phase 7, part 3: each person connects their own calendar from their profile.
-  await run('agent', 'profile-calendars', '/settings/profile', { full: true });
   // Phase 7, part 4: publishing an approved picture from the marketing library.
   await run('manager', 'publish-social', '/marketing', {
     action: async (page) => {
