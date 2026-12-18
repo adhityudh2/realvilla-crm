@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ASSET_STATUS_LABELS, MARKETING_FORMATS, type AssetStatus, type MarketingFormat } from '@realvilla/shared';
+import { ASSET_STATUS_LABELS, MARKETING_FORMATS, type AssetStatus, type MarketingFormat, type TemplateOptions } from '@realvilla/shared';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import type { AssetView, StudioSettings, TemplateView } from './types';
@@ -36,3 +36,15 @@ export function groupSets(items: AssetView[]) {
 }
 
 export const fileUrl = (a: AssetView, download = false) => `/api/marketing/assets/${a.id}/file${download ? '?download=1' : ''}`;
+
+export type ShowOption = 'showPrice' | 'showEnergy' | 'showAgent' | 'showQr' | 'showReference' | 'showFeatures';
+
+/** The parts a template can show or hide, used by the template editor and the studio alike. */
+export const OPTION_LABELS: [ShowOption & keyof TemplateOptions, string, string][] = [
+  ['showPrice', 'Price', 'Precio'],
+  ['showEnergy', 'Energy rating', 'Certificado energético'],
+  ['showAgent', 'Agent contact', 'Contacto del agente'],
+  ['showQr', 'QR code to the listing', 'Código QR al anuncio'],
+  ['showReference', 'Reference', 'Referencia'],
+  ['showFeatures', 'Rooms, size and features', 'Habitaciones, superficie y características'],
+];

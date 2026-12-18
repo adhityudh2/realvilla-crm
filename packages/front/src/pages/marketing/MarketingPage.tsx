@@ -38,7 +38,7 @@ import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { BrandMark, fontStack, installBrandFonts } from './brand';
 import { AssetLibrary } from './Library';
 import { RecordPicker, type PickResult } from '../work/shared';
-import { MARKETING_SETTINGS_KEY, TEMPLATES_KEY, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
+import { MARKETING_SETTINGS_KEY, OPTION_LABELS, TEMPLATES_KEY, useFormatLabel, useMarketingSettings, useTemplates } from './shared';
 import type { StudioSettings, TemplateView } from './types';
 
 const fontOptions = BRAND_FONTS.map((f) => ({ value: f, label: f, icon: <span className="text-sm leading-none font-semibold" style={{ fontFamily: fontStack(f) }}>Aa</span> }));
@@ -55,14 +55,6 @@ interface Draft {
   captionEs: string;
 }
 
-const OPTION_LABELS: [keyof TemplateOptions, string, string][] = [
-  ['showPrice', 'Price', 'Precio'],
-  ['showEnergy', 'Energy rating', 'Certificado energético'],
-  ['showAgent', 'Agent contact', 'Contacto del agente'],
-  ['showQr', 'QR code to the listing', 'Código QR al anuncio'],
-  ['showReference', 'Reference', 'Referencia'],
-  ['showFeatures', 'Rooms, size and features', 'Habitaciones, superficie y características'],
-];
 
 function TemplateEditor({ start, canAgency, onClose }: { start: TemplateView | null; canAgency: boolean; onClose: () => void }) {
   const { tx, pick } = useI18n();
