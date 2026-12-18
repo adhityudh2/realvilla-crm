@@ -260,6 +260,23 @@ export class RecordShare {
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
 }
 
+/** A colleague asks to work on a buyer or owner they cannot open; the record's agent or a manager decides. */
+@Entity('collaboration_request')
+@Index(['objectKey', 'recordId', 'status'])
+export class CollaborationRequest {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: ObjectKey;
+  @Column('uuid') recordId: string;
+  @Index() @Column('uuid') requesterId: string;
+  @Column({ type: 'text', default: '' }) message: string;
+  @Column({ type: 'varchar', default: 'pending' }) status: 'pending' | 'approved' | 'declined' | 'cancelled';
+  /** The access given when approved. */
+  @Column({ type: 'varchar', nullable: true }) access: 'view' | 'edit' | null;
+  @Column({ type: 'uuid', nullable: true }) decidedById: string | null;
+  @Column({ type: 'timestamptz', nullable: true }) decidedAt: Date | null;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 @Entity('audit_log')
 export class AuditLog {
   @PrimaryGeneratedColumn('increment', { type: 'bigint' }) id: string;
@@ -1012,6 +1029,7 @@ export const ENTITIES = [
   Tag,
   AppSetting,
   RecordShare,
+  CollaborationRequest,
   AuditLog,
   Property,
   PropertyPriceChange,

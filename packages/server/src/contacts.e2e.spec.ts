@@ -126,6 +126,56 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(adv2.body.items.map((r: any) => r.id)).toEqual([buyerId]);
   });
 
+  it('lets an agent ask to collaborate on a colleague’s client, and the client’s agent answer', async () => {
+    const own = await as('agent').post('/api/contacts/buyers', { values: { firstName: 'Clara', lastName: 'Ruiz', phone: '611 999 888' } }).expect(201);
+    const id = own.body.id;
+    // With the "first registered" rule the colleague asks; nothing is shared until the agent answers.
+    const ask = await as('agent2').post(`/api/contacts/buyers/${id}/join`, { message: 'She called me about Adeje' }).expect(200);
+    expect(ask.body.status).toBe('pending');
+    expect(ask.body.record.visibility).toBe('limited');
+    expect(ask.body.record.myCollaborationRequest).toBeTruthy();
+    const again = await as('agent2').post(`/api/contacts/buyers/${id}/join`, {}).expect(200);
+    expect(again.body.requestId).toBe(ask.body.requestId);
+    const notes = await db.getRepository(Notification).findBy({ userId: userId.agent, type: 'collaboration_requested' });
+    expect(notes.length).toBe(1);
+    // The client's agent sees the request and can share without a manager.
+    const seen = await as('agent').get(`/api/contacts/buyers/${id}`).expect(200);
+    expect(seen.body.permissions).toMatchObject({ share: true, handOver: true, assign: false });
+    expect(seen.body.collaborationRequests).toHaveLength(1);
+    // Another agent cannot answer it.
+    await as('agent2').post(`/api/contacts/buyers/${id}/collaboration-requests/${ask.body.requestId}/decide`, { approve: true }).expect(403);
+    const ok = await as('agent').post(`/api/contacts/buyers/${id}/collaboration-requests/${ask.body.requestId}/decide`, { approve: true, access: 'edit' }).expect(200);
+    expect(ok.body.shares).toEqual([{ userId: userId.agent2, access: 'edit' }]);
+    expect(ok.body.collaborationRequests).toHaveLength(0);
+    const now = await as('agent2').get(`/api/contacts/buyers/${id}`).expect(200);
+    expect(now.body.visibility).toBe('full');
+    expect(now.body.phone).toBe('611 999 888');
+    await as('agent').post(`/api/contacts/buyers/${id}/collaboration-requests/${ask.body.requestId}/decide`, { approve: false }).expect(409);
+    // The agent hands the client on and stays on it as a collaborator.
+    await as('agent').put(`/api/contacts/buyers/${id}/responsible`, { userId: userId.agent2 }).expect(200);
+    const after = await as('agent').get(`/api/contacts/buyers/${id}`).expect(200);
+    expect(after.body.responsibleUserId).toBe(userId.agent2);
+    expect(after.body.shares).toEqual([{ userId: userId.agent, access: 'edit' }]);
+    // A manager can turn owner sharing off; then only managers change the team.
+    const settings = app.get(SettingsService);
+    const agency = await settings.getAgency();
+    await as('admin').put('/api/settings/agency', { ...agency, agentsShareOwnClients: false }).expect(200);
+    const locked = await as('agent2').get(`/api/contacts/buyers/${id}`).expect(200);
+    expect(locked.body.permissions.share).toBe(false);
+    await as('agent2').put(`/api/contacts/buyers/${id}/shares`, { shares: [] }).expect(403);
+    await as('admin').put('/api/settings/agency', { ...agency, agentsShareOwnClients: true }).expect(200);
+  });
+
+  it('flags a new client with the same name as a colleague’s client', async () => {
+    const res = await as('agent2').post('/api/contacts/buyers', { values: { firstName: 'ana', lastName: 'Lopez' } }).expect(409);
+    expect(res.body.matches[0]).toMatchObject({ id: buyerId, matchedOn: ['name'] });
+    const created = await as('agent2').post('/api/contacts/buyers', { values: { firstName: 'Ana', lastName: 'López' }, allowDuplicate: true }).expect(201);
+    expect(created.body.ownershipReview).toBe(true);
+    const dup = await as('agent2').get('/api/contacts/duplicates?firstName=ANA&lastName=lopez').expect(200);
+    expect(dup.body.length).toBeGreaterThanOrEqual(1);
+    await as('admin').del(`/api/contacts/buyers/${created.body.id}`).expect(204);
+  });
+
   it('asks for a reason before a lead is lost, and a date before it goes on hold', async () => {
     const lost = await as('agent').patch(`/api/contacts/buyers/${buyerId}`, { stage: 'lost' }).expect(400);
     expect(lost.body.code).toBe('REASON_REQUIRED');

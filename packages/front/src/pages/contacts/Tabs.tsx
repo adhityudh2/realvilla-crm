@@ -1,7 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONSENT_CHANNELS, MANUAL_ACTIVITY_TYPES, OWNER_PROPERTY_ROLES, PORTAL_LINK_STATUSES, detectPortal, type ContactObject } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { SelectField } from '../../components/select-field';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '../../components/ui/alert-dialog';
+import { Button } from '../../components/ui/button';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -473,94 +478,229 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
 // ---------- team ----------
 
 export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: ContactDetail; onSaved: Saved }) {
-  const { tx } = useI18n();
+  const { tx, formatDate } = useI18n();
+  const { me } = useSession();
   const directory = useDirectory();
+  const toast = useToast();
   const base = `${OBJECTS[object].api}/${c.id}`;
   const [agent, setAgent] = useState(c.responsibleUserId ?? '');
   const [shares, setShares] = useState(c.shares);
   const [advisor, setAdvisor] = useState(c.advisorUserId ?? '');
+  const [confirmHandOver, setConfirmHandOver] = useState(false);
   useEffect(() => {
     setAgent(c.responsibleUserId ?? '');
     setShares(c.shares);
     setAdvisor(c.advisorUserId ?? '');
   }, [c]);
-  const reassign = useMutation({ mutationFn: () => api.put<ContactDetail>(`${base}/responsible`, { userId: agent }), onSuccess: onSaved });
-  const saveShares = useMutation({ mutationFn: () => api.put<ContactDetail>(`${base}/shares`, { shares }), onSuccess: onSaved });
+  const perms = c.permissions;
+  const canShare = perms.share ?? perms.assign;
+  const canHandOver = perms.handOver ?? perms.assign;
+  const isMine = !!me && c.responsibleUserId === me.user.id;
+  const reassign = useMutation({
+    mutationFn: () => api.put<ContactDetail>(`${base}/responsible`, { userId: agent }),
+    onSuccess: (res) => {
+      setConfirmHandOver(false);
+      toast(tx(`Handed over to ${name(agent)}`, `Pasado a ${name(agent)}`));
+      onSaved(res);
+    },
+  });
+  const saveShares = useMutation({
+    mutationFn: () => api.put<ContactDetail>(`${base}/shares`, { shares }),
+    onSuccess: (res) => {
+      toast(tx('Sharing saved', 'Compartido guardado'));
+      onSaved(res);
+    },
+  });
+  const decide = useMutation({
+    mutationFn: (v: { requestId: string; approve: boolean; access: 'view' | 'edit' }) =>
+      api.post<ContactDetail>(`${base}/collaboration-requests/${v.requestId}/decide`, { approve: v.approve, access: v.access }),
+    onSuccess: (res, v) => {
+      toast(v.approve ? tx('Request accepted', 'Petición aceptada') : tx('Request declined', 'Petición rechazada'));
+      onSaved(res);
+    },
+  });
   const saveAdvisor = useMutation({ mutationFn: () => api.put<ContactDetail>(`/contacts/buyers/${c.id}/advisor`, { userId: advisor || null }), onSuccess: onSaved });
   const users = directory.data ?? [];
+  const userOf = (id: string) => users.find((x) => x.id === id);
   const name = (id: string) => {
-    const u = users.find((x) => x.id === id);
+    const u = userOf(id);
     return u ? `${u.firstName} ${u.lastName}`.trim() : tx('Former user', 'Usuario anterior');
   };
   const advisors = users.filter((u) => u.roleKey === 'financial_advisor');
+  const agents = users.filter((u) => u.roleKey !== 'financial_advisor');
   const full = c.visibility === 'full';
+  const requests = c.collaborationRequests ?? [];
+  const sharesChanged = JSON.stringify(shares) !== JSON.stringify(c.shares);
+  const accessOptions = [
+    { value: 'view', label: tx('Can view', 'Puede ver') },
+    { value: 'edit', label: tx('Can edit', 'Puede editar') },
+  ];
   return (
-    <div className="stack">
-      <div>
-        <h3>{tx('Responsible agent', 'Agente responsable')}</h3>
-        <div className="row">
-          <select className="input" style={{ width: 'auto' }} value={agent} disabled={!c.permissions.assign} onChange={(e) => setAgent(e.target.value)}>
-            {!agent && <option value="">{tx('Nobody yet', 'Nadie todavía')}</option>}
-            {agent && !users.some((u) => u.id === agent) && <option value={agent}>{name(agent)}</option>}
-            {users.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-          </select>
-          {c.permissions.assign && agent && agent !== (c.responsibleUserId ?? '') && (
-            <button className="btn primary small" disabled={reassign.isPending} onClick={() => reassign.mutate()}>{tx('Reassign', 'Reasignar')}</button>
+    <div className="flex flex-col gap-6">
+      {requests.length > 0 && (
+        <section className="rounded-lg border border-[var(--warning)]/40 bg-[var(--warning-soft)] p-4">
+          <h3 className="mb-1 text-sm font-semibold">{tx('Colleagues asking to collaborate', 'Compañeros que piden colaborar')}</h3>
+          <p className="text-muted-foreground mb-3 text-sm">
+            {tx('Accept to share this client with them. You keep the client.', 'Acepta para compartir este cliente con ellos. El cliente sigue siendo tuyo.')}
+          </p>
+          <ul className="flex flex-col gap-3">
+            {requests.map((r) => (
+              <li key={r.id} className="bg-background flex flex-wrap items-center gap-3 rounded-md border p-3">
+                <Avatar name={name(r.requesterId)} size={30} color={userOf(r.requesterId)?.avatarColor} />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{name(r.requesterId)}</div>
+                  <div className="text-muted-foreground text-xs">{formatDate(r.createdAt)}</div>
+                  {r.message && <p className="mt-1 text-sm">“{r.message}”</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ requestId: r.id, approve: true, access: 'edit' })}>
+                    {tx('Accept, can edit', 'Aceptar, puede editar')}
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ requestId: r.id, approve: true, access: 'view' })}>
+                    {tx('Accept, view only', 'Aceptar, solo ver')}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => decide.mutate({ requestId: r.id, approve: false, access: 'view' })}>
+                    {tx('Decline', 'Rechazar')}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <ErrorAlert error={decide.error} />
+        </section>
+      )}
+
+      <section>
+        <h3 className="mb-1 text-sm font-semibold">{tx('Responsible agent', 'Agente responsable')}</h3>
+        <p className="text-muted-foreground mb-3 text-sm">
+          {canHandOver
+            ? isMine && !perms.assign
+              ? tx('You look after this client. You can hand it to a colleague, for example when you go on holiday.', 'Tú llevas este cliente. Puedes pasárselo a un compañero, por ejemplo si te vas de vacaciones.')
+              : tx('The agent who looks after this client and gets its reminders.', 'El agente que lleva este cliente y recibe sus avisos.')
+            : tx('Only the client’s agent or a manager can change this.', 'Solo el agente del cliente o un responsable pueden cambiarlo.')}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <SelectField
+            className="w-64"
+            value={agent}
+            disabled={!canHandOver}
+            onChange={setAgent}
+            placeholder={tx('Nobody yet', 'Nadie todavía')}
+            aria-label={tx('Responsible agent', 'Agente responsable')}
+            options={[
+              ...(agent && !users.some((u) => u.id === agent) ? [{ value: agent, label: name(agent) }] : []),
+              ...agents.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() })),
+            ]}
+          />
+          {canHandOver && agent && agent !== (c.responsibleUserId ?? '') && (
+            <Button size="sm" disabled={reassign.isPending} onClick={() => (isMine && !perms.assign ? setConfirmHandOver(true) : reassign.mutate())}>
+              {isMine ? tx('Hand over', 'Pasar al compañero') : tx('Reassign', 'Reasignar')}
+            </Button>
           )}
         </div>
         <ErrorAlert error={reassign.error} />
-      </div>
+      </section>
+
       {object === 'buyer' && (
-        <div>
-          <h3>{tx('Financial advisor', 'Asesor financiero')}</h3>
-          <p className="muted small">{tx('The advisor sees this buyer’s finances. The buyer’s consent to share with the advisor is recorded on the Consent tab.', 'El asesor ve las finanzas de este comprador. El consentimiento del comprador para compartir con el asesor se registra en la pestaña Consentimiento.')}</p>
+        <section>
+          <h3 className="mb-1 text-sm font-semibold">{tx('Financial advisor', 'Asesor financiero')}</h3>
+          <p className="text-muted-foreground mb-3 text-sm">{tx('The advisor sees this buyer’s finances. The buyer’s consent to share with the advisor is recorded on the Consent tab.', 'El asesor ve las finanzas de este comprador. El consentimiento del comprador para compartir con el asesor se registra en la pestaña Consentimiento.')}</p>
           {(c as { advisorConsent?: boolean | null }).advisorConsent !== true && (
-            <div className="alert warn small">{tx('The buyer has not agreed to share their data with the advisor yet. Record that consent first.', 'El comprador aún no ha aceptado compartir sus datos con el asesor. Registra antes ese consentimiento.')}</div>
+            <Alert className="mb-3">
+              <AlertDescription>{tx('The buyer has not agreed to share their data with the advisor yet. Record that consent first.', 'El comprador aún no ha aceptado compartir sus datos con el asesor. Registra antes ese consentimiento.')}</AlertDescription>
+            </Alert>
           )}
-          <div className="row">
-            <select className="input" style={{ width: 'auto' }} value={advisor} disabled={!c.permissions.edit || ((c as { advisorConsent?: boolean | null }).advisorConsent !== true && !advisor)} onChange={(e) => setAdvisor(e.target.value)}>
-              <option value="">{tx('No advisor', 'Sin asesor')}</option>
-              {advisor && !advisors.some((u) => u.id === advisor) && <option value={advisor}>{name(advisor)}</option>}
-              {advisors.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-            </select>
-            {c.permissions.edit && advisor !== (c.advisorUserId ?? '') && (
-              <button className="btn primary small" disabled={saveAdvisor.isPending} onClick={() => saveAdvisor.mutate()}>{tx('Save', 'Guardar')}</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectField
+              className="w-64"
+              value={advisor}
+              disabled={!perms.edit || ((c as { advisorConsent?: boolean | null }).advisorConsent !== true && !advisor)}
+              onChange={setAdvisor}
+              emptyLabel={tx('No advisor', 'Sin asesor')}
+              aria-label={tx('Financial advisor', 'Asesor financiero')}
+              options={[
+                ...(advisor && !advisors.some((u) => u.id === advisor) ? [{ value: advisor, label: name(advisor) }] : []),
+                ...advisors.map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() })),
+              ]}
+            />
+            {perms.edit && advisor !== (c.advisorUserId ?? '') && (
+              <Button size="sm" disabled={saveAdvisor.isPending} onClick={() => saveAdvisor.mutate()}>{tx('Save', 'Guardar')}</Button>
             )}
           </div>
           <ErrorAlert error={saveAdvisor.error} />
-        </div>
+        </section>
       )}
+
       {full && (
-        <div>
-          <h3>{tx('Shared with', 'Compartido con')}</h3>
-          <div className="stack tight">
+        <section>
+          <h3 className="mb-1 text-sm font-semibold">{tx('Shared with', 'Compartido con')}</h3>
+          <p className="text-muted-foreground mb-3 text-sm">
+            {tx('Colleagues who work on this client with you. They see the whole record.', 'Compañeros que trabajan este cliente contigo. Ven la ficha completa.')}
+          </p>
+          <ul className="flex flex-col divide-y rounded-lg border">
             {shares.map((s, i) => (
-              <div className="row" key={s.userId}>
-                <Avatar name={name(s.userId)} size={26} color={users.find((u) => u.id === s.userId)?.avatarColor} />
-                <span style={{ flex: 1 }}>{name(s.userId)}</span>
-                <select className="input" style={{ width: 'auto' }} value={s.access} disabled={!c.permissions.assign} onChange={(e) => setShares(shares.map((x, j) => (j === i ? { ...x, access: e.target.value as 'view' | 'edit' } : x)))}>
-                  <option value="view">{tx('Can view', 'Puede ver')}</option>
-                  <option value="edit">{tx('Can edit', 'Puede editar')}</option>
-                </select>
-                {c.permissions.assign && <button className="btn small ghost" onClick={() => setShares(shares.filter((_, j) => j !== i))} aria-label={tx('Remove', 'Quitar')}>✕</button>}
-              </div>
+              <li className="flex flex-wrap items-center gap-3 p-3" key={s.userId}>
+                <Avatar name={name(s.userId)} size={28} color={userOf(s.userId)?.avatarColor} />
+                <span className="min-w-0 flex-1 truncate">{name(s.userId)}</span>
+                <SelectField
+                  size="sm"
+                  className="w-36"
+                  value={s.access}
+                  disabled={!canShare}
+                  onChange={(v) => setShares(shares.map((x, j) => (j === i ? { ...x, access: v as 'view' | 'edit' } : x)))}
+                  options={accessOptions}
+                  aria-label={tx('Access', 'Acceso')}
+                />
+                {canShare && (
+                  <Button size="icon" variant="ghost" className="size-8" onClick={() => setShares(shares.filter((_, j) => j !== i))} aria-label={tx('Remove', 'Quitar')}>
+                    <X className="size-4" />
+                  </Button>
+                )}
+              </li>
             ))}
-            {!shares.length && <span className="muted small">{tx('Not shared with anyone.', 'No se comparte con nadie.')}</span>}
-          </div>
-          {c.permissions.assign && (
-            <div className="row" style={{ marginTop: 10 }}>
-              <select className="input" style={{ width: 'auto' }} value="" onChange={(e) => e.target.value && setShares([...shares, { userId: e.target.value, access: 'view' }])}>
-                <option value="">{tx('Add a colleague…', 'Añadir un compañero…')}</option>
-                {users.filter((u) => u.id !== c.responsibleUserId && !shares.some((s) => s.userId === u.id)).map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-              </select>
-              {JSON.stringify(shares) !== JSON.stringify(c.shares) && (
-                <button className="btn primary small" disabled={saveShares.isPending} onClick={() => saveShares.mutate()}>{tx('Save sharing', 'Guardar')}</button>
+            {!shares.length && <li className="text-muted-foreground p-3 text-sm">{tx('Not shared with anyone.', 'No se comparte con nadie.')}</li>}
+          </ul>
+          {canShare && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <SelectField
+                className="w-64"
+                value=""
+                placeholder={tx('Add a colleague…', 'Añadir un compañero…')}
+                onChange={(v) => v && setShares([...shares, { userId: v, access: 'edit' }])}
+                aria-label={tx('Add a colleague', 'Añadir un compañero')}
+                options={agents
+                  .filter((u) => u.id !== c.responsibleUserId && !shares.some((s) => s.userId === u.id))
+                  .map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))}
+              />
+              {sharesChanged && (
+                <>
+                  <Button size="sm" disabled={saveShares.isPending} onClick={() => saveShares.mutate()}>{tx('Save sharing', 'Guardar')}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setShares(c.shares)}>{tx('Cancel', 'Cancelar')}</Button>
+                </>
               )}
             </div>
           )}
           <ErrorAlert error={saveShares.error} />
-        </div>
+        </section>
       )}
+
+      <AlertDialog open={confirmHandOver} onOpenChange={setConfirmHandOver}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{tx(`Hand this client to ${name(agent)}?`, `¿Pasar este cliente a ${name(agent)}?`)}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {tx(
+                `${name(agent)} becomes the responsible agent and gets its reminders. You keep access as a collaborator who can edit.`,
+                `${name(agent)} pasa a ser el agente responsable y recibe sus avisos. Tú sigues como colaborador y puedes editar.`,
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{tx('Cancel', 'Cancelar')}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => reassign.mutate()}>{tx('Hand over', 'Pasar')}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

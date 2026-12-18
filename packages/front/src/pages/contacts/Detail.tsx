@@ -71,7 +71,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const q = useQuery({ queryKey: key, queryFn: () => api.get<ContactDetail>(`${conf.api}/${id}`) });
   const [draft, setDraft] = useState<Draft>({});
   const { can } = useSession();
-  const [tab, setTab] = useState('details');
+  const [tab, setTab] = useState(() => params.get('tab') ?? 'details');
   const [stageTarget, setStageTarget] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
   const [merging, setMerging] = useState(false);
@@ -129,7 +129,17 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
     },
   });
   const contacted = useMutation({ mutationFn: () => api.post<ContactDetail>(`${conf.api}/${id}/contacted`), onSuccess: setSaved });
-  const join = useMutation({ mutationFn: () => api.post<ContactDetail>(`${conf.api}/${id}/join`), onSuccess: setSaved });
+  const join = useMutation({
+    mutationFn: () => api.post<{ status: 'member' | 'pending'; record: ContactDetail }>(`${conf.api}/${id}/join`, {}),
+    onSuccess: (res) => {
+      if (res.record && (res.record as { visibility?: string }).visibility !== 'none') setSaved(res.record);
+      toast(
+        res.status === 'pending'
+          ? tx('Request sent. The client’s agent will answer.', 'Petición enviada. El agente del cliente te responderá.')
+          : tx('You now work on this client too.', 'Ahora también trabajas este cliente.'),
+      );
+    },
+  });
   const remove = useMutation({
     mutationFn: () => api.del(`${conf.api}/${id}`),
     onSuccess: () => {
@@ -271,10 +281,22 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           {c.permissions.resolveReview && <button className="btn small" onClick={() => setReviewing(true)}>{tx('Decide', 'Decidir')}</button>}
         </div>
       )}
+      {(c.collaborationRequests?.length ?? 0) > 0 && current.key !== 'team' && (
+        <div className="alert warn row" style={{ marginBottom: 14 }}>
+          <span style={{ flex: 1 }}>
+            {tx(`${c.collaborationRequests!.length} colleague(s) asked to collaborate on this client.`, `${c.collaborationRequests!.length} compañero(s) piden colaborar en este cliente.`)}
+          </span>
+          <button className="btn small" onClick={() => setTab('team')}>{tx('Answer', 'Responder')}</button>
+        </div>
+      )}
       {c.visibility === 'limited' && (
         <div className="alert info row" style={{ marginBottom: 14 }}>
           <span style={{ flex: 1 }}>{tx('This lead belongs to a colleague. You see the name, stage and agent only.', 'Este lead es de un compañero. Solo ves el nombre, la etapa y el agente.')}</span>
-          <button className="btn small" disabled={join.isPending} onClick={() => join.mutate()}>{tx('Ask to collaborate', 'Pedir colaborar')}</button>
+          {c.myCollaborationRequest ? (
+            <span className="badge">{tx('Request sent, waiting for an answer', 'Petición enviada, esperando respuesta')}</span>
+          ) : c.permissions.requestCollaboration !== false ? (
+            <button className="btn small" disabled={join.isPending} onClick={() => join.mutate()}>{tx('Ask to collaborate', 'Pedir colaborar')}</button>
+          ) : null}
         </div>
       )}
       <ErrorAlert error={join.error || contacted.error} />

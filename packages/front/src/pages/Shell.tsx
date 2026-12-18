@@ -412,7 +412,7 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
   const go = (n: NotificationItem) => {
     if (!n.readAt) read.mutate(n.id);
     setOpen(false);
-    if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId));
+    if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
     else if (n.type.startsWith('lead')) navigate('/leads');
   };
   const collapsed = sidebar.state === 'collapsed' && !sidebar.isMobile;

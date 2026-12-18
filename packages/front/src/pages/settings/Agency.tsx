@@ -95,6 +95,22 @@ export function AgencyPage() {
               <option value="shared">{tx('They share it', 'Lo comparten')}</option>
             </select>
           </Field>
+          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={form.agentsShareOwnClients ?? true} onChange={(e) => set('agentsShareOwnClients', e.target.checked)} />
+            <span>
+              {tx('Agents can share their own clients and hand them to a colleague', 'Los agentes pueden compartir sus propios clientes y pasárselos a un compañero')}
+              <br />
+              <span className="muted">{tx('Without a manager. Managers can always do it.', 'Sin un responsable. Los responsables siempre pueden.')}</span>
+            </span>
+          </label>
+          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={form.collaborationRequests ?? true} onChange={(e) => set('collaborationRequests', e.target.checked)} />
+            <span>
+              {tx('Agents can ask to collaborate on a colleague’s client', 'Los agentes pueden pedir colaborar en el cliente de un compañero')}
+              <br />
+              <span className="muted">{tx('The client’s agent accepts or declines.', 'El agente del cliente acepta o rechaza.')}</span>
+            </span>
+          </label>
           <Field label={tx('New website leads go to', 'Los leads nuevos de la web van a')}>
             <select className="input" value={form.leadAssignment} onChange={(e) => set('leadAssignment', e.target.value as AgencySettings['leadAssignment'])}>
               <option value="by_property_agent">{tx('The property’s agent', 'El agente del inmueble')}</option>

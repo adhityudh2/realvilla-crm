@@ -21,7 +21,7 @@ import { OBJECTS, StageBadge, useAgentName, useStages, type ContactRow, type Dup
 
 const PAGE_SIZE = 50;
 
-function DuplicateList({ matches }: { matches: DuplicateMatch[] }) {
+function DuplicateList({ matches, onAsk, asked = [] }: { matches: DuplicateMatch[]; onAsk?: (m: DuplicateMatch) => void; asked?: string[] }) {
   const { tx, formatDate } = useI18n();
   const agent = useAgentName();
   return (
@@ -33,9 +33,17 @@ function DuplicateList({ matches }: { matches: DuplicateMatch[] }) {
           {tx(OBJECTS[m.objectKey].one[0], OBJECTS[m.objectKey].one[1])}
           {m.responsibleUserId && ` · ${agent(m.responsibleUserId) || tx('another agent', 'otro agente')}`}
           {' · '}
-          {tx('same', 'mismo')} {m.matchedOn.map((x) => (x === 'phone' ? tx('phone', 'teléfono') : 'email')).join(' + ')}
+          {tx('same', 'mismo')} {m.matchedOn.map((x) => (x === 'phone' ? tx('phone', 'teléfono') : x === 'name' ? tx('name', 'nombre') : 'email')).join(' + ')}
           {' · '}
           {tx('since', 'desde')} {formatDate(m.createdAt)}
+          {!m.canOpen && onAsk && (
+            <>
+              {' · '}
+              <button type="button" className="btn ghost small" disabled={asked.includes(m.id)} onClick={() => onAsk(m)}>
+                {asked.includes(m.id) ? tx('Request sent', 'Petición enviada') : tx('Ask to collaborate', 'Pedir colaborar')}
+              </button>
+            </>
+          )}
         </li>
       ))}
     </ul>
@@ -50,11 +58,29 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
   const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', email: '', leadSource: '', preferredLanguage: '' });
   const [found, setFound] = useState<DuplicateMatch[]>([]);
   const [blocked, setBlocked] = useState<{ code: string; message: string } | null>(null);
+  const toast = useToast();
+  const [asked, setAsked] = useState<string[]>([]);
+  const ask = useMutation({
+    mutationFn: (d: DuplicateMatch) => api.post<{ status: string }>(`${OBJECTS[d.objectKey].api}/${d.id}/join`, {}),
+    onSuccess: (r, d) => {
+      setAsked((a) => [...a, d.id]);
+      if (r.status === 'member') {
+        qc.invalidateQueries({ queryKey: ['contacts', d.objectKey] });
+        navigate(`${OBJECTS[d.objectKey].path}/${d.id}`);
+      } else toast(tx('Request sent. The client’s agent will answer.', 'Petición enviada. El agente del cliente te responderá.'));
+    },
+    onError: (e) => toast(e instanceof Error ? e.message : String(e), true),
+  });
   const check = async () => {
-    if (!form.phone && !form.email) return setFound([]);
+    const named = form.firstName.trim() && form.lastName.trim();
+    if (!form.phone && !form.email && !named) return setFound([]);
     const q = new URLSearchParams();
     if (form.phone) q.set('phone', form.phone);
     if (form.email) q.set('email', form.email);
+    if (named) {
+      q.set('firstName', form.firstName.trim());
+      q.set('lastName', form.lastName.trim());
+    }
     try {
       setFound(await api.get<DuplicateMatch[]>(`/contacts/duplicates?${q}`));
     } catch {
@@ -72,7 +98,10 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
       navigate(`${OBJECTS[object].path}/${r.id}`);
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.status === 409) setBlocked({ code: e.code, message: e.message });
+      if (e instanceof ApiError && e.status === 409) {
+        setBlocked({ code: e.code, message: e.message });
+        if (Array.isArray(e.details.matches)) setFound(e.details.matches as DuplicateMatch[]);
+      }
     },
   });
   const canForce = blocked?.code === 'DUPLICATE' || (!blocked && found.length > 0);
@@ -93,8 +122,8 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
     >
       <form id="new-contact" className="stack" onSubmit={(e) => (e.preventDefault(), m.mutate(false))}>
         <div className="grid2">
-          <Field label={tx('First name', 'Nombre')}><input className="input" required value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} autoFocus /></Field>
-          <Field label={tx('Last name', 'Apellidos')}><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
+          <Field label={tx('First name', 'Nombre')}><input className="input" required value={form.firstName} onChange={(e) => (setForm({ ...form, firstName: e.target.value }), setBlocked(null))} onBlur={check} autoFocus /></Field>
+          <Field label={tx('Last name', 'Apellidos')}><input className="input" value={form.lastName} onChange={(e) => (setForm({ ...form, lastName: e.target.value }), setBlocked(null))} onBlur={check} /></Field>
           <Field label={tx('Phone', 'Teléfono')}><input className="input" type="tel" value={form.phone} onChange={(e) => (setForm({ ...form, phone: e.target.value }), setBlocked(null))} onBlur={check} /></Field>
           <Field label="Email"><input className="input" type="email" value={form.email} onChange={(e) => (setForm({ ...form, email: e.target.value }), setBlocked(null))} onBlur={check} /></Field>
           <Field label={tx('Lead source', 'Origen del lead')}>
@@ -112,14 +141,24 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
         </div>
         {found.length > 0 && !blocked && (
           <div className="alert warn stack tight">
-            <strong>{tx('This phone or email is already in the CRM:', 'Este teléfono o email ya está en el CRM:')}</strong>
-            <DuplicateList matches={found} />
+            <strong>
+              {found.every((f) => f.matchedOn.length === 1 && f.matchedOn[0] === 'name')
+                ? tx('Someone with this name is already in the CRM. Check it is not the same person:', 'Ya hay alguien con este nombre en el CRM. Comprueba que no sea la misma persona:')
+                : tx('This phone or email is already in the CRM:', 'Este teléfono o email ya está en el CRM:')}
+            </strong>
+            <DuplicateList matches={found} onAsk={(d) => ask.mutate(d)} asked={asked} />
           </div>
         )}
         {blocked && (
           <div className="alert error stack tight">
-            <strong>{blocked.code === 'DUPLICATE' ? tx('This phone or email is already in the CRM.', 'Este teléfono o email ya está en el CRM.') : blocked.message}</strong>
-            <DuplicateList matches={found} />
+            <strong>
+              {blocked.code === 'DUPLICATE_OWNED'
+                ? tx('This person is already a colleague’s client. Ask to collaborate and their agent will answer.', 'Esta persona ya es cliente de un compañero. Pide colaborar y su agente te responderá.')
+                : blocked.code === 'DUPLICATE'
+                  ? tx('This person may already be in the CRM.', 'Puede que esta persona ya esté en el CRM.')
+                  : blocked.message}
+            </strong>
+            <DuplicateList matches={found} onAsk={(d) => ask.mutate(d)} asked={asked} />
           </div>
         )}
         {!blocked && <ErrorAlert error={m.error} />}

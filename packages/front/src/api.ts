@@ -4,6 +4,8 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     message: string,
+    /** The rest of the error body, such as the matching records of a duplicate. */
+    public details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -33,7 +35,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!res.ok) {
     const message = Array.isArray(data?.message) ? data.message.join(' ') : (data?.message ?? res.statusText);
-    throw new ApiError(res.status, data?.code ?? 'ERROR', message);
+    throw new ApiError(res.status, data?.code ?? 'ERROR', message, data && typeof data === 'object' ? data : {});
   }
   return data as T;
 }
