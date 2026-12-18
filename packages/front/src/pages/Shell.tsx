@@ -153,7 +153,7 @@ export function Shell() {
           <Link to="/" className="md:hidden" aria-label="REALVILLA">
             <Logo height={13} />
           </Link>
-          <div className="hidden flex-1 md:flex">
+          <div className="ml-auto hidden w-full max-w-sm justify-end md:flex">
             <SearchButton />
           </div>
           <div className="ml-auto flex items-center gap-1 md:hidden">

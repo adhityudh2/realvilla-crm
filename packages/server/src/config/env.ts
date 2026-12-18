@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { websitePath } from '@realvilla/shared';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -84,4 +85,16 @@ export function websiteBase(): string | null {
   const url = env.WEBSITE_URL.replace(/\/+$/, '');
   if (env.SANITY_WRITES !== 'on' && url === PRODUCTION_WEBSITE) return null;
   return url;
+}
+
+/** The listing's page on the public website, or null while it is not live there (or this CRM has no website). */
+export function listingUrl(p: { reference: string; websiteState: string }, locale: 'en' | 'es'): string | null {
+  const base = websiteBase();
+  return base && p.websiteState === 'published' ? `${base}${websitePath(p.reference, locale)}` : null;
+}
+
+/** Why a listing has no website link, for the agent who shares it. */
+export function noLinkReason(p: { websiteState: string }): 'no_website' | 'not_live' | null {
+  if (!websiteBase()) return 'no_website';
+  return p.websiteState === 'published' ? null : 'not_live';
 }

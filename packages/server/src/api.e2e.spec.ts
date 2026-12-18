@@ -262,6 +262,10 @@ describe('Phase 0 API', () => {
     agentCookie = ok.headers['set-cookie'] as unknown as string[];
     const me = await http().get('/api/auth/me').set('Cookie', agentCookie).expect(200);
     expect(me.body.user.twoFactorMethod).toBe('email');
+    // Email is already the method, so starting it again is refused; moving to an app is allowed.
+    await http().post('/api/auth/two-factor/email/start').set(H).set('Cookie', agentCookie).expect(400);
+    const app = await http().post('/api/auth/two-factor/setup/start').set(H).set('Cookie', agentCookie).expect(200);
+    expect(app.body.qrDataUrl).toMatch(/^data:image/);
 
     await http().post('/api/auth/two-factor/disable').set(H).set('Cookie', agentCookie).send({ password: 'Another-house-77' }).expect(200);
   });

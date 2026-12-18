@@ -199,6 +199,7 @@ export function useEventName() {
 // ---------- record picker ----------
 
 import { RecordPicker, type PickResult } from '../../components/record-select';
+import { LinkNotice, type Unlinked } from '../../components/link-notice';
 export { RecordPicker, type PickResult };
 
 const PATH_OBJECT: Record<string, ObjectKey> = { owners: 'owner', buyers: 'buyer', properties: 'property', deals: 'deal' };
@@ -530,7 +531,7 @@ function ConfirmRow({ eventId, buyer }: { eventId: string; buyer: LinkLabel }) {
   const [show, setShow] = useState(false);
   const q = useQuery({
     queryKey: ['calendar', 'confirmation', eventId, buyer.id],
-    queryFn: () => api.get<{ text: string; subject: string; phone: string | null; email: string | null }>(`/calendar/events/${eventId}/confirmation/${buyer.id}`),
+    queryFn: () => api.get<{ text: string; subject: string; phone: string | null; email: string | null; unlinked?: Unlinked[] }>(`/calendar/events/${eventId}/confirmation/${buyer.id}`),
     enabled: show,
   });
   const wa = waNumber(q.data?.phone);
@@ -542,6 +543,7 @@ function ConfirmRow({ eventId, buyer }: { eventId: string; buyer: LinkLabel }) {
       </div>
       {show && q.data && (
         <>
+          <LinkNotice unlinked={q.data.unlinked} />
           <textarea className="input" rows={4} readOnly value={q.data.text} />
           <div className="row">
             {wa && <a className="btn small" href={`https://wa.me/${wa}?text=${encodeURIComponent(q.data.text)}`} target="_blank" rel="noreferrer">WhatsApp</a>}

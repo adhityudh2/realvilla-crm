@@ -7,6 +7,7 @@ import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
 import { SelectField } from '@/components/select-field';
+import { LinkNotice, type Unlinked } from '@/components/link-notice';
 import { useAgentName, waNumber } from '../contacts/shared';
 import { formatPrice, useLabels } from '../properties/shared';
 import { useIntegrationsAvailable } from '../../integrations';
@@ -179,6 +180,7 @@ interface Preview {
   locale: 'en' | 'es';
   phone: string | null;
   email: string | null;
+  unlinked?: Unlinked[];
 }
 
 /** Shows the message before it goes, lets the agent edit it, then sends by email or opens WhatsApp. */
@@ -230,6 +232,7 @@ function SendModal({ buyerId, propertyIds, onClose, onSent }: { buyerId: string;
             </div>
           </div>
           {p?.email && <div className="small"><strong>{tx('Subject', 'Asunto')}:</strong> {p.subject}</div>}
+          <LinkNotice unlinked={p?.unlinked} />
           <textarea className="input" rows={14} value={body} onChange={(e) => setText(e.target.value)} />
           <div className="small muted">{tx('Nothing is sent until you press a button below.', 'No se envía nada hasta que pulses un botón.')}</div>
         </div>

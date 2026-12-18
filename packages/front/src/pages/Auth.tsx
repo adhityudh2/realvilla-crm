@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { MailIcon, SmartphoneIcon } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { ME_KEY } from '../auth';
@@ -24,8 +25,109 @@ function AuthLayout({ children }: { children: ReactNode }) {
   );
 }
 
-/** Shows the QR code and finishes two-factor setup during sign-in or after an invite. */
+/** A short wait before another code can be asked for, so a mail is not sent twice by accident. */
+function useCooldown(seconds: number) {
+  const [until, setUntil] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (until <= now) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [until, now]);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  return { left, start: () => (setUntil(Date.now() + seconds * 1000), setNow(Date.now())) };
+}
+
+function CodeInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <input
+      className="input text-center text-xl tracking-[0.4em] tabular-nums"
+      inputMode="numeric"
+      autoComplete="one-time-code"
+      autoFocus={autoFocus}
+      maxLength={14}
+      placeholder="••••••"
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/[^\dA-Za-z-]/g, ''))}
+      required
+    />
+  );
+}
+
+/** Two-factor setup during sign-in: an emailed code (simplest) or an authenticator app. */
 function TwoFactorSetup({ challengeToken, onDone }: { challengeToken: string; onDone: (codes: string[]) => void }) {
+  const { tx } = useI18n();
+  const [method, setMethod] = useState<'email' | 'totp' | null>(null);
+  if (method === 'email') return <EmailSetup challengeToken={challengeToken} onDone={onDone} onBack={() => setMethod(null)} />;
+  if (method === 'totp') return <AppSetup challengeToken={challengeToken} onDone={onDone} onBack={() => setMethod(null)} />;
+  return (
+    <div className="stack">
+      <div>
+        <h1>{tx('Protect your account', 'Protege tu cuenta')}</h1>
+        <p className="muted">{tx('Your role needs a second step at sign-in. Choose how you want to get your code.', 'Tu rol necesita un segundo paso al iniciar sesión. Elige cómo quieres recibir tu código.')}</p>
+      </div>
+      <button type="button" className="method-choice" onClick={() => setMethod('email')}>
+        <MailIcon />
+        <span>
+          <strong>{tx('Code by email', 'Código por email')} <em>{tx('Recommended', 'Recomendado')}</em></strong>
+          <small>{tx('We email you a 6-digit code each time you sign in. Nothing to install.', 'Te enviamos un código de 6 dígitos por email cada vez que entras. Sin instalar nada.')}</small>
+        </span>
+      </button>
+      <button type="button" className="method-choice" onClick={() => setMethod('totp')}>
+        <SmartphoneIcon />
+        <span>
+          <strong>{tx('Authenticator app', 'App de autenticación')}</strong>
+          <small>{tx('Google Authenticator, Microsoft Authenticator or 1Password. Works without email.', 'Google Authenticator, Microsoft Authenticator o 1Password. Funciona sin email.')}</small>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function EmailSetup({ challengeToken, onDone, onBack }: { challengeToken: string; onDone: (codes: string[]) => void; onBack: () => void }) {
+  const { tx } = useI18n();
+  const [code, setCode] = useState('');
+  const wait = useCooldown(30);
+  const send = useMutation({
+    mutationFn: () => api.post<{ emailHint: string }>('/auth/two-factor/challenge-setup/email/start', { challengeToken }),
+    onSuccess: () => wait.start(),
+  });
+  const confirm = useMutation({
+    mutationFn: () => api.post<{ recoveryCodes: string[] }>('/auth/two-factor/challenge-setup/email/confirm', { challengeToken, code }),
+    onSuccess: (r) => onDone(r.recoveryCodes),
+  });
+  useEffect(() => {
+    send.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <form className="stack" onSubmit={(e) => (e.preventDefault(), confirm.mutate())}>
+      <div>
+        <h1>{tx('Check your email', 'Revisa tu email')}</h1>
+        <p className="muted">
+          {send.data
+            ? tx(`We sent a 6-digit code to ${send.data.emailHint}. It works for 10 minutes.`, `Hemos enviado un código de 6 dígitos a ${send.data.emailHint}. Vale durante 10 minutos.`)
+            : tx('Sending you a code…', 'Enviándote un código…')}
+        </p>
+      </div>
+      <ErrorAlert error={send.error} />
+      <Field label={tx('6-digit code', 'Código de 6 dígitos')}>
+        <CodeInput value={code} onChange={setCode} autoFocus />
+      </Field>
+      <ErrorAlert error={confirm.error} />
+      <button className="btn primary block" disabled={confirm.isPending || code.length < 6}>{tx('Turn on and continue', 'Activar y continuar')}</button>
+      <div className="row between small">
+        <button type="button" className="btn ghost small" onClick={onBack}>{tx('Use another method', 'Usar otro método')}</button>
+        <button type="button" className="btn ghost small" disabled={send.isPending || wait.left > 0} onClick={() => send.mutate()}>
+          {wait.left > 0 ? tx(`Send again in ${wait.left}s`, `Reenviar en ${wait.left}s`) : tx('Send a new code', 'Enviar otro código')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Shows the QR code and finishes authenticator setup during sign-in or after an invite. */
+function AppSetup({ challengeToken, onDone, onBack }: { challengeToken: string; onDone: (codes: string[]) => void; onBack: () => void }) {
   const { tx } = useI18n();
   const [code, setCode] = useState('');
   const start = useQuery({
@@ -41,11 +143,11 @@ function TwoFactorSetup({ challengeToken, onDone }: { challengeToken: string; on
   return (
     <form className="stack" onSubmit={(e) => (e.preventDefault(), confirm.mutate())}>
       <div>
-        <h1>{tx('Protect your account', 'Protege tu cuenta')}</h1>
+        <h1>{tx('Set up your authenticator app', 'Configura tu app de autenticación')}</h1>
         <p className="muted">
           {tx(
-            'Your role needs a second step at sign-in. Scan this code with an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), then type the 6-digit code it shows.',
-            'Tu rol necesita un segundo paso al iniciar sesión. Escanea este código con una app de autenticación (Google Authenticator, Microsoft Authenticator o 1Password) y escribe el código de 6 dígitos que aparece.',
+            'Scan this code with an authenticator app (Google Authenticator, Microsoft Authenticator or 1Password), then type the 6-digit code it shows.',
+            'Escanea este código con una app de autenticación (Google Authenticator, Microsoft Authenticator o 1Password) y escribe el código de 6 dígitos que aparece.',
           )}
         </p>
       </div>
@@ -59,10 +161,11 @@ function TwoFactorSetup({ challengeToken, onDone }: { challengeToken: string; on
         </>
       )}
       <Field label={tx('6-digit code', 'Código de 6 dígitos')}>
-        <input className="input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required />
+        <CodeInput value={code} onChange={setCode} />
       </Field>
       <ErrorAlert error={confirm.error} />
       <button className="btn primary block" disabled={confirm.isPending || code.length < 6}>{tx('Turn on and continue', 'Activar y continuar')}</button>
+      <button type="button" className="btn ghost small" onClick={onBack}>{tx('Use another method', 'Usar otro método')}</button>
     </form>
   );
 }
@@ -101,9 +204,17 @@ function SecondStep({ result, finish }: { result: LoginResult; finish: () => voi
   const { tx } = useI18n();
   const [codes, setCodes] = useState<string[] | null>(null);
   const [code, setCode] = useState('');
+  const challengeToken = 'challengeToken' in result ? result.challengeToken : '';
+  const byEmail = result.next === 'two_factor' && result.method === 'email';
+  const [hint, setHint] = useState(result.next === 'two_factor' ? result.emailHint : undefined);
+  const wait = useCooldown(30);
   const verify = useMutation({
-    mutationFn: () => api.post<LoginResult>('/auth/two-factor/verify', { challengeToken: 'challengeToken' in result ? result.challengeToken : '', code }),
+    mutationFn: () => api.post<LoginResult>('/auth/two-factor/verify', { challengeToken, code }),
     onSuccess: finish,
+  });
+  const resend = useMutation({
+    mutationFn: () => api.post<{ emailHint: string }>('/auth/two-factor/resend', { challengeToken }),
+    onSuccess: (r) => (setHint(r.emailHint), wait.start()),
   });
   if (codes) return <RecoveryCodes codes={codes} onContinue={finish} />;
   if (result.next === 'two_factor_setup') return <TwoFactorSetup challengeToken={result.challengeToken} onDone={setCodes} />;
@@ -111,13 +222,22 @@ function SecondStep({ result, finish }: { result: LoginResult; finish: () => voi
     <form className="stack" onSubmit={(e) => (e.preventDefault(), verify.mutate())}>
       <div>
         <h1>{tx('Two-step check', 'Verificación en dos pasos')}</h1>
-        <p className="muted">{tx('Type the 6-digit code from your authenticator app, or one of your recovery codes.', 'Escribe el código de 6 dígitos de tu app de autenticación, o uno de tus códigos de recuperación.')}</p>
+        <p className="muted">
+          {byEmail
+            ? tx(`We sent a 6-digit code to ${hint ?? 'your email'}. It works for 10 minutes. You can also use a recovery code.`, `Hemos enviado un código de 6 dígitos a ${hint ?? 'tu email'}. Vale durante 10 minutos. También puedes usar un código de recuperación.`)
+            : tx('Type the 6-digit code from your authenticator app, or one of your recovery codes.', 'Escribe el código de 6 dígitos de tu app de autenticación, o uno de tus códigos de recuperación.')}
+        </p>
       </div>
       <Field label={tx('Code', 'Código')}>
-        <input className="input" autoFocus autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required />
+        <CodeInput value={code} onChange={setCode} autoFocus />
       </Field>
-      <ErrorAlert error={verify.error} />
+      <ErrorAlert error={verify.error ?? resend.error} />
       <button className="btn primary block" disabled={verify.isPending || code.length < 6}>{tx('Sign in', 'Entrar')}</button>
+      {byEmail && (
+        <button type="button" className="btn ghost small" disabled={resend.isPending || wait.left > 0} onClick={() => resend.mutate()}>
+          {wait.left > 0 ? tx(`Send again in ${wait.left}s`, `Reenviar en ${wait.left}s`) : tx('Didn’t get it? Send a new code', '¿No te ha llegado? Enviar otro código')}
+        </button>
+      )}
     </form>
   );
 }

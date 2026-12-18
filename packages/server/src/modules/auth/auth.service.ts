@@ -306,7 +306,8 @@ export class AuthService {
   // ---------- two-factor setup ----------
 
   async startTwoFactorSetup(user: User) {
-    if (user.totpEnabled) throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
+    // Switching from emailed codes to an app is allowed; setting the app up twice is not.
+    if (user.totpEnabled && user.twoFactorMethod !== 'email') throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
     const secret = authenticator.generateSecret();
     await this.users.update({ id: user.id }, { totpSecretEnc: encrypt(secret) });
     const otpauthUrl = authenticator.keyuri(user.email, 'REALVILLA CRM', secret);
@@ -338,7 +339,7 @@ export class AuthService {
 
   /** Two-factor by email: a code goes to the user's address, and typing it back turns it on. */
   async startEmailTwoFactor(user: User) {
-    if (user.totpEnabled) throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
+    if (user.totpEnabled && user.twoFactorMethod === 'email') throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
     const fresh = await this.users.findOneByOrFail({ id: user.id });
     await this.sendEmailCode(fresh, false);
     return { emailHint: maskEmail(fresh.email) };
@@ -346,7 +347,7 @@ export class AuthService {
 
   async confirmEmailTwoFactor(userId: string, code: string, meta: RequestMeta): Promise<string[]> {
     const user = await this.users.findOneByOrFail({ id: userId });
-    if (user.totpEnabled) throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
+    if (user.totpEnabled && user.twoFactorMethod === 'email') throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
     if (!(await this.checkEmailCode(user, code.replace(/\s|-/g, '')))) {
       throw new BadRequestException({ code: 'INVALID_CODE', message: 'The code is not valid. Use the newest code we emailed you.' });
     }
