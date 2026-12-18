@@ -57,7 +57,7 @@
   {
     "file": "12-property-detail.png",
     "who": "admin",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78"
   },
   {
     "file": "13-buyers-list.png",
@@ -72,7 +72,7 @@
   {
     "file": "15-buyer-detail.png",
     "who": "agent",
-    "url": "/buyers/cc054992-9877-4eea-aa7f-7074bc48d116"
+    "url": "/buyers/e432e152-418e-49f7-9231-6ffd5be8b8b2"
   },
   {
     "file": "16-owners.png",
@@ -142,27 +142,27 @@
   {
     "file": "29-buyer-matches.png",
     "who": "agent",
-    "url": "/buyers/cc054992-9877-4eea-aa7f-7074bc48d116?tab=matches"
+    "url": "/buyers/e432e152-418e-49f7-9231-6ffd5be8b8b2?tab=matches"
   },
   {
     "file": "30-buyer-tasks-appointments.png",
     "who": "agent",
-    "url": "/buyers/cc054992-9877-4eea-aa7f-7074bc48d116?tab=activity"
+    "url": "/buyers/e432e152-418e-49f7-9231-6ffd5be8b8b2?tab=activity"
   },
   {
     "file": "31-property-buyers.png",
     "who": "admin",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46?tab=interest"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78?tab=interest"
   },
   {
     "file": "32-property-listing.png",
     "who": "admin",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46?tab=listing"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78?tab=listing"
   },
   {
     "file": "33-mobile-property.png",
     "who": "agent",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78"
   },
   {
     "file": "34-settings-automations.png",
@@ -182,7 +182,7 @@
   {
     "file": "37-deal-detail.png",
     "who": "agent",
-    "url": "/deals/9bcb44c1-e9a3-4094-9611-d4fba0c08b49"
+    "url": "/deals/9a85e272-617f-47f9-9ec7-a83b242d5315"
   },
   {
     "file": "38-commissions.png",
@@ -202,22 +202,22 @@
   {
     "file": "41-studio-post.png",
     "who": "manager",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78"
   },
   {
     "file": "42-studio-brochure.png",
     "who": "manager",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78"
   },
   {
     "file": "43-studio-valuation.png",
     "who": "manager",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46"
+    "url": "/properties/fce686a6-565d-4384-8717-2a6311b93d78"
   },
   {
     "file": "44-studio-agent.png",
     "who": "agent",
-    "url": "/properties/0fcdc305-4844-4810-aad4-3a83871703c7"
+    "url": "/properties/82985a87-e8eb-4293-999f-1b76102692b5"
   },
   {
     "file": "45-marketing-library.png",
@@ -257,7 +257,7 @@
   {
     "file": "52-advisor-buyer.png",
     "who": "advisor",
-    "url": "/buyers/cc054992-9877-4eea-aa7f-7074bc48d116"
+    "url": "/buyers/e432e152-418e-49f7-9231-6ffd5be8b8b2"
   },
   {
     "file": "53-settings-integrations.png",
@@ -275,52 +275,47 @@
     "url": "/settings/document-templates"
   },
   {
-    "file": "56-from-template.png",
-    "who": "agent",
-    "url": "/properties/6904db5a-0e1f-48da-bad4-3d23dae4fc46"
-  },
-  {
-    "file": "57-profile-calendars.png",
+    "file": "56-profile-calendars.png",
     "who": "agent",
     "url": "/settings/profile"
   },
   {
-    "file": "58-buyer-comments.png",
+    "file": "57-buyer-comments.png",
     "who": "agent",
-    "url": "/buyers/cc054992-9877-4eea-aa7f-7074bc48d116"
+    "url": "/buyers/e432e152-418e-49f7-9231-6ffd5be8b8b2"
   },
   {
-    "file": "59-help-center.png",
+    "file": "58-help-center.png",
     "who": "agent",
     "url": "/deals"
   },
   {
-    "file": "60-settings-fields.png",
+    "file": "59-settings-fields.png",
     "who": "admin",
     "url": "/settings/fields"
   },
   {
-    "file": "61-settings-lists.png",
+    "file": "60-settings-lists.png",
     "who": "admin",
     "url": "/settings/lists"
   },
   {
-    "file": "62-settings-audit.png",
+    "file": "61-settings-audit.png",
     "who": "admin",
     "url": "/settings/audit"
   },
   {
-    "file": "63-settings-import.png",
+    "file": "62-settings-import.png",
     "who": "admin",
     "url": "/settings/import"
   },
   {
-    "file": "64-settings-agency-dark.png",
+    "file": "63-settings-agency-dark.png",
     "who": "admin",
     "url": "/settings/agency"
   },
   {
-    "file": "65-mobile-settings.png",
+    "file": "64-mobile-settings.png",
     "who": "admin",
     "url": "/settings/roles"
   }
