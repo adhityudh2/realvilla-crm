@@ -2,11 +2,13 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ContactObject } from '@realvilla/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { KanbanIcon, ListIcon, PlusIcon, UsersIcon } from 'lucide-react';
+import { KanbanIcon, ListIcon, PlusIcon, UploadIcon, UsersIcon } from 'lucide-react';
 import { DataList, Pager, type Column } from '@/components/data-list';
 import { FilterBar, FilterChip } from '@/components/filter-bar';
 import { Kanban } from '@/components/kanban';
-import { PageHeader } from '@/components/page-header';
+import { PageHeader, PageMenu } from '@/components/page-header';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SelectField } from '@/components/select-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +18,7 @@ import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
+import { wallYmd } from '../../lib/zone';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { OBJECTS, StageBadge, useAgentName, useStages, type ContactRow, type DuplicateMatch } from './shared';
 
@@ -216,7 +219,7 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
 
 export function ContactsPage({ object }: { object: ContactObject }) {
   const { tx, pick, locale, formatDate } = useI18n();
-  const { can } = useSession();
+  const { can, flag } = useSession();
   const labels = useStages(object);
   const directory = useDirectory();
   const agent = useAgentName();
@@ -258,29 +261,75 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   const many = OBJECTS[object].many;
   const one = OBJECTS[object].one;
 
+  const now = new Date();
+  const isLate = (n: NonNullable<ContactRow['nextStep']>) =>
+    !!n.dueAt && (n.dueAllDay ? wallYmd(new Date(n.dueAt)) < wallYmd(now) : new Date(n.dueAt) < now);
   const columns: Column<ContactRow>[] = [
     {
       key: 'name',
       header: tx('Name', 'Nombre'),
       mobile: 'title',
       cell: (c) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Link to={`${OBJECTS[object].path}/${c.id}`} className="font-semibold text-foreground no-underline hover:underline">{c.name}</Link>
-          {c.ownershipReview && <Badge variant="outline" className="border-warning/40 text-warning">{tx('Registered twice', 'Registrado dos veces')}</Badge>}
-          {c.escalatedAt && !c.contactedAt && <Badge variant="destructive">{tx('Waiting', 'Esperando')}</Badge>}
-          {c.visibility === 'limited' && <span className="w-full text-xs font-normal text-muted-foreground">{tx('A colleague’s client', 'Cliente de un compañero')}</span>}
+        <div className="flex min-w-0 flex-col">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link to={`${OBJECTS[object].path}/${c.id}`} className="font-semibold text-foreground no-underline hover:underline">{c.name}</Link>
+            {c.ownershipReview && <Badge variant="outline" className="border-warning/40 text-warning">{tx('Registered twice', 'Registrado dos veces')}</Badge>}
+            {c.escalatedAt && !c.contactedAt && <Badge variant="destructive">{tx('Waiting', 'Esperando')}</Badge>}
+          </div>
+          {c.visibility === 'limited' ? (
+            <span className="text-xs text-muted-foreground">{tx('A colleague’s client', 'Cliente de un compañero')}</span>
+          ) : (
+            (c.phone || c.email) && <span className="truncate text-xs text-muted-foreground tabular-nums">{[c.phone, c.email].filter(Boolean).join(' · ')}</span>
+          )}
         </div>
       ),
     },
     { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (c) => <StageBadge object={object} stage={c.stage} /> },
-    { key: 'contact', header: tx('Contact', 'Contacto'), mobile: 'line', className: 'text-[13px]', cell: (c) => [c.phone, c.email].filter(Boolean).join(' · ') },
+    {
+      key: 'next',
+      header: tx('Next step', 'Próximo paso'),
+      mobile: 'line',
+      cell: (c) =>
+        c.nextStep ? (
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-[13px]">{c.nextStep.title}</span>
+            {c.nextStep.dueAt && (
+              <span className={`text-xs tabular-nums ${isLate(c.nextStep) ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                {isLate(c.nextStep) && `${tx('Late', 'Atrasado')} · `}
+                {formatDate(c.nextStep.dueAt, !c.nextStep.dueAllDay)}
+              </span>
+            )}
+          </div>
+        ) : c.visibility === 'limited' ? (
+          ''
+        ) : (
+          <span className="text-xs text-muted-foreground">{tx('No next step', 'Sin próximo paso')}</span>
+        ),
+    },
     ...(object === 'buyer'
-      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
+      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, className: 'tabular-nums', cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
       : []),
-    { key: 'source', header: tx('Source', 'Origen'), hideBelow: 'xl', mobile: 'meta', className: 'text-[13px]', cell: (c) => (c.leadSource ? labels.item('lead_sources', c.leadSource) : '') },
     { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (c) => agent(c.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
-    { key: 'added', header: tx('Added', 'Alta'), hideBelow: 'lg', className: 'text-[13px] text-muted-foreground', cell: (c) => (c.createdAt ? formatDate(c.createdAt) : '') },
   ];
+  // Ready-made views as tabs (audit, "Compradores/Propietarios"). Each sets the same three filters.
+  const viewKeys = ['agent', 'needsContact', 'review'] as const;
+  const views = [
+    { key: 'all', label: tx('All', 'Todos'), params: {} as Record<string, string> },
+    { key: 'mine', label: tx('Mine', object === 'buyer' ? 'Mis compradores' : 'Mis propietarios'), params: { agent: 'me' } },
+    { key: 'new', label: tx('Not contacted', 'Sin contactar'), params: { needsContact: 'true' } },
+    { key: 'unassigned', label: tx('Unassigned', 'Sin asignar'), params: { agent: 'none' } },
+    { key: 'review', label: tx('Registered twice', 'Duplicados'), params: { review: 'true' } },
+  ];
+  const currentView = views.find((v) => viewKeys.every((k) => (params.get(k) ?? '') === (v.params[k] ?? '')))?.key ?? '';
+  const pickView = (key: string) => {
+    const v = views.find((x) => x.key === key);
+    if (!v) return;
+    const next = new URLSearchParams(params);
+    for (const k of viewKeys) next.delete(k);
+    for (const [k, val] of Object.entries(v.params)) next.set(k, val);
+    next.delete('page');
+    setParams(next, { replace: true });
+  };
 
   return (
     <div className="page wide">
@@ -289,10 +338,13 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         description={list.data ? tx(`${list.data.total} ${many[0].toLowerCase()}`, `${list.data.total} ${many[1].toLowerCase()}`) : ' '}
         actions={
           <>
-            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
-              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
-              <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon />{tx('Board', 'Tablero')}</ToggleGroupItem>
-            </ToggleGroup>
+            {flag('settings.manage') && (
+              <PageMenu label={tx('More', 'Más')}>
+                <DropdownMenuItem asChild>
+                  <Link to="/settings/import"><UploadIcon />{tx('Import a spreadsheet', 'Importar hoja de cálculo')}</Link>
+                </DropdownMenuItem>
+              </PageMenu>
+            )}
             {can(object, 'create') && (
               <Button onClick={() => setCreating(true)}>
                 <PlusIcon />
@@ -303,6 +355,11 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         }
       />
 
+      <Tabs value={currentView} onValueChange={pickView} className="mb-3">
+        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {views.map((v) => <TabsTrigger key={v.key} value={v.key} className="flex-none">{v.label}</TabsTrigger>)}
+        </TabsList>
+      </Tabs>
       <FilterBar
         search={filters.q}
         onSearch={(q) => set('q', q)}
@@ -310,7 +367,8 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         active={active}
         onClear={clearFilters}
         extra={
-          view === 'list' && (
+          <>
+          {view === 'list' && (
             <SelectField
               size="default"
               className="w-auto min-w-0"
@@ -323,7 +381,12 @@ export function ContactsPage({ object }: { object: ContactObject }) {
                 { value: 'name', label: tx('Name', 'Nombre') },
               ]}
             />
-          )
+          )}
+          <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
+            <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="max-sm:sr-only">{tx('List', 'Lista')}</span></ToggleGroupItem>
+            <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon /><span className="max-sm:sr-only">{tx('Board', 'Tablero')}</span></ToggleGroupItem>
+          </ToggleGroup>
+          </>
         }
       >
         {view === 'list' && (
@@ -341,6 +404,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           aria-label={tx('Agent', 'Agente')}
           emptyLabel={tx('Every agent', 'Todos los agentes')}
           options={[
+            { value: 'me', label: tx('Mine', 'Míos') },
             { value: 'none', label: tx('Unassigned', 'Sin asignar') },
             ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
           ]}

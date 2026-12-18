@@ -22,6 +22,8 @@ export interface ContactRow {
   updatedAt?: string;
   maxBudget?: number | null;
   advisorUserId?: string | null;
+  /** The next open task on the record, when the user may see it. */
+  nextStep?: { title: string; dueAt: string | null; dueAllDay: boolean } | null;
 }
 
 export interface ContactDetail extends ContactRow, Record<string, unknown> {

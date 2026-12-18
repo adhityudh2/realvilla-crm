@@ -177,6 +177,11 @@ describe('Phase 3: calendar, tasks, follow-ups and matching', () => {
     expect(today.body.map((x: any) => x.id)).toContain(t.body.id);
     const day = await as('agent').get('/api/work/my-day').expect(200);
     expect(day.body.counts.today).toBeGreaterThanOrEqual(1);
+    // The buyer list shows the next open task, and "mine" filters to the agent's own buyers.
+    const mine = await as('agent').get('/api/contacts/buyers?responsibleUserId=me&pageSize=500').expect(200);
+    const row = mine.body.items.find((x: any) => x.id === ana.id);
+    expect(row?.nextStep).toMatchObject({ title: 'Llamar a Ana' });
+    expect(mine.body.items.every((x: any) => x.responsibleUserId === userId.agent)).toBe(true);
     await as('agent').post(`/api/tasks/${t.body.id}/complete`).expect(201);
     expect(await db.getRepository(Activity).findOne({ where: { recordId: ana.id, type: 'task_done' } })).toBeTruthy();
     // An agent cannot give tasks to colleagues, nor see theirs.
