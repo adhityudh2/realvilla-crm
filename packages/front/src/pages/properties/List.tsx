@@ -1,13 +1,21 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Building2Icon, LayoutGridIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { DataList, Pager, type Column } from '@/components/data-list';
+import { FilterBar } from '@/components/filter-bar';
+import { PageHeader } from '@/components/page-header';
+import { SelectField } from '@/components/select-field';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal } from '../../ui';
-import { formatPrice, StatusBadge, useDirectory, useImageSrc, useLabels, WebsiteBadge, type PropertyRow } from './shared';
+import { formatPrice, PropertyImage, StatusBadge, useDirectory, useLabels, WebsiteBadge, type PropertyRow } from './shared';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 24;
 
 function NewPropertyModal({ onClose }: { onClose: () => void }) {
   const { tx, pick } = useI18n();
@@ -29,7 +37,7 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
     <Modal
       title={tx('New property', 'Nuevo inmueble')}
       onClose={onClose}
-      footer={<button className="btn primary" form="new-property" disabled={m.isPending}>{tx('Create', 'Crear')}</button>}
+      footer={<Button type="submit" form="new-property" disabled={m.isPending}>{tx('Create', 'Crear')}</Button>}
     >
       <form id="new-property" className="stack" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
         <p className="muted small" style={{ margin: 0 }}>
@@ -63,10 +71,13 @@ export function PropertiesPage() {
   const { can } = useSession();
   const labels = useLabels();
   const directory = useDirectory();
-  const imageSrc = useImageSrc();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
-  const [search, setSearch] = useState(params.get('q') ?? '');
+  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('rv-properties-view') === 'list' ? 'list' : 'grid'));
+  const changeView = (v: 'grid' | 'list') => {
+    localStorage.setItem('rv-properties-view', v);
+    setView(v);
+  };
 
   const filters = {
     q: params.get('q') ?? '',
@@ -85,6 +96,8 @@ export function PropertiesPage() {
     if (key !== 'page') next.delete('page');
     setParams(next, { replace: true });
   };
+  const active = [filters.status, filters.municipality, filters.propertyType, filters.responsibleUserId, filters.website].filter(Boolean).length;
+  const clearFilters = () => setParams(filters.q ? new URLSearchParams({ q: filters.q }) : new URLSearchParams(), { replace: true });
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries({ ...filters, page: String(filters.page), pageSize: String(PAGE_SIZE) })) if (v) query.set(k, v);
   const list = useQuery({
@@ -97,118 +110,141 @@ export function PropertiesPage() {
     return u ? `${u.firstName} ${u.lastName}`.trim() : '';
   };
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1;
+  const title = (p: PropertyRow) => pick(p.titleEn, p.titleEs) || tx('Untitled', 'Sin título');
+  const place = (p: PropertyRow) => [p.reference, p.municipality && labels.item('municipalities', p.municipality), p.complexName].filter(Boolean).join(' · ');
+  const details = (p: PropertyRow) =>
+    [
+      p.propertyType && labels.item('property_types', p.propertyType),
+      p.bedrooms !== null && tx(`${p.bedrooms} bed`, `${p.bedrooms} dorm.`),
+      p.bathrooms !== null && tx(`${p.bathrooms} bath`, `${p.bathrooms} baños`),
+      p.builtArea !== null && `${p.builtArea} m²`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const pager = <Pager page={filters.page} pages={pages} onPage={(n) => set('page', String(n))} label={(n, of) => tx(`Page ${n} of ${of}`, `Página ${n} de ${of}`)} />;
+
+  const columns: Column<PropertyRow>[] = [
+    { key: 'photo', header: '', className: 'w-[72px]', cell: (p) => <PropertyImage img={p.cover} width={160} className="h-11 w-16 rounded-md" /> },
+    {
+      key: 'title',
+      header: tx('Property', 'Inmueble'),
+      mobile: 'title',
+      cell: (p) => (
+        <div className="min-w-0">
+          <Link to={`/properties/${p.id}`} className="font-semibold text-foreground no-underline hover:underline">{title(p)}</Link>
+          <div className="text-xs text-muted-foreground">{place(p)}</div>
+        </div>
+      ),
+    },
+    { key: 'price', header: tx('Price', 'Precio'), align: 'right', mobile: 'line', className: 'whitespace-nowrap font-semibold', cell: (p) => formatPrice(p.price, locale) },
+    { key: 'details', header: tx('Details', 'Detalles'), hideBelow: 'xl', mobile: 'meta', className: 'whitespace-nowrap text-[13px] text-muted-foreground', cell: details },
+    { key: 'status', header: tx('Status', 'Estado'), mobile: 'badge', cell: (p) => <StatusBadge status={p.status} /> },
+    { key: 'web', header: tx('Website', 'Web'), hideBelow: 'lg', mobile: 'meta', cell: (p) => <WebsiteBadge p={p} /> },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', className: 'text-[13px]', cell: (p) => agentName(p.responsibleUserId) },
+  ];
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <div>
-          <h1>{tx('Properties', 'Inmuebles')}</h1>
-          <p>{list.data ? tx(`${list.data.total} properties`, `${list.data.total} inmuebles`) : ' '}</p>
-        </div>
-        {can('property', 'create') && <button className="btn primary" onClick={() => setCreating(true)}>{tx('New property', 'Nuevo inmueble')}</button>}
-      </div>
+    <div className="page wide">
+      <PageHeader
+        title={tx('Properties', 'Inmuebles')}
+        description={list.data ? tx(`${list.data.total} properties`, `${list.data.total} inmuebles`) : ' '}
+        actions={
+          <>
+            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && changeView(v as 'grid' | 'list')} className="bg-card">
+              <ToggleGroupItem value="grid" aria-label={tx('Photos', 'Fotos')}><LayoutGridIcon />{tx('Photos', 'Fotos')}</ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
+            </ToggleGroup>
+            {can('property', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New property', 'Nuevo inmueble')}</Button>}
+          </>
+        }
+      />
 
-      <div className="card card-pad filters">
-        <form className="row" onSubmit={(e) => (e.preventDefault(), set('q', search.trim()))} style={{ flex: '1 1 260px' }}>
-          <input className="input" type="search" placeholder={tx('Reference, title, complex or address', 'Referencia, título, urbanización o dirección')} value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => set('q', search.trim())} style={{ flex: 1 }} />
-        </form>
-        <select className="input" value={filters.status} onChange={(e) => set('status', e.target.value)} aria-label={tx('Status', 'Estado')}>
-          <option value="">{tx('Every status', 'Todos los estados')}</option>
-          {labels.stages.filter((s) => s.isActive).map((s) => <option key={s.key} value={s.key}>{pick(s.labelEn, s.labelEs)}</option>)}
-        </select>
-        <select className="input" value={filters.municipality} onChange={(e) => set('municipality', e.target.value)} aria-label={tx('Municipality', 'Municipio')}>
-          <option value="">{tx('Every municipality', 'Todos los municipios')}</option>
-          {labels.list('municipalities').map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)}
-        </select>
-        <select className="input" value={filters.propertyType} onChange={(e) => set('propertyType', e.target.value)} aria-label={tx('Property type', 'Tipo de inmueble')}>
-          <option value="">{tx('Every type', 'Todos los tipos')}</option>
-          {labels.list('property_types').map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)}
-        </select>
-        <select className="input" value={filters.responsibleUserId} onChange={(e) => set('agent', e.target.value)} aria-label={tx('Agent', 'Agente')}>
-          <option value="">{tx('Every agent', 'Todos los agentes')}</option>
-          {directory.data?.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-        </select>
-        <select className="input" value={filters.website} onChange={(e) => set('website', e.target.value)} aria-label={tx('Website', 'Web')}>
-          <option value="">{tx('On the website or not', 'En la web o no')}</option>
-          <option value="published">{tx('On the website', 'En la web')}</option>
-          <option value="not_published">{tx('Not on the website', 'No está en la web')}</option>
-          <option value="error">{tx('Sync problem', 'Error de sincronización')}</option>
-        </select>
-        <select className="input" value={filters.sort} onChange={(e) => set('sort', e.target.value)} aria-label={tx('Sort', 'Ordenar')}>
-          <option value="updated">{tx('Recently changed', 'Cambios recientes')}</option>
-          <option value="reference">{tx('Reference', 'Referencia')}</option>
-          <option value="price_asc">{tx('Price, low to high', 'Precio, de menor a mayor')}</option>
-          <option value="price_desc">{tx('Price, high to low', 'Precio, de mayor a menor')}</option>
-        </select>
-      </div>
+      <FilterBar
+        search={filters.q}
+        onSearch={(q) => set('q', q)}
+        placeholder={tx('Reference, title, complex or address', 'Referencia, título, urbanización o dirección')}
+        active={active}
+        onClear={clearFilters}
+        extra={
+          <SelectField
+            className="w-auto min-w-0"
+            value={filters.sort}
+            onChange={(v) => set('sort', v === 'updated' ? '' : v)}
+            aria-label={tx('Sort', 'Ordenar')}
+            options={[
+              { value: 'updated', label: tx('Recently changed', 'Cambios recientes') },
+              { value: 'reference', label: tx('Reference', 'Referencia') },
+              { value: 'price_asc', label: tx('Price, low to high', 'Precio, de menor a mayor') },
+              { value: 'price_desc', label: tx('Price, high to low', 'Precio, de mayor a menor') },
+            ]}
+          />
+        }
+      >
+        <SelectField value={filters.status} onChange={(v) => set('status', v)} aria-label={tx('Status', 'Estado')} emptyLabel={tx('Every status', 'Todos los estados')} options={labels.stages.filter((st) => st.isActive).map((st) => ({ value: st.key!, label: pick(st.labelEn, st.labelEs) }))} />
+        <SelectField value={filters.municipality} onChange={(v) => set('municipality', v)} aria-label={tx('Municipality', 'Municipio')} emptyLabel={tx('Every municipality', 'Todos los municipios')} options={labels.list('municipalities').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs) }))} />
+        <SelectField value={filters.propertyType} onChange={(v) => set('propertyType', v)} aria-label={tx('Property type', 'Tipo de inmueble')} emptyLabel={tx('Every type', 'Todos los tipos')} options={labels.list('property_types').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs) }))} />
+        <SelectField value={filters.responsibleUserId} onChange={(v) => set('agent', v)} aria-label={tx('Agent', 'Agente')} emptyLabel={tx('Every agent', 'Todos los agentes')} options={(directory.data ?? []).map((u) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim() }))} />
+        <SelectField
+          value={filters.website}
+          onChange={(v) => set('website', v)}
+          aria-label={tx('Website', 'Web')}
+          emptyLabel={tx('On the website or not', 'En la web o no')}
+          options={[
+            { value: 'published', label: tx('On the website', 'En la web') },
+            { value: 'not_published', label: tx('Not on the website', 'No está en la web') },
+            { value: 'error', label: tx('Sync problem', 'Error de sincronización') },
+          ]}
+        />
+      </FilterBar>
 
       <ErrorAlert error={list.error} />
       {list.isLoading || !labels.ready ? (
         <Loading />
       ) : list.data && list.data.items.length === 0 ? (
-        <div className="card empty">
-          {params.toString()
-            ? tx('No property matches these filters.', 'Ningún inmueble coincide con estos filtros.')
-            : tx('No properties yet. Import them from the website in Settings, or create one.', 'Aún no hay inmuebles. Impórtalos desde la web en Ajustes, o crea uno.')}
-        </div>
-      ) : (
-        <div className="card">
-          <div className="table-wrap">
-            <table className="table property-table">
-              <thead>
-                <tr>
-                  <th />
-                  <th>{tx('Property', 'Inmueble')}</th>
-                  <th>{tx('Price', 'Precio')}</th>
-                  <th className="hide-mobile">{tx('Details', 'Detalles')}</th>
-                  <th>{tx('Status', 'Estado')}</th>
-                  <th className="hide-mobile">{tx('Website', 'Web')}</th>
-                  <th className="hide-mobile">{tx('Agent', 'Agente')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.data?.items.map((p) => {
-                  const src = imageSrc(p.cover, 160);
-                  const title = pick(p.titleEn, p.titleEs) || tx('Untitled', 'Sin título');
-                  return (
-                    <tr key={p.id}>
-                      <td className="thumb-cell">{src ? <img className="thumb" src={src} alt="" loading="lazy" /> : <span className="thumb empty-thumb" />}</td>
-                      <td>
-                        <Link to={`/properties/${p.id}`} className="row-link">{title}</Link>
-                        <div className="small muted">
-                          {p.reference}
-                          {p.municipality && ` · ${labels.item('municipalities', p.municipality)}`}
-                          {p.complexName && ` · ${p.complexName}`}
-                        </div>
-                      </td>
-                      <td style={{ whiteSpace: 'nowrap' }}>{formatPrice(p.price, locale)}</td>
-                      <td className="hide-mobile small muted" style={{ whiteSpace: 'nowrap' }}>
-                        {[
-                          p.propertyType && labels.item('property_types', p.propertyType),
-                          p.bedrooms !== null && tx(`${p.bedrooms} bed`, `${p.bedrooms} dorm.`),
-                          p.bathrooms !== null && tx(`${p.bathrooms} bath`, `${p.bathrooms} baños`),
-                          p.builtArea !== null && `${p.builtArea} m²`,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </td>
-                      <td><StatusBadge status={p.status} /></td>
-                      <td className="hide-mobile"><WebsiteBadge p={p} /></td>
-                      <td className="hide-mobile small">{agentName(p.responsibleUserId)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Building2Icon /></EmptyMedia>
+            <EmptyTitle>{active || filters.q ? tx('No property matches', 'Ningún inmueble coincide') : tx('No properties yet', 'Aún no hay inmuebles')}</EmptyTitle>
+            <EmptyDescription>
+              {active || filters.q
+                ? tx('Try other words or clear the filters.', 'Prueba con otras palabras o quita los filtros.')
+                : tx('Import them from the website in Settings, or create one.', 'Impórtalos desde la web en Ajustes, o crea uno.')}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            {active || filters.q ? (
+              <Button variant="outline" onClick={() => setParams(new URLSearchParams(), { replace: true })}>{tx('Clear filters', 'Quitar filtros')}</Button>
+            ) : (
+              can('property', 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx('New property', 'Nuevo inmueble')}</Button>
+            )}
+          </EmptyContent>
+        </Empty>
+      ) : view === 'grid' ? (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+            {list.data?.items.map((p) => (
+              <Link key={p.id} to={`/properties/${p.id}`} className="group overflow-hidden rounded-xl border bg-card text-inherit no-underline shadow-xs transition-shadow hover:shadow-md">
+                <div className="relative">
+                  <PropertyImage img={p.cover} width={640} className="aspect-[4/3] w-full transition-transform duration-300 group-hover:scale-[1.02]" />
+                  <div className="absolute top-2 left-2"><StatusBadge status={p.status} /></div>
+                </div>
+                <div className="flex flex-col gap-1 p-3.5">
+                  <div className="text-lg font-bold tabular-nums">{formatPrice(p.price, locale)}</div>
+                  <div className="line-clamp-1 font-semibold">{title(p)}</div>
+                  <div className="line-clamp-1 text-xs text-muted-foreground">{place(p)}</div>
+                  {details(p) && <div className="line-clamp-1 text-xs text-muted-foreground">{details(p)}</div>}
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <WebsiteBadge p={p} />
+                    <span className="truncate text-xs text-muted-foreground">{agentName(p.responsibleUserId)}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
           </div>
-          {pages > 1 && (
-            <div className="row between card-pad" style={{ paddingTop: 12, paddingBottom: 12 }}>
-              <button className="btn small" disabled={filters.page <= 1} onClick={() => set('page', String(filters.page - 1))}>{tx('Previous', 'Anterior')}</button>
-              <span className="small muted">{tx(`Page ${filters.page} of ${pages}`, `Página ${filters.page} de ${pages}`)}</span>
-              <button className="btn small" disabled={filters.page >= pages} onClick={() => set('page', String(filters.page + 1))}>{tx('Next', 'Siguiente')}</button>
-            </div>
-          )}
-        </div>
+          {pages > 1 && <div className="mt-4 overflow-hidden rounded-xl border bg-card">{pager}</div>}
+        </>
+      ) : (
+        <DataList rows={list.data?.items ?? []} columns={columns} rowKey={(p) => p.id} href={(p) => `/properties/${p.id}`} footer={pager} />
       )}
       {creating && <NewPropertyModal onClose={() => setCreating(false)} />}
     </div>

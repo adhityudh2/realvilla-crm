@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { sanityImageUrl, type MediaImage, type PropertyAttributeValue, type PropertyMedia, type SyncStatus, type WebsiteSettings, type WebsiteState } from '@realvilla/shared';
+import { ImageOffIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import type { Metadata } from '../../types';
@@ -98,15 +101,48 @@ export const useWebsiteStatus = () => useQuery({ queryKey: ['website', 'status']
 export const useWebsiteAttributes = () => useQuery({ queryKey: ['website', 'attributes'], queryFn: () => api.get<WebsiteAttribute[]>('/website/attributes'), staleTime: 60_000 });
 export const useWebsiteSettings = () => useQuery({ queryKey: ['website', 'settings'], queryFn: () => api.get<WebsiteSettings>('/website/settings') });
 
-/** Thumbnail address for an image: the CRM copy while it is new, the website CDN once it is on Sanity. */
-export function useImageSrc() {
+/**
+ * Addresses to try for an image, best first: the CRM copy while it is new, then the website CDN. Photos imported
+ * from the live website keep their asset in the website's own dataset, which can differ from the one the CRM
+ * writes to (audit B4), so both are tried.
+ */
+export function useImageSources() {
   const status = useWebsiteStatus();
-  return (img: MediaImage | null | undefined, width = 480): string | null => {
-    if (!img) return null;
-    if (img.fileId) return `/api/media/${img.fileId}`;
-    if (img.assetId && status.data) return sanityImageUrl(status.data.projectId, status.data.dataset, img.assetId, width);
-    return null;
+  return (img: MediaImage | null | undefined, width = 480): string[] => {
+    if (!img) return [];
+    const out: string[] = [];
+    if (img.fileId) out.push(`/api/media/${img.fileId}`);
+    if (img.assetId && status.data) {
+      for (const dataset of [...new Set([status.data.dataset, 'production'])]) {
+        const url = sanityImageUrl(status.data.projectId, dataset, img.assetId, width);
+        if (url) out.push(url);
+      }
+    }
+    return out;
   };
+}
+
+/** First address for an image. Prefer PropertyImage, which falls back when an address fails. */
+export function useImageSrc() {
+  const sources = useImageSources();
+  return (img: MediaImage | null | undefined, width = 480): string | null => sources(img, width)[0] ?? null;
+}
+
+/** A property photo that tries each address in turn and shows a quiet placeholder when none loads. */
+export function PropertyImage({ img, width = 480, className, alt = '' }: { img: MediaImage | null | undefined; width?: number; className?: string; alt?: string }) {
+  const sources = useImageSources()(img, width);
+  const [tried, setTried] = useState(0);
+  const key = sources.join('|');
+  useEffect(() => setTried(0), [key]);
+  const src = sources[tried];
+  if (!src) {
+    return (
+      <div className={cn('flex items-center justify-center bg-muted text-muted-foreground/60', className)} aria-hidden={!alt} aria-label={alt || undefined}>
+        <ImageOffIcon className="size-1/3 max-h-8 max-w-8" />
+      </div>
+    );
+  }
+  return <img src={src} alt={alt} loading="lazy" className={cn('bg-muted object-cover', className)} onError={() => setTried((t) => t + 1)} />;
 }
 
 export function useLabels() {

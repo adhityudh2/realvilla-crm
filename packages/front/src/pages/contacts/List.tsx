@@ -2,6 +2,16 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ContactObject } from '@realvilla/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { KanbanIcon, ListIcon, PlusIcon, UsersIcon } from 'lucide-react';
+import { DataList, Pager, type Column } from '@/components/data-list';
+import { FilterBar, FilterChip } from '@/components/filter-bar';
+import { Kanban } from '@/components/kanban';
+import { PageHeader } from '@/components/page-header';
+import { SelectField } from '@/components/select-field';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -73,11 +83,11 @@ function NewContactModal({ object, onClose }: { object: ContactObject; onClose: 
       footer={
         <>
           {canForce && (
-            <button className="btn" disabled={m.isPending} onClick={() => m.mutate(true)}>
+            <Button variant="outline" disabled={m.isPending} onClick={() => m.mutate(true)}>
               {tx('It is another person: add anyway', 'Es otra persona: añadir igualmente')}
-            </button>
+            </Button>
           )}
-          <button className="btn primary" form="new-contact" disabled={m.isPending || (blocked !== null && blocked.code !== 'DUPLICATE')}>{tx('Add', 'Añadir')}</button>
+          <Button type="submit" form="new-contact" disabled={m.isPending || (blocked !== null && blocked.code !== 'DUPLICATE')}>{tx('Add', 'Añadir')}</Button>
         </>
       }
     >
@@ -126,7 +136,6 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
-  const [dragging, setDragging] = useState<string | null>(null);
   const move = useMutation({
     mutationFn: ({ id, stage }: { id: string; stage: string }) => api.patch(`${OBJECTS[object].api}/${id}`, { stage }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['contacts', object] }),
@@ -136,46 +145,33 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
       else toast(e instanceof Error ? e.message : String(e), true);
     },
   });
-  const columns = stages.filter((s) => s.isActive);
   return (
-    <div className="board">
-      {columns.map((s) => {
-        const cards = items.filter((i) => i.stage === s.key);
-        return (
-          <div
-            key={s.key}
-            className={`board-col${dragging ? ' droppable' : ''}`}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const id = e.dataTransfer.getData('text/plain');
-              const card = items.find((i) => i.id === id);
-              setDragging(null);
-              if (card && card.stage !== s.key) move.mutate({ id, stage: s.key! });
-            }}
-          >
-            <div className="board-head">
-              <StageBadge object={object} stage={s.key!} />
-              <span className="small muted">{cards.length}</span>
-            </div>
-            {cards.map((c) => (
-              <Link
-                key={c.id}
-                to={`${OBJECTS[object].path}/${c.id}`}
-                className={`board-card${c.escalatedAt && !c.contactedAt ? ' late' : ''}`}
-                draggable={c.visibility === 'full'}
-                onDragStart={(e) => (e.dataTransfer.setData('text/plain', c.id), setDragging(c.id))}
-                onDragEnd={() => setDragging(null)}
-              >
-                <strong>{c.name}</strong>
-                <span className="small muted">{agent(c.responsibleUserId) || tx('Unassigned', 'Sin asignar')}</span>
-                {c.leadSource && <span className="small muted">{item('lead_sources', c.leadSource)}</span>}
-              </Link>
-            ))}
-          </div>
+    <Kanban
+      columns={stages.filter((s) => s.isActive).map((s) => ({ key: s.key!, header: <StageBadge object={object} stage={s.key!} /> }))}
+      items={items}
+      columnOf={(c) => c.stage}
+      itemKey={(c) => c.id}
+      href={(c) => `${OBJECTS[object].path}/${c.id}`}
+      canDrag={(c) => c.visibility === 'full'}
+      onMove={(c, stage) => {
+        // Show the move at once; the server confirms or the list reloads.
+        qc.setQueriesData<{ items: ContactRow[]; total: number }>({ queryKey: ['contacts', object] }, (d) =>
+          d ? { ...d, items: d.items.map((i) => (i.id === c.id ? { ...i, stage } : i)) } : d,
         );
-      })}
-    </div>
+        move.mutate({ id: c.id, stage });
+      }}
+      emptyText={tx('Drop here', 'Suelta aquí')}
+      renderCard={(c) => (
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-start justify-between gap-2">
+            <strong className="font-semibold">{c.name}</strong>
+            {c.escalatedAt && !c.contactedAt && <Badge variant="destructive">{tx('Waiting', 'Esperando')}</Badge>}
+          </div>
+          <span className="text-xs text-muted-foreground">{agent(c.responsibleUserId) || tx('Unassigned', 'Sin asignar')}</span>
+          {c.leadSource && <span className="text-xs text-muted-foreground">{item('lead_sources', c.leadSource)}</span>}
+        </div>
+      )}
+    />
   );
 }
 
@@ -187,7 +183,6 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   const agent = useAgentName();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
-  const [search, setSearch] = useState(params.get('q') ?? '');
   const view = params.get('view') === 'board' ? 'board' : 'list';
   const filters = {
     q: params.get('q') ?? '',
@@ -206,6 +201,13 @@ export function ContactsPage({ object }: { object: ContactObject }) {
     if (key !== 'page') next.delete('page');
     setParams(next, { replace: true });
   };
+  const clearFilters = () => {
+    const next = new URLSearchParams();
+    if (view === 'board') next.set('view', 'board');
+    if (filters.q) next.set('q', filters.q);
+    setParams(next, { replace: true });
+  };
+  const active = [filters.stage && view === 'list', filters.responsibleUserId, filters.leadSource, filters.needsContact, filters.review].filter(Boolean).length;
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries({ ...filters, page: view === 'board' ? '1' : String(filters.page), pageSize: String(view === 'board' ? 500 : PAGE_SIZE) })) if (v) query.set(k, v);
   const list = useQuery({
@@ -215,107 +217,138 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   });
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1;
   const many = OBJECTS[object].many;
+  const one = OBJECTS[object].one;
+
+  const columns: Column<ContactRow>[] = [
+    {
+      key: 'name',
+      header: tx('Name', 'Nombre'),
+      mobile: 'title',
+      cell: (c) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Link to={`${OBJECTS[object].path}/${c.id}`} className="font-semibold text-foreground no-underline hover:underline">{c.name}</Link>
+          {c.ownershipReview && <Badge variant="outline" className="border-warning/40 text-warning">{tx('Registered twice', 'Registrado dos veces')}</Badge>}
+          {c.escalatedAt && !c.contactedAt && <Badge variant="destructive">{tx('Waiting', 'Esperando')}</Badge>}
+          {c.visibility === 'limited' && <span className="w-full text-xs font-normal text-muted-foreground">{tx('A colleague’s client', 'Cliente de un compañero')}</span>}
+        </div>
+      ),
+    },
+    { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (c) => <StageBadge object={object} stage={c.stage} /> },
+    { key: 'contact', header: tx('Contact', 'Contacto'), mobile: 'line', className: 'text-[13px]', cell: (c) => [c.phone, c.email].filter(Boolean).join(' · ') },
+    ...(object === 'buyer'
+      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
+      : []),
+    { key: 'source', header: tx('Source', 'Origen'), hideBelow: 'xl', mobile: 'meta', className: 'text-[13px]', cell: (c) => (c.leadSource ? labels.item('lead_sources', c.leadSource) : '') },
+    { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (c) => agent(c.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
+    { key: 'added', header: tx('Added', 'Alta'), hideBelow: 'lg', className: 'text-[13px] text-muted-foreground', cell: (c) => (c.createdAt ? formatDate(c.createdAt) : '') },
+  ];
 
   return (
     <div className="page wide">
-      <div className="page-head">
-        <div>
-          <h1>{tx(many[0], many[1])}</h1>
-          <p>{list.data ? tx(`${list.data.total} ${many[0].toLowerCase()}`, `${list.data.total} ${many[1].toLowerCase()}`) : ' '}</p>
-        </div>
-        <div className="row">
-          <div className="row" style={{ gap: 2 }}>
-            <button className={`btn small ${view === 'list' ? '' : 'ghost'}`} onClick={() => set('view', '')} aria-pressed={view === 'list'}>{tx('List', 'Lista')}</button>
-            <button className={`btn small ${view === 'board' ? '' : 'ghost'}`} onClick={() => set('view', 'board')} aria-pressed={view === 'board'}>{tx('Board', 'Tablero')}</button>
-          </div>
-          {can(object, 'create') && <button className="btn primary" onClick={() => setCreating(true)}>{tx(`New ${OBJECTS[object].one[0].toLowerCase()}`, `Nuevo ${OBJECTS[object].one[1].toLowerCase()}`)}</button>}
-        </div>
-      </div>
+      <PageHeader
+        title={tx(many[0], many[1])}
+        description={list.data ? tx(`${list.data.total} ${many[0].toLowerCase()}`, `${list.data.total} ${many[1].toLowerCase()}`) : ' '}
+        actions={
+          <>
+            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
+              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
+              <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon />{tx('Board', 'Tablero')}</ToggleGroupItem>
+            </ToggleGroup>
+            {can(object, 'create') && (
+              <Button onClick={() => setCreating(true)}>
+                <PlusIcon />
+                {tx(`New ${one[0].toLowerCase()}`, `Nuevo ${one[1].toLowerCase()}`)}
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      <div className="card card-pad filters">
-        <form className="row" onSubmit={(e) => (e.preventDefault(), set('q', search.trim()))} style={{ flex: '1 1 260px' }}>
-          <input className="input" type="search" placeholder={tx('Name, phone or email', 'Nombre, teléfono o email')} value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => set('q', search.trim())} style={{ flex: 1 }} />
-        </form>
+      <FilterBar
+        search={filters.q}
+        onSearch={(q) => set('q', q)}
+        placeholder={tx('Name, phone or email', 'Nombre, teléfono o email')}
+        active={active}
+        onClear={clearFilters}
+        extra={
+          view === 'list' && (
+            <SelectField
+              size="default"
+              className="w-auto min-w-0"
+              value={filters.sort}
+              onChange={(v) => set('sort', v === 'updated' ? '' : v)}
+              aria-label={tx('Sort', 'Ordenar')}
+              options={[
+                { value: 'updated', label: tx('Recently changed', 'Cambios recientes') },
+                { value: 'created', label: tx('Newest', 'Más recientes') },
+                { value: 'name', label: tx('Name', 'Nombre') },
+              ]}
+            />
+          )
+        }
+      >
         {view === 'list' && (
-          <select className="input" value={filters.stage} onChange={(e) => set('stage', e.target.value)} aria-label={tx('Stage', 'Etapa')}>
-            <option value="">{tx('Every stage', 'Todas las etapas')}</option>
-            {labels.stages.map((s) => <option key={s.key} value={s.key}>{pick(s.labelEn, s.labelEs)}</option>)}
-          </select>
+          <SelectField
+            value={filters.stage}
+            onChange={(v) => set('stage', v)}
+            aria-label={tx('Stage', 'Etapa')}
+            emptyLabel={tx('Every stage', 'Todas las etapas')}
+            options={labels.stages.map((s) => ({ value: s.key!, label: pick(s.labelEn, s.labelEs) }))}
+          />
         )}
-        <select className="input" value={filters.responsibleUserId} onChange={(e) => set('agent', e.target.value)} aria-label={tx('Agent', 'Agente')}>
-          <option value="">{tx('Every agent', 'Todos los agentes')}</option>
-          <option value="none">{tx('Unassigned', 'Sin asignar')}</option>
-          {directory.data?.map((u) => <option key={u.id} value={u.id}>{`${u.firstName} ${u.lastName}`.trim()}</option>)}
-        </select>
-        <select className="input" value={filters.leadSource} onChange={(e) => set('source', e.target.value)} aria-label={tx('Lead source', 'Origen del lead')}>
-          <option value="">{tx('Every source', 'Todos los orígenes')}</option>
-          {labels.list('lead_sources').map((i) => <option key={i.key} value={i.key}>{pick(i.labelEn, i.labelEs)}</option>)}
-        </select>
-        <label className="check small"><input type="checkbox" checked={!!filters.needsContact} onChange={(e) => set('needsContact', e.target.checked ? 'true' : '')} />{tx('Not contacted yet', 'Sin contactar')}</label>
-        <label className="check small"><input type="checkbox" checked={!!filters.review} onChange={(e) => set('review', e.target.checked ? 'true' : '')} />{tx('Registered twice', 'Registrado dos veces')}</label>
-        {view === 'list' && (
-          <select className="input" value={filters.sort} onChange={(e) => set('sort', e.target.value)} aria-label={tx('Sort', 'Ordenar')}>
-            <option value="updated">{tx('Recently changed', 'Cambios recientes')}</option>
-            <option value="created">{tx('Newest', 'Más recientes')}</option>
-            <option value="name">{tx('Name', 'Nombre')}</option>
-          </select>
-        )}
-      </div>
+        <SelectField
+          value={filters.responsibleUserId}
+          onChange={(v) => set('agent', v)}
+          aria-label={tx('Agent', 'Agente')}
+          emptyLabel={tx('Every agent', 'Todos los agentes')}
+          options={[
+            { value: 'none', label: tx('Unassigned', 'Sin asignar') },
+            ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
+          ]}
+        />
+        <SelectField
+          value={filters.leadSource}
+          onChange={(v) => set('source', v)}
+          aria-label={tx('Lead source', 'Origen del lead')}
+          emptyLabel={tx('Every source', 'Todos los orígenes')}
+          options={labels.list('lead_sources').map((i) => ({ value: i.key!, label: pick(i.labelEn, i.labelEs) }))}
+        />
+        <FilterChip checked={!!filters.needsContact} onChange={(v) => set('needsContact', v ? 'true' : '')}>{tx('Not contacted yet', 'Sin contactar')}</FilterChip>
+        <FilterChip checked={!!filters.review} onChange={(v) => set('review', v ? 'true' : '')}>{tx('Registered twice', 'Registrado dos veces')}</FilterChip>
+      </FilterBar>
 
       <ErrorAlert error={list.error} />
       {list.isLoading || !labels.ready ? (
         <Loading />
       ) : list.data && list.data.items.length === 0 ? (
-        <div className="card empty">
-          {params.toString() && params.toString() !== 'view=board'
-            ? tx('Nobody matches these filters.', 'Nadie coincide con estos filtros.')
-            : tx('Nobody here yet. Add someone, import a spreadsheet in Settings, or wait for the website forms.', 'Aún no hay nadie. Añade a alguien, importa una hoja de cálculo en Ajustes o espera a los formularios de la web.')}
-        </div>
+        <Empty className="border bg-card">
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><UsersIcon /></EmptyMedia>
+            <EmptyTitle>{active || filters.q ? tx('Nobody matches', 'Nadie coincide') : tx(`No ${many[0].toLowerCase()} yet`, `Aún no hay ${many[1].toLowerCase()}`)}</EmptyTitle>
+            <EmptyDescription>
+              {active || filters.q
+                ? tx('Try other words or clear the filters.', 'Prueba con otras palabras o quita los filtros.')
+                : tx('Add someone, import a spreadsheet in Settings, or wait for the website forms.', 'Añade a alguien, importa una hoja de cálculo en Ajustes o espera a los formularios de la web.')}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            {active || filters.q ? (
+              <Button variant="outline" onClick={() => setParams(new URLSearchParams(view === 'board' ? { view: 'board' } : {}), { replace: true })}>{tx('Clear filters', 'Quitar filtros')}</Button>
+            ) : (
+              can(object, 'create') && <Button onClick={() => setCreating(true)}><PlusIcon />{tx(`New ${one[0].toLowerCase()}`, `Nuevo ${one[1].toLowerCase()}`)}</Button>
+            )}
+          </EmptyContent>
+        </Empty>
       ) : view === 'board' ? (
         <Board object={object} items={list.data?.items ?? []} />
       ) : (
-        <div className="card">
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{tx('Name', 'Nombre')}</th>
-                  <th>{tx('Stage', 'Etapa')}</th>
-                  <th className="hide-mobile">{tx('Contact', 'Contacto')}</th>
-                  {object === 'buyer' && <th className="hide-mobile">{tx('Budget', 'Presupuesto')}</th>}
-                  <th className="hide-mobile">{tx('Source', 'Origen')}</th>
-                  <th className="hide-mobile">{tx('Agent', 'Agente')}</th>
-                  <th className="hide-mobile">{tx('Added', 'Alta')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.data?.items.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <Link to={`${OBJECTS[object].path}/${c.id}`} className="row-link">{c.name}</Link>
-                      {c.visibility === 'limited' && <div className="small muted">{tx('A colleague’s client', 'Cliente de un compañero')}</div>}
-                      {c.ownershipReview && <span className="badge warn" style={{ marginLeft: 6 }}>{tx('Registered twice', 'Registrado dos veces')}</span>}
-                      {c.escalatedAt && !c.contactedAt && <span className="badge danger" style={{ marginLeft: 6 }}>{tx('Waiting', 'Esperando')}</span>}
-                    </td>
-                    <td><StageBadge object={object} stage={c.stage} /></td>
-                    <td className="hide-mobile small">{[c.phone, c.email].filter(Boolean).join(' · ')}</td>
-                    {object === 'buyer' && <td className="hide-mobile small">{c.maxBudget ? formatPrice(c.maxBudget, locale) : ''}</td>}
-                    <td className="hide-mobile small">{c.leadSource ? labels.item('lead_sources', c.leadSource) : ''}</td>
-                    <td className="hide-mobile small">{agent(c.responsibleUserId) || <span className="muted">{tx('Unassigned', 'Sin asignar')}</span>}</td>
-                    <td className="hide-mobile small muted">{c.createdAt ? formatDate(c.createdAt) : ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {pages > 1 && (
-            <div className="row between card-pad" style={{ paddingTop: 12, paddingBottom: 12 }}>
-              <button className="btn small" disabled={filters.page <= 1} onClick={() => set('page', String(filters.page - 1))}>{tx('Previous', 'Anterior')}</button>
-              <span className="small muted">{tx(`Page ${filters.page} of ${pages}`, `Página ${filters.page} de ${pages}`)}</span>
-              <button className="btn small" disabled={filters.page >= pages} onClick={() => set('page', String(filters.page + 1))}>{tx('Next', 'Siguiente')}</button>
-            </div>
-          )}
-        </div>
+        <DataList
+          rows={list.data?.items ?? []}
+          columns={columns}
+          rowKey={(c) => c.id}
+          href={(c) => `${OBJECTS[object].path}/${c.id}`}
+          footer={<Pager page={filters.page} pages={pages} onPage={(p) => set('page', String(p))} label={(p, n) => tx(`Page ${p} of ${n}`, `Página ${p} de ${n}`)} />}
+        />
       )}
       {creating && <NewContactModal object={object} onClose={() => setCreating(false)} />}
     </div>

@@ -18,7 +18,7 @@ import {
   formatPrice,
   StatusBadge,
   useDirectory,
-  useImageSrc,
+  PropertyImage,
   useLabels,
   useWebsiteAttributes,
   useWebsiteStatus,
@@ -386,7 +386,6 @@ export function PropertyDetailPage() {
   const navigate = useNavigate();
   const labels = useLabels();
   const directory = useDirectory();
-  const imageSrc = useImageSrc();
   const q = useQuery({ queryKey: ['property', id], queryFn: () => api.get<PropertyDetail>(`/properties/${id}`) });
   const [draft, setDraft] = useState<Draft>({});
   const { can } = useSession();
@@ -498,7 +497,6 @@ export function PropertyDetailPage() {
   const attributes = (('attributes' in draft ? draft.attributes : p.attributes) as PropertyAttributeValue[] | undefined) ?? [];
   const media = (('media' in draft ? draft.media : p.media) as PropertyMedia | undefined) ?? emptyMedia();
   const title = pick(p.titleEn as string, p.titleEs as string) || tx('Untitled', 'Sin título');
-  const coverSrc = imageSrc(p.media?.cover, 640);
   const agent = directory.data?.find((u) => u.id === p.responsibleUserId);
   const statusOptions = labels.stages.filter((s) => s.isActive || s.key === p.status);
 
@@ -506,7 +504,7 @@ export function PropertyDetailPage() {
     <div className="page property-page">
       <div className="crumbs small"><Link to="/properties">{tx('Properties', 'Inmuebles')}</Link> / {p.reference}</div>
       <div className="property-head">
-        {coverSrc ? <img className="property-cover" src={coverSrc} alt="" /> : <div className="property-cover empty-thumb" />}
+        <PropertyImage img={p.media?.cover} width={640} className="property-cover" />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h1>{title}</h1>
           <div className="row small muted">

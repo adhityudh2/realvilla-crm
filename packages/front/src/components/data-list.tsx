@@ -1,0 +1,154 @@
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import type { ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { cn } from '@/lib/utils';
+
+export interface Column<T> {
+  key: string;
+  header: ReactNode;
+  cell: (row: T) => ReactNode;
+  className?: string;
+  align?: 'right';
+  /** Hidden on narrower computer screens. */
+  hideBelow?: 'lg' | 'xl';
+  /**
+   * How the column shows on a phone, where each row becomes a card: the title, a badge at the right of the
+   * title, a line under it, or nothing. Columns without a value are left out on phones.
+   */
+  mobile?: 'title' | 'badge' | 'line' | 'meta';
+}
+
+/**
+ * A list of records: a table on a computer, a stack of cards on a phone. Rows with a link open the record when
+ * clicked anywhere, not only on the name.
+ */
+export function DataList<T>({
+  rows,
+  columns,
+  rowKey,
+  href,
+  rowClassName,
+  footer,
+  className,
+}: {
+  rows: T[];
+  columns: Column<T>[];
+  rowKey: (row: T) => string;
+  href?: (row: T) => string | undefined;
+  rowClassName?: (row: T) => string | undefined;
+  footer?: ReactNode;
+  className?: string;
+}) {
+  const mobile = useIsMobile();
+  const navigate = useNavigate();
+  if (mobile) {
+    const title = columns.filter((c) => c.mobile === 'title');
+    const badge = columns.filter((c) => c.mobile === 'badge');
+    const lines = columns.filter((c) => c.mobile === 'line');
+    const meta = columns.filter((c) => c.mobile === 'meta');
+    return (
+      <div className={cn('overflow-hidden rounded-xl border bg-card', className)}>
+        <ul className="divide-y">
+          {rows.map((r) => {
+            const to = href?.(r);
+            const body = (
+              <>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 font-semibold [&_a]:text-inherit [&_a]:no-underline">{title.map((c) => <span key={c.key}>{c.cell(r)}</span>)}</div>
+                    {badge.length > 0 && <div className="flex shrink-0 flex-wrap justify-end gap-1">{badge.map((c) => <span key={c.key}>{c.cell(r)}</span>)}</div>}
+                  </div>
+                  {lines.map((c) => {
+                    const v = c.cell(r);
+                    return v == null || v === '' ? null : <div key={c.key} className="mt-0.5 truncate text-[13px] text-muted-foreground">{v}</div>;
+                  })}
+                  {meta.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                      {meta.map((c) => {
+                        const v = c.cell(r);
+                        return v == null || v === '' ? null : <span key={c.key}>{v}</span>;
+                      })}
+                    </div>
+                  )}
+                </div>
+                {to && <ChevronRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />}
+              </>
+            );
+            return (
+              <li key={rowKey(r)} className={rowClassName?.(r)}>
+                {to ? (
+                  <Link to={to} className="flex gap-2 px-4 py-3 text-inherit no-underline active:bg-muted">
+                    {body}
+                  </Link>
+                ) : (
+                  <div className="flex gap-2 px-4 py-3">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {footer}
+      </div>
+    );
+  }
+  const hide = (c: Column<T>) => (c.hideBelow === 'lg' ? 'hidden lg:table-cell' : c.hideBelow === 'xl' ? 'hidden xl:table-cell' : '');
+  return (
+    <div className={cn('overflow-hidden rounded-xl border bg-card', className)}>
+      <Table>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {columns.map((c) => (
+              <TableHead key={c.key} className={cn('h-10 px-3 text-xs font-medium text-muted-foreground first:pl-4 last:pr-4', c.align === 'right' && 'text-right', hide(c), c.className)}>
+                {c.header}
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((r) => {
+            const to = href?.(r);
+            return (
+              <TableRow
+                key={rowKey(r)}
+                className={cn(to && 'cursor-pointer', rowClassName?.(r))}
+                onClick={(e) => {
+                  if (!to) return;
+                  // Leave clicks on links, buttons and boxes inside the row to them.
+                  if ((e.target as HTMLElement).closest('a,button,input,select,label,[role=menuitem]')) return;
+                  if (e.metaKey || e.ctrlKey) window.open(to, '_blank');
+                  else navigate(to);
+                }}
+              >
+                {columns.map((c) => (
+                  <TableCell key={c.key} className={cn('px-3 py-2.5 first:pl-4 last:pr-4', c.align === 'right' && 'text-right tabular-nums', hide(c), c.className)}>
+                    {c.cell(r)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {footer}
+    </div>
+  );
+}
+
+/** Previous / next buttons under a list. */
+export function Pager({ page, pages, onPage, label }: { page: number; pages: number; onPage: (p: number) => void; label: (page: number, pages: number) => string }) {
+  if (pages <= 1) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 border-t px-4 py-2.5">
+      <Button variant="outline" size="icon" className="size-8" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="‹">
+        <ChevronLeftIcon />
+      </Button>
+      <span className="text-xs text-muted-foreground tabular-nums">{label(page, pages)}</span>
+      <Button variant="outline" size="icon" className="size-8" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="›">
+        <ChevronRightIcon />
+      </Button>
+    </div>
+  );
+}
