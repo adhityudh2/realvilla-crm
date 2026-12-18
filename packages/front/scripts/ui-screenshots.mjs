@@ -416,6 +416,33 @@ async function shoot(data) {
     await run('manager', 'studio-brochure-download', `/properties/${firstProperty.id}`, { action: brochureDownload('brochure') });
     // The same download in Safari's engine, where photos have gone missing from the PDF before.
     await run('manager', 'studio-brochure-download-safari', `/properties/${firstProperty.id}`, { engine: 'webkit', action: brochureDownload('brochure-safari') });
+    // The studio's dropdowns open above the studio and take a click: pick UPPERCASE for the title and Title Case
+    // for the headline, then download the brochure, so its PDF shows both settings. Once in Chrome, once in Safari.
+    const pickInStudio = async (page, label, option) => {
+      await page.locator('.studio-side label.field', { hasText: label }).getByRole('combobox').click();
+      await page.getByRole('option', { name: option, exact: true }).click({ timeout: 5_000 });
+      await page.waitForTimeout(400);
+    };
+    const caseCheck = (prefix) => async (page) => {
+      await brochure(page);
+      await page.locator('.studio-side label.field', { hasText: 'Letras del título' }).getByRole('combobox').click();
+      await page.getByRole('option', { name: 'MAYÚSCULAS', exact: true }).waitFor({ timeout: 5_000 });
+      await page.screenshot({ path: path.join(outDir, `${prefix}-open.png`) });
+      await page.getByRole('option', { name: 'MAYÚSCULAS', exact: true }).click({ timeout: 5_000 });
+      await page.waitForTimeout(400);
+      await pickInStudio(page, 'Letras del titular', 'Tipo Título');
+      const cover = (await page.locator('.studio-page').first().innerText()).split('\n').filter(Boolean).slice(0, 6);
+      console.log(`  ${prefix} cover text: ${cover.join(' | ')}`);
+      shots.push({ check: `${prefix}-text`, cover });
+      const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.getByRole('button', { name: 'Descargar PDF' }).click()]);
+      const file = path.join(outDir, `${prefix}.pdf`);
+      await download.saveAs(file);
+      const pages = pdfPageImages(fs.readFileSync(file));
+      pages.forEach((jpg, n) => fs.writeFileSync(path.join(outDir, `${prefix}-pdf-page-${n + 1}.jpg`), jpg));
+      shots.push({ check: `${prefix}-pdf`, pages: pages.length });
+    };
+    await run('manager', 'studio-text-case', `/properties/${firstProperty.id}`, { action: caseCheck('text-case') });
+    await run('manager', 'studio-text-case-safari', `/properties/${firstProperty.id}`, { engine: 'webkit', action: caseCheck('text-case-safari') });
     await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
       action: async (page) => {
         await brochure(page);
