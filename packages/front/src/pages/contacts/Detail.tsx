@@ -1,4 +1,4 @@
-import { ArrowUpDownIcon, BathIcon, BedDoubleIcon, BuildingIcon, CarIcon, EuroIcon, FileTextIcon, HomeIcon, ListChecksIcon, MapPinIcon, MergeIcon, PencilIcon, RulerIcon, SailboatIcon, SparklesIcon, SunIcon, Trash2Icon, TreesIcon, WavesIcon } from 'lucide-react';
+import { BathIcon, BedDoubleIcon, BuildingIcon, EuroIcon, FileTextIcon, HomeIcon, ListChecksIcon, MapPinIcon, MergeIcon, PencilIcon, RulerIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import { PageMenu } from '@/components/page-header';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SEARCH_FEATURES, emptySearchCriteria, stageRequiredFields, type BuyerSearchCriteria, type ContactObject, type Importance } from '@realvilla/shared';
+import { emptySearchCriteria, migrateFeatures, stageRequiredFields, type AttributeCriterion, type BuyerSearchCriteria, type ContactObject, type Importance, type SearchFeature } from '@realvilla/shared';
+import { useWebsiteAttributes, type WebsiteAttribute } from '../properties/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../api';
@@ -600,7 +601,6 @@ const FEATURE_LABELS: Record<string, [string, string]> = {
   garden: ['Garden', 'Jardín'],
   seaView: ['Sea view', 'Vistas al mar'],
 };
-const FEATURE_ICONS: Record<string, ReactNode> = { garage: <CarIcon />, terrace: <SunIcon />, pool: <WavesIcon />, lift: <ArrowUpDownIcon />, garden: <TreesIcon />, seaView: <SailboatIcon /> };
 
 /** One part of the search: a title with how much it matters, and its controls under it. */
 function Criterion({ title, icon, importance, children, className }: { title: string; icon: ReactNode; importance?: ReactNode; children: ReactNode; className?: string }) {
@@ -636,6 +636,103 @@ function UnitInput({ unit, value, onChange, disabled, placeholder, label }: { un
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))}
       />
     </div>
+  );
+}
+
+/**
+ * Every website attribute can be part of the search: yes/no ones are wanted or not, numbers have a minimum and
+ * choices one of their options. The list comes from the website, so a new attribute in Studio shows up here.
+ * Bedrooms, bathrooms and built area have their own boxes above, so they are left out.
+ */
+function AttributeCriteria({ value, onChange, disabled }: { value: BuyerSearchCriteria; onChange: (v: BuyerSearchCriteria) => void; disabled: boolean }) {
+  const { tx, locale } = useI18n();
+  const attrs = useWebsiteAttributes();
+  const list = useMemo(() => (attrs.data ?? []).filter((a) => a.isActive && !a.mappedTo && a.valueType !== 'string'), [attrs.data]);
+  // Searches saved with the old fixed features move to the attribute each one stands for.
+  const base = useMemo(() => (attrs.data?.length ? migrateFeatures(value, attrs.data) : value), [value, attrs.data]);
+  const wants = base.attributes ?? {};
+  const leftover = (Object.keys(base.features ?? {}) as SearchFeature[]).filter((f) => base.features[f]);
+  const groups = useMemo(() => {
+    const byCat = new Map<string, WebsiteAttribute[]>();
+    for (const a of list) {
+      const cat = (locale === 'es' ? a.categoryEs : a.categoryEn) || tx('Other', 'Otros');
+      byCat.set(cat, [...(byCat.get(cat) ?? []), a]);
+    }
+    return [...byCat.entries()];
+  }, [list, locale, tx]);
+  const put = (id: string, want: AttributeCriterion | null) => {
+    const attributes = { ...wants };
+    if (want) attributes[id] = want;
+    else delete attributes[id];
+    onChange({ ...base, attributes });
+  };
+  const must = tx('Must have', 'Imprescindible');
+  const nice = tx('Nice to have', 'Deseable');
+  const name = (a: WebsiteAttribute) => (locale === 'es' ? a.labelEs || a.labelEn : a.labelEn || a.labelEs) || a.sanityId;
+  return (
+    <Criterion title={tx('Features', 'Características')} icon={<ListChecksIcon />}>
+      {attrs.isLoading ? (
+        <Loading />
+      ) : !list.length ? (
+        <span className="text-xs text-muted-foreground">{tx('The website has no attributes yet. They appear here as soon as they are added in Studio.', 'La web aún no tiene atributos. Aparecen aquí en cuanto se añaden en Studio.')}</span>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {groups.map(([cat, items]) => (
+            <div key={cat} className="flex flex-col gap-1">
+              {groups.length > 1 && <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{cat}</span>}
+              <div className="grid gap-x-6 md:grid-cols-2">
+                {items.map((a) => {
+                  const want = wants[a.sanityId];
+                  return (
+                    <div key={a.sanityId} className="flex flex-col gap-1.5 border-b border-dashed py-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate text-sm">{name(a)}</span>
+                        <Segmented
+                          size="sm"
+                          disabled={disabled}
+                          aria-label={name(a)}
+                          value={want?.importance ?? 'any'}
+                          onChange={(v) => put(a.sanityId, v === 'any' ? null : { ...(want ?? {}), importance: v as Importance })}
+                          options={[
+                            { value: 'any', label: tx('Doesn’t matter', 'Indiferente') },
+                            { value: 'preferred', label: nice },
+                            { value: 'required', label: must, tone: 'positive' },
+                          ]}
+                        />
+                      </div>
+                      {want && a.valueType === 'number' && (
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span>{tx('At least', 'Al menos')}</span>
+                          <div className="w-32">
+                            <UnitInput unit={a.unit || '#'} label={tx(`Least ${name(a)}`, `Mínimo de ${name(a)}`)} placeholder={tx('Any', 'Cualquiera')} disabled={disabled} value={want.min ?? null} onChange={(v) => put(a.sanityId, { ...want, min: v })} />
+                          </div>
+                        </div>
+                      )}
+                      {want && a.valueType === 'select' && a.options.length > 0 && (
+                        <MultiSelectField
+                          disabled={disabled}
+                          aria-label={name(a)}
+                          placeholder={tx('Any option', 'Cualquier opción')}
+                          value={want.values ?? []}
+                          onChange={(v) => put(a.sanityId, { ...want, values: v })}
+                          options={a.options.map((o) => ({ value: o.en, label: locale === 'es' ? o.es || o.en : o.en }))}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {leftover.length > 0 && (
+            <span className="text-xs text-muted-foreground">
+              {tx('Also asked for, with no matching website attribute: ', 'También pedido, sin atributo en la web: ')}
+              {leftover.map((f) => tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])).join(', ')}
+            </span>
+          )}
+        </div>
+      )}
+    </Criterion>
   );
 }
 
@@ -757,35 +854,7 @@ function SearchEditor({ value, onChange, disabled }: { value: BuyerSearchCriteri
           />
         </Criterion>
       </div>
-      <Criterion title={tx('Features', 'Características')} icon={<ListChecksIcon />}>
-        <div className="grid gap-x-6 gap-y-2 md:grid-cols-2">
-          {SEARCH_FEATURES.map((f) => (
-            <div className="flex items-center justify-between gap-3 border-b border-dashed py-1.5 last:border-0 md:[&:nth-last-child(2)]:border-0" key={f}>
-              <span className="flex items-center gap-2 text-sm [&_svg]:size-4 [&_svg]:text-muted-foreground">
-                {FEATURE_ICONS[f]}
-                {tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])}
-              </span>
-              <Segmented
-                size="sm"
-                disabled={disabled}
-                aria-label={tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])}
-                value={value.features[f] ?? 'any'}
-                onChange={(v) => {
-                  const features = { ...value.features };
-                  if (v === 'any') delete features[f];
-                  else features[f] = v as Importance;
-                  set({ features });
-                }}
-                options={[
-                  { value: 'any', label: tx('Doesn’t matter', 'Indiferente') },
-                  { value: 'preferred', label: nice },
-                  { value: 'required', label: must, tone: 'positive' },
-                ]}
-              />
-            </div>
-          ))}
-        </div>
-      </Criterion>
+      <AttributeCriteria value={value} onChange={onChange} disabled={disabled} />
     </div>
   );
 }

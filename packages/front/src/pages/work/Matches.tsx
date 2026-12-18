@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useWebsiteAttributes } from '../properties/shared';
 import type { MatchState, WhatsappAlertResult } from '@realvilla/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -66,8 +67,14 @@ const STATE_LABELS: Record<MatchState, [string, string]> = {
 };
 
 function Fit({ m }: { m: MatchBase }) {
-  const { tx } = useI18n();
-  const label = (k: string) => (CRITERIA[k] ? tx(...CRITERIA[k]) : k);
+  const { tx, locale } = useI18n();
+  const attrs = useWebsiteAttributes();
+  const label = (k: string) => {
+    if (CRITERIA[k]) return tx(...CRITERIA[k]);
+    // A website attribute criterion: "attr:<Sanity id>".
+    const a = k.startsWith('attr:') ? attrs.data?.find((x) => x.sanityId === k.slice(5)) : undefined;
+    return a ? (locale === 'es' ? a.labelEs || a.labelEn : a.labelEn || a.labelEs) : tx('a feature', 'una característica');
+  };
   return (
     <div className="small">
       {m.score == null ? (

@@ -50,6 +50,7 @@ export function WebsitePage() {
   const attributes = useWebsiteAttributes();
   const [form, setForm] = useState<WebsiteSettings | null>(null);
   const [confirmPurge, setConfirmPurge] = useState(false);
+  const [showMap, setShowMap] = useState(false);
   useEffect(() => {
     if (settings.data) setForm(settings.data);
   }, [settings.data]);
@@ -94,6 +95,9 @@ export function WebsitePage() {
   const numberAttrs = (attributes.data ?? []).filter((a) => a.valueType === 'number');
   // What the server matches by itself, for the fields nobody matched by hand.
   const autoMap = autoAttributeMap({ attributeMap: {}, attributeMapManual: [] }, attributes.data ?? []);
+  // The list only shows when a field needs a look: one the website has no attribute for, or one changed by hand.
+  const unmatched = MAPPED_CHARACTERISTICS.filter((k) => !(form.attributeMapManual ?? []).includes(k) && !autoMap[k]);
+  const mapNeedsLook = unmatched.length > 0 || (form.attributeMapManual ?? []).length > 0;
   const writesText = {
     off: tx('Off: the CRM never writes to the website.', 'Desactivado: el CRM nunca escribe en la web.'),
     'test-only': tx('Test only: the CRM writes only listings whose English title starts with [TEST].', 'Solo pruebas: el CRM solo escribe anuncios cuyo título en inglés empieza por [TEST].'),
@@ -207,10 +211,31 @@ export function WebsitePage() {
       <SettingsSection
         title={tx('How listings match', 'Cómo se emparejan los anuncios')}
         description={tx(
-          'Bedrooms, bathrooms and areas are matched to the website attributes with the same name, automatically. Change one only if the website names it differently.',
-          'Dormitorios, baños y superficies se emparejan solos con los atributos de la web que tienen el mismo nombre. Cambia uno solo si la web lo llama de otra forma.',
+          'Bedrooms, bathrooms and areas are matched to the website attributes with the same name, automatically. Every other website attribute appears in the CRM by itself.',
+          'Dormitorios, baños y superficies se emparejan solos con los atributos de la web que tienen el mismo nombre. Los demás atributos de la web aparecen solos en el CRM.',
         )}
       >
+        {!mapNeedsLook && !showMap ? (
+          <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+            <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600" />
+            <span className="min-w-0 flex-1 text-sm">
+              {tx(`All ${MAPPED_CHARACTERISTICS.length} fields match the website automatically.`, `Los ${MAPPED_CHARACTERISTICS.length} campos se emparejan solos con la web.`)}
+            </span>
+            <Button variant="ghost" size="sm" onClick={() => setShowMap(true)}>{tx('Show', 'Ver')}</Button>
+          </div>
+        ) : (
+        <>
+        {unmatched.length > 0 && (
+          <Alert>
+            <AlertTriangleIcon className="text-amber-600" />
+            <AlertDescription>
+              {tx(
+                `The website has no attribute for ${unmatched.map((k) => CHAR_LABELS[k][0].toLowerCase()).join(', ')}. Pick one below if the website calls it something else, or leave it.`,
+                `La web no tiene un atributo para ${unmatched.map((k) => CHAR_LABELS[k][1].toLowerCase()).join(', ')}. Elige uno abajo si la web lo llama de otra forma, o déjalo así.`,
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
         <ul className="divide-y rounded-lg border">
           {MAPPED_CHARACTERISTICS.map((k) => {
             const manual = (form.attributeMapManual ?? []).includes(k);
@@ -254,6 +279,8 @@ export function WebsitePage() {
             );
           })}
         </ul>
+        </>
+        )}
         <div className="rounded-lg border px-3">
           <SwitchRow
             checked={form.acceptStudioChanges}

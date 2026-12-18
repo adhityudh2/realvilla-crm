@@ -2,7 +2,9 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   BuyerSearchCriteria,
+  FEATURE_WORDS,
   MatchState,
+  attributeMeets,
   SEARCH_FEATURES,
   SearchFeature,
   canDo,
@@ -33,15 +35,7 @@ export interface MatchResult {
   extras: { matched: string[]; total: number };
 }
 
-/** Words that identify each search feature among the website attributes, in English and Spanish. */
-const FEATURE_WORDS: Record<SearchFeature, RegExp> = {
-  garage: /garage|garaje|parking|aparcamiento|plaza de garaje/i,
-  terrace: /terrace|terraza/i,
-  pool: /pool|piscina/i,
-  lift: /elevator|lift|ascensor/i,
-  garden: /garden|jard[ií]n/i,
-  seaView: /sea ?view|vistas? al mar/i,
-};
+
 
 /** The property facts matching needs. */
 type Candidate = Pick<Property, 'id' | 'reference' | 'status' | 'operation' | 'propertyType' | 'price' | 'bedrooms' | 'bathrooms' | 'builtArea' | 'municipality' | 'attributes' | 'responsibleUserId'>;
@@ -51,7 +45,14 @@ type Candidate = Pick<Property, 'id' | 'reference' | 'status' | 'operation' | 'p
  * Required criteria exclude; preferred ones add points. A price up to `stretchPercent` over budget is a "stretch" match.
  * Returns null when the property does not fit.
  */
-export function scoreMatch(c: BuyerSearchCriteria, p: Candidate, features: Set<SearchFeature>, stretchPercent: number, fallbackMaxPrice: number | null = null): MatchResult | null {
+export function scoreMatch(
+  c: BuyerSearchCriteria,
+  p: Candidate,
+  features: Set<SearchFeature>,
+  stretchPercent: number,
+  fallbackMaxPrice: number | null = null,
+  attributeTypes: Map<string, string> = new Map(),
+): MatchResult | null {
   const matched: string[] = [];
   const missed: string[] = [];
   const extrasMatched: string[] = [];
@@ -121,6 +122,15 @@ export function scoreMatch(c: BuyerSearchCriteria, p: Candidate, features: Set<S
     if (!check(f, true, features.has(f), importance)) return null;
   }
 
+  // Website attributes: every attribute on the website can be a criterion (brief: "Matching").
+  for (const [id, want] of Object.entries(c.attributes ?? {})) {
+    const type = attributeTypes.get(id);
+    // An attribute the website no longer has can't be checked, so it neither excludes nor scores.
+    if (!type || !want?.importance) continue;
+    const value = (p.attributes ?? []).find((v) => v.metaId === id);
+    if (!check(`attr:${id}`, true, attributeMeets(want, type, value), want.importance)) return null;
+  }
+
   const total = requiredTotal + extrasTotal;
   const score = total === 0 ? null : Math.round(((requiredMet + extrasMatched.length) / total) * 100);
   return { score, stretch, matched, missed, extras: { matched: extrasMatched, total: extrasTotal } };
@@ -132,7 +142,7 @@ const hasSearch = (b: Pick<Buyer, 'searchCriteria' | 'maxBudget'>) => !!b.search
 @Injectable()
 export class MatchingService {
   private readonly log = new Logger('Matching');
-  private featureCache: { at: number; ids: Record<SearchFeature, string[]> } | null = null;
+  private featureCache: { at: number; ids: Record<SearchFeature, string[]>; types: Map<string, string> } | null = null;
 
   constructor(
     @InjectDataSource() private readonly db: DataSource,
@@ -148,8 +158,14 @@ export class MatchingService {
 
   /** Website attribute ids that stand for each search feature, found by their names. */
   private async featureIds() {
-    if (this.featureCache && Date.now() - this.featureCache.at < 5 * 60_000) return this.featureCache.ids;
+    return (await this.attributeCatalog()).ids;
+  }
+
+  /** The website attributes matching knows, cached for a few minutes: which stand for the old features, and each one's type. */
+  private async attributeCatalog() {
+    if (this.featureCache && Date.now() - this.featureCache.at < 5 * 60_000) return this.featureCache;
     const attrs = await this.db.getRepository(WebsiteAttribute).find();
+    const types = new Map(attrs.filter((a) => a.isActive).map((a) => [a.sanityId, a.valueType]));
     const ids = Object.fromEntries(SEARCH_FEATURES.map((f) => [f, [] as string[]])) as Record<SearchFeature, string[]>;
     for (const a of attrs) {
       const text = `${a.labelEn} ${a.labelEs} ${a.shortLabelEn} ${a.shortLabelEs}`;
@@ -158,8 +174,8 @@ export class MatchingService {
         if (FEATURE_WORDS[f].test(text)) ids[f].push(a.sanityId);
       }
     }
-    this.featureCache = { at: Date.now(), ids };
-    return ids;
+    this.featureCache = { at: Date.now(), ids, types };
+    return this.featureCache;
   }
 
   private async featuresOf(p: Pick<Property, 'attributes'>): Promise<Set<SearchFeature>> {
@@ -224,7 +240,7 @@ export class MatchingService {
     const items: any[] = [];
     for (const p of props) {
       if (!canDo(auth.access, 'property', 'view', await this.properties.ownership(p))) continue;
-      const res = scoreMatch(criteria, p, await this.featuresOf(p), agency.stretchPricePercent, buyer.maxBudget);
+      const res = scoreMatch(criteria, p, await this.featuresOf(p), agency.stretchPricePercent, buyer.maxBudget, (await this.attributeCatalog()).types);
       if (!res) continue;
       const state = states.get(`${buyer.id}:${p.id}`);
       if (state?.state === 'rejected' && !opts.includeRejected) continue;
@@ -281,10 +297,11 @@ export class MatchingService {
     if (auth) this.contacts.applyScope(qb, 'buyer', auth.access, 'b');
     const buyers = await qb.getMany();
     const features = await this.featuresOf(p);
+    const { types } = await this.attributeCatalog();
     const states = await this.states(buyers.map((b) => b.id), [p.id]);
     const items: any[] = [];
     for (const b of buyers) {
-      const res = scoreMatch(b.searchCriteria ?? this.emptyCriteria(), p, features, agency.stretchPricePercent, b.maxBudget);
+      const res = scoreMatch(b.searchCriteria ?? this.emptyCriteria(), p, features, agency.stretchPricePercent, b.maxBudget, types);
       if (!res) continue;
       const state = states.get(`${b.id}:${p.id}`);
       if (state?.state === 'rejected') continue;
