@@ -279,7 +279,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .report-frame { width: 100%; height: 60vh; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 
 /* Marketing studio: a full-screen workspace with the controls on the left and the drawn pages on the right. */
-.studio { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: 360px 1fr; background: var(--muted); }
+.studio { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-columns: 360px 1fr; background: var(--muted); }
 .studio-side { display: flex; flex-direction: column; gap: 12px; padding: 18px; background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; }
 .studio-side > * { flex-shrink: 0; }
 .studio-side .seg { display: flex; flex-wrap: wrap; }
