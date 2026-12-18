@@ -284,6 +284,7 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
 const ACTIVITY_LABELS: Record<string, [string, string]> = {
   'property.created': ['Created', 'Creado'],
   'property.updated': ['Edited', 'Editado'],
+  'property.restored': ['Earlier values put back', 'Valores anteriores restaurados'],
   'property.status_changed': ['Status changed', 'Cambio de estado'],
   'property.reassigned': ['Reassigned', 'Reasignado'],
   'property.team_changed': ['Sharing changed', 'Cambio de permisos'],
@@ -298,16 +299,48 @@ const ACTIVITY_LABELS: Record<string, [string, string]> = {
   'property.website_error': ['Website sync failed', 'Falló la sincronización'],
 };
 
-function HistoryTab({ p }: { p: PropertyDetail }) {
-  const { tx, formatDate, locale } = useI18n();
+type VersionChange = { field: string; custom?: boolean; before: unknown; after: unknown };
+type ActivityRow = { id: string; at: string; userId: string | null; action: string; summary: string; changes?: VersionChange[]; restorable?: boolean };
+
+function HistoryTab({ p, fields, dirty, onSaved }: { p: PropertyDetail; fields: FieldMeta[]; dirty: boolean; onSaved: (data: PropertyDetail) => void }) {
+  const { tx, pick, formatDate, locale } = useI18n();
+  const toast = useToast();
   const directory = useDirectory();
-  const activity = useQuery({ queryKey: ['property', p.id, 'activity'], queryFn: () => api.get<{ id: string; at: string; userId: string | null; action: string; summary: string }[]>(`/properties/${p.id}/activity`) });
+  const activity = useQuery({ queryKey: ['property', p.id, 'activity'], queryFn: () => api.get<ActivityRow[]>(`/properties/${p.id}/activity`) });
+  const [open, setOpen] = useState<string | null>(null);
+  const [restoreRow, setRestoreRow] = useState<ActivityRow | null>(null);
+  const restore = useMutation({
+    mutationFn: (row: ActivityRow) => api.post<PropertyDetail>(`/properties/${p.id}/restore/${row.id}`),
+    onSuccess: (data) => {
+      setRestoreRow(null);
+      onSaved(data);
+      toast(tx('Earlier values put back. This shows in the history as a new version.', 'Valores anteriores restaurados. Aparece en el historial como una versión nueva.'));
+    },
+  });
   const who = (id: string | null) => {
     if (!id) return tx('Website', 'Web');
     const u = directory.data?.find((x) => x.id === id);
     return u ? `${u.firstName} ${u.lastName}`.trim() : '—';
   };
   const source = (s: string) => ({ crm: 'CRM', website: tx('Website editor', 'Editor de la web'), import: tx('Import', 'Importación') })[s] ?? s;
+  const fieldLabel = (c: VersionChange) => {
+    if (c.field === 'media') return tx('Photos', 'Fotos');
+    if (c.field === 'attributes') return tx('Characteristics', 'Características');
+    if (c.field === 'status') return tx('Status', 'Estado');
+    const f = fields.find((x) => x.name === c.field && !!x.isCustom === !!c.custom);
+    return f ? pick(f.labelEn, f.labelEs) : c.field;
+  };
+  const show = (c: VersionChange, v: unknown) => {
+    if (v === null || v === undefined || v === '') return '—';
+    if (c.field === 'media') return tx(`${(v as { photos: number }).photos} photos`, `${(v as { photos: number }).photos} fotos`);
+    if (c.field === 'attributes') return tx(`${(v as { count: number }).count} set`, `${(v as { count: number }).count} marcadas`);
+    if (c.field === 'price' || c.field === 'communityFeesMonthly' || c.field === 'ibiYearly') return formatPrice(Number(v), locale);
+    if (typeof v === 'boolean') return v ? tx('Yes', 'Sí') : tx('No', 'No');
+    if (Array.isArray(v)) return v.join(', ');
+    if (typeof v === 'object') return JSON.stringify(v);
+    const text = String(v);
+    return text.length > 160 ? `${text.slice(0, 160)}…` : text;
+  };
   return (
     <div className="stack">
       <div>
@@ -329,24 +362,73 @@ function HistoryTab({ p }: { p: PropertyDetail }) {
         )}
       </div>
       <div>
-        <h3>{tx('Activity', 'Actividad')}</h3>
+        <h3>{tx('Version history', 'Historial de versiones')}</h3>
+        <p className="muted small">{tx('Every saved change, with what it changed. Open one to see the values before and after, or put the earlier values back.', 'Cada cambio guardado, con lo que cambió. Abre uno para ver los valores de antes y después, o restaurar los anteriores.')}</p>
         {activity.isLoading ? <Loading /> : (
-          <table className="table">
-            <tbody>
-              {activity.data?.map((a) => {
-                const l = ACTIVITY_LABELS[a.action];
-                return (
-                  <tr key={a.id}>
-                    <td className="small muted" style={{ whiteSpace: 'nowrap' }}>{formatDate(a.at, true)}</td>
-                    <td>{l ? tx(l[0], l[1]) : a.action}</td>
-                    <td className="small muted">{who(a.userId)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <ul className="divide-y rounded-md border">
+            {activity.data?.map((a) => {
+              const l = ACTIVITY_LABELS[a.action];
+              const changes = a.changes ?? [];
+              const expanded = open === a.id;
+              return (
+                <li key={a.id} className="px-3 py-2">
+                  <button type="button" className="flex w-full items-start gap-3 text-left" onClick={() => changes.length && setOpen(expanded ? null : a.id)} aria-expanded={changes.length ? expanded : undefined}>
+                    <span className="small muted shrink-0 pt-0.5" style={{ whiteSpace: 'nowrap' }}>{formatDate(a.at, true)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="font-medium">{l ? tx(l[0], l[1]) : a.action}</span>
+                      {changes.length > 0 && <span className="small muted"> · {changes.slice(0, 4).map(fieldLabel).join(', ')}{changes.length > 4 ? tx(` and ${changes.length - 4} more`, ` y ${changes.length - 4} más`) : ''}</span>}
+                    </span>
+                    <span className="small muted shrink-0">{who(a.userId)}</span>
+                    {changes.length > 0 && <ChevronRightIcon className={cn('size-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-90')} aria-hidden />}
+                  </button>
+                  {expanded && (
+                    <div className="mt-2 space-y-2 pl-1">
+                      <table className="table">
+                        <thead><tr><th>{tx('Field', 'Campo')}</th><th>{tx('Before', 'Antes')}</th><th>{tx('After', 'Después')}</th></tr></thead>
+                        <tbody>
+                          {changes.map((c) => (
+                            <tr key={`${c.custom ? 'c.' : ''}${c.field}`}>
+                              <td className="small">{fieldLabel(c)}</td>
+                              <td className="small muted" style={{ wordBreak: 'break-word' }}>{show(c, c.before)}</td>
+                              <td className="small" style={{ wordBreak: 'break-word' }}>{show(c, c.after)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {a.restorable && p.permissions.edit && (
+                        <Button size="sm" variant="outline" disabled={dirty} title={dirty ? tx('Save or discard your current changes first.', 'Guarda o descarta tus cambios actuales primero.') : undefined} onClick={() => setRestoreRow(a)}>
+                          {tx('Put back the earlier values', 'Restaurar los valores anteriores')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
+      {restoreRow && (
+        <Modal
+          title={tx('Put back the earlier values?', '¿Restaurar los valores anteriores?')}
+          description={tx('The fields this change touched go back to what they were before it. This is saved as a new version, so you can undo it the same way.', 'Los campos que tocó este cambio vuelven a lo que eran antes. Se guarda como una versión nueva, así que puedes deshacerlo igual.')}
+          onClose={() => setRestoreRow(null)}
+          footer={
+            <>
+              <Button variant="outline" onClick={() => setRestoreRow(null)}>{tx('Cancel', 'Cancelar')}</Button>
+              <Button disabled={restore.isPending} onClick={() => restore.mutate(restoreRow)}>{tx('Put back', 'Restaurar')}</Button>
+            </>
+          }
+        >
+          <ul className="small list-disc pl-5">
+            {(restoreRow.changes ?? []).filter((c) => c.field !== 'status').map((c) => (
+              <li key={`${c.custom ? 'c.' : ''}${c.field}`}>{fieldLabel(c)}: {show(c, c.after)} → <strong>{show(c, c.before)}</strong></li>
+            ))}
+          </ul>
+          {p.websiteState === 'published' && <p className="small muted mt-2">{tx('The listing on the website follows this change, as it does for any edit.', 'El anuncio de la web sigue este cambio, como con cualquier edición.')}</p>}
+          <ErrorAlert error={restore.error} />
+        </Modal>
+      )}
     </div>
   );
 }
@@ -574,6 +656,8 @@ const LISTING_SECTIONS = TABS.filter((t) => ['listing', 'content', 'characterist
 const KEY_FACTS = ['operation', 'propertyType', 'bedrooms', 'bathrooms', 'builtArea', 'plotArea', 'usefulArea', 'terraceArea', 'municipality', 'complexName', 'orientation', 'yearBuilt', 'energyRating'];
 
 const hasValue = (v: unknown) => v !== null && v !== undefined && v !== '' && !(Array.isArray(v) && !v.length);
+const blank = (v: unknown) => v === null || v === undefined || v === '';
+const sameValue = (a: unknown, b: unknown) => (blank(a) && blank(b)) || JSON.stringify(a) === JSON.stringify(b);
 
 export function PropertyDetailPage() {
   const { id = '' } = useParams();
@@ -680,7 +764,16 @@ export function PropertyDetailPage() {
     if (key in draft) return draft[key];
     return f.isCustom ? p.custom?.[f.name] : p[f.name];
   };
-  const setValue = (f: FieldMeta, v: unknown) => setDraft((d) => ({ ...d, [f.isCustom ? `custom.${f.name}` : f.name]: v }));
+  const setValue = (f: FieldMeta, v: unknown) =>
+    setDraft((d) => {
+      const key = f.isCustom ? `custom.${f.name}` : f.name;
+      // Typing a value back to what is saved is no change, so the page stops asking to save.
+      if (sameValue(v, f.isCustom ? p.custom?.[f.name] : p[f.name])) {
+        const { [key]: _, ...rest } = d;
+        return rest;
+      }
+      return { ...d, [key]: v };
+    });
   const canEditGroup = (g: string) => p.permissions.edit && p.access[g] === 'edit';
   const canReadGroup = (g: string) => !!p.access[g] && p.access[g] !== 'none';
 
@@ -935,7 +1028,7 @@ export function PropertyDetailPage() {
                 {can('event', 'view') && <RecordEvents objectKey="property" recordId={p.id} defaults={{ property: { id: p.id, name: p.reference } }} />}
               </div>
             )}
-            <div className="card card-pad"><HistoryTab p={p} /></div>
+            <div className="card card-pad"><HistoryTab p={p} fields={labels.meta?.fields ?? []} dirty={Object.keys(draft).length > 0} onSaved={setSaved} /></div>
           </TabsContent>
 
           {visibleTabs.some((t) => t.key === 'docs') && (

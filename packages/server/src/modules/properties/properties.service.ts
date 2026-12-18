@@ -326,8 +326,43 @@ export class PropertiesService {
     if (!canDo(auth.access, 'property', 'view', await this.ownership(p))) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot see this property.' });
     }
-    const rows = await this.auditLog.find({ where: { objectKey: 'property', recordId: id }, order: { at: 'DESC' }, take: 100 });
-    return rows.map((r) => ({ id: r.id, at: r.at, userId: r.userId, action: r.action, summary: r.summary }));
+    const rows = await this.auditLog.find({ where: { objectKey: 'property', recordId: id }, order: { at: 'DESC', id: 'DESC' }, take: 100 });
+    const { groups, groupOf } = await this.schema();
+    const access = this.groupAccess(auth.access, groups, await this.ownership(p));
+    const readable = (field: string) => field === 'status' || (!!groupOf.get(field) && !!access[groupOf.get(field)!] && access[groupOf.get(field)!] !== 'none');
+    return rows.map((r) => {
+      const changes = versionChanges(r.before, r.after).filter((c) => readable(c.field));
+      return {
+        id: r.id,
+        at: r.at,
+        userId: r.userId,
+        action: r.action,
+        summary: r.summary,
+        changes,
+        // A saved edit can be undone by putting back the values it replaced (version history).
+        restorable: RESTORABLE_ACTIONS.has(r.action) && changes.some((c) => c.field !== 'status'),
+      };
+    });
+  }
+
+  /** The values one past change replaced, as an edit, for putting them back. */
+  async restoreInput(auth: AuthState, id: string, auditId: string): Promise<PropertyInput> {
+    await this.findOrFail(id);
+    const row = await this.auditLog.findOne({ where: { id: auditId, objectKey: 'property', recordId: id } });
+    if (!row || !RESTORABLE_ACTIONS.has(row.action) || !row.before) {
+      throw new NotFoundException({ code: 'NOT_FOUND', message: 'That version is not in this property’s history.' });
+    }
+    const input: Record<string, any> = {};
+    for (const c of EDITABLE_COLUMNS) if (c in row.before) input[c] = row.before[c];
+    if (row.before.custom && typeof row.before.custom === 'object') {
+      const after = (row.after?.custom ?? {}) as Record<string, unknown>;
+      const custom: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(row.before.custom as Record<string, unknown>)) if (stableJson(v) !== stableJson(after[k])) custom[k] = v ?? null;
+      for (const k of Object.keys(after)) if (!(k in (row.before.custom as object))) custom[k] = null;
+      if (Object.keys(custom).length) input.custom = custom;
+    }
+    if (!Object.keys(input).length) throw new BadRequestException({ code: 'VALIDATION', message: 'Nothing in that version can be put back.' });
+    return input as PropertyInput;
   }
 
   // ---------- writing ----------
@@ -464,7 +499,7 @@ export class PropertiesService {
     return saved;
   }
 
-  async update(auth: AuthState, id: string, input: PropertyInput, meta: RequestMeta) {
+  async update(auth: AuthState, id: string, input: PropertyInput, meta: RequestMeta, restoredFrom?: string) {
     const ctx = auth.access;
     const p = await this.findOrFail(id);
     const own = await this.ownership(p);
@@ -503,10 +538,10 @@ export class PropertiesService {
     if (Object.keys(changed.after).length) {
       await this.audit.log({
         userId: ctx.userId,
-        action: statusChanged ? 'property.status_changed' : 'property.updated',
+        action: statusChanged ? 'property.status_changed' : restoredFrom ? 'property.restored' : 'property.updated',
         objectKey: 'property',
         recordId: id,
-        summary: statusChanged ? `${saved.reference}: ${before.status} → ${saved.status}` : saved.reference,
+        summary: statusChanged ? `${saved.reference}: ${before.status} → ${saved.status}` : restoredFrom ? `${saved.reference}: ${restoredFrom}` : saved.reference,
         before: changed.before,
         after: changed.after,
         meta,
@@ -614,6 +649,39 @@ export function diff(before: Record<string, any>, after: Record<string, any>) {
       out.before[k] = before[k];
       out.after[k] = after[k];
     }
+  }
+  return out;
+}
+
+/** Edits whose earlier values can be put back from the property's history. */
+const RESTORABLE_ACTIONS = new Set(['property.updated', 'property.restored', 'property.website_changed', 'property.import_updated']);
+const NOT_A_VERSION_FIELD = new Set(['id', 'updatedAt', 'createdAt', 'statusChangedAt', 'responsibleUserId', 'reference', 'createdById']);
+const shortValue = (v: unknown): unknown => {
+  if (typeof v === 'string' && v.length > 400) return `${v.slice(0, 400)}…`;
+  return v;
+};
+
+/** One saved change, field by field. Photos and characteristics are summed up, not listed whole. */
+export function versionChanges(before: Record<string, any> | null, after: Record<string, any> | null) {
+  const out: { field: string; custom?: boolean; before: unknown; after: unknown }[] = [];
+  if (!before || !after) return out;
+  for (const k of Object.keys(after)) {
+    if (NOT_A_VERSION_FIELD.has(k) || !(k in before)) continue;
+    if (k === 'custom') {
+      const b = (before.custom ?? {}) as Record<string, unknown>;
+      const a = (after.custom ?? {}) as Record<string, unknown>;
+      for (const ck of new Set([...Object.keys(b), ...Object.keys(a)])) {
+        if (stableJson(b[ck]) !== stableJson(a[ck])) out.push({ field: ck, custom: true, before: shortValue(b[ck] ?? null), after: shortValue(a[ck] ?? null) });
+      }
+      continue;
+    }
+    if (stableJson(before[k]) === stableJson(after[k])) continue;
+    if (k === 'media') {
+      const n = (m: any) => (m?.cover ? 1 : 0) + (m?.gallery?.length ?? 0);
+      out.push({ field: k, before: { photos: n(before[k]) }, after: { photos: n(after[k]) } });
+    } else if (k === 'attributes') {
+      out.push({ field: k, before: { count: (before[k] ?? []).length }, after: { count: (after[k] ?? []).length } });
+    } else out.push({ field: k, before: shortValue(before[k]), after: shortValue(after[k]) });
   }
   return out;
 }

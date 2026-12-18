@@ -5,7 +5,7 @@ import { Auth, AuthState, Meta, RequestMeta } from '../../common/request-context
 import { ZodPipe } from '../../common/zod.pipe';
 import { WebsiteSyncService } from '../website/website-sync.service';
 import { PropertiesService, PropertyInput, canPublishLive, canSendForReview } from './properties.service';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 
 const text = (max: number) => z.string().max(max);
 const optText = (max: number) => z.string().trim().max(max).nullable();
@@ -156,7 +156,20 @@ export class PropertiesController {
     @Body(new ZodPipe(propertySchema)) body: PropertyInput,
     @Meta() meta: RequestMeta,
   ) {
-    const { property, changed } = await this.properties.update(auth, id, body, meta);
+    return this.saveAndSync(auth, id, body, meta);
+  }
+
+  /** Puts back the values one past change replaced, as a new edit that the history shows too. */
+  @Post(':id/restore/:auditId')
+  @HttpCode(200)
+  async restore(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Param('auditId') auditId: string, @Meta() meta: RequestMeta) {
+    if (!/^\d{1,18}$/.test(auditId)) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That version is not in this property’s history.' });
+    const input = await this.properties.restoreInput(auth, id, auditId);
+    return this.saveAndSync(auth, id, input, meta, auditId);
+  }
+
+  private async saveAndSync(auth: AuthState, id: string, body: PropertyInput, meta: RequestMeta, restoredFrom?: string) {
+    const { property, changed } = await this.properties.update(auth, id, body, meta, restoredFrom);
     // Listings already on the website follow every change: live for roles that publish, as a draft otherwise.
     const onWebsite = property.websiteState !== 'none' || WEBSITE_PLACEMENT[property.status]?.mode === 'publish';
     if (changed.length && onWebsite && canSendForReview(auth)) {
