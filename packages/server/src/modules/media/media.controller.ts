@@ -17,7 +17,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_TYPES, canDoAny } from '@realvilla/shared';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
-import { FileStore } from '../storage/file-store.service';
+import { FileStore } from '../files/file-store.service';
 import { Repository } from 'typeorm';
 import { Auth, AuthState } from '../../common/request-context';
 import { MediaFile } from '../../entities';

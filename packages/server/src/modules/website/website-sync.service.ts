@@ -21,7 +21,7 @@ import {
   parseReference,
 } from '@realvilla/shared';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { FileStore } from '../storage/file-store.service';
+import { FileStore } from '../files/file-store.service';
 import { DataSource, In, Not, Repository } from 'typeorm';
 import { env } from '../../config/env';
 import {

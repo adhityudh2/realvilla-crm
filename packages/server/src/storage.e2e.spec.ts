@@ -10,7 +10,7 @@ import { env } from './config/env';
 import { seedDefaults } from './database/seed';
 import { MediaFile, Role, StoredBlob, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
-import { FileStore } from './modules/storage/file-store.service';
+import { FileStore } from './modules/files/file-store.service';
 import { FakeSanity } from './modules/website/fake-sanity';
 import { SANITY_API } from './modules/website/sanity.client';
 
