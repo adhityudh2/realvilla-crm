@@ -569,13 +569,28 @@ function WebsiteChannel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boole
     },
   });
   const live = p.websiteState === 'published';
-  const problem = useSyncProblemText()(p.syncError);
-  const needsSend = p.syncStatus === 'error' || p.syncStatus === 'unsent';
+  const syncProblem = useSyncProblemText()(p.syncError);
+  // A send that was held back by a setting that has since changed (for example writes were limited to [TEST] listings):
+  // the listing is simply not sent yet, so it offers the normal send instead of the old reason.
+  const w = status.data;
+  const lifted =
+    p.syncStatus === 'blocked' &&
+    !!w &&
+    ((p.syncError === 'TEST_ONLY' && w.writes === 'on' && w.canWrite) ||
+      (p.syncError === 'WRITES_OFF' && w.writes !== 'off') ||
+      (p.syncError === 'READ_ONLY' && w.canWrite));
+  const problem = lifted
+    ? tx(
+        'The last change was saved while sending to the website was switched off, so the website does not have it yet. Send it now to update the website.',
+        'El último cambio se guardó cuando el envío a la web estaba desactivado, así que la web aún no lo tiene. Envíalo ahora para actualizar la web.',
+      )
+    : syncProblem;
+  const needsSend = p.syncStatus === 'error' || p.syncStatus === 'unsent' || lifted;
   const url = status.data?.websiteUrl && live ? `${status.data.websiteUrl}${websitePath(p.reference, locale)}` : null;
   const notConfigured = status.data && !status.data.canWrite;
   const canPublish = p.permissions.publish && p.permissions.edit && (!live || p.websitePendingReview || needsSend);
   const canReview = !p.permissions.publish && p.permissions.sendForReview && p.permissions.edit;
-  const canRetry = p.permissions.edit && p.permissions.sendForReview && (p.syncStatus === 'error' || (live && !needsSend && !p.websitePendingReview)) && p.syncStatus !== 'blocked';
+  const canRetry = p.permissions.edit && p.permissions.sendForReview && (p.syncStatus === 'error' || (live && !needsSend && !p.websitePendingReview)) && (p.syncStatus !== 'blocked' || lifted);
   const canUnpublish = p.permissions.publish && p.permissions.edit && live;
   return (
     <div className="flex min-w-0 flex-col gap-2">
