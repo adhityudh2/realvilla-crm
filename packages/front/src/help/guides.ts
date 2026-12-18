@@ -442,11 +442,12 @@ export const GUIDES: Guide[] = [
       { en: 'Pick a template, the photos and the headline. The caption is written for you in both languages.', es: 'Elige una plantilla, las fotos y el titular. El texto se escribe por ti en los dos idiomas.' },
       { en: 'Save to the library. Material made by agents may wait for approval before it can be downloaded.', es: 'Guarda en la biblioteca. El material de los agentes puede esperar aprobación antes de descargarse.' },
       { en: 'In the library, press Publish on approved material to post it on the agency’s Instagram and Facebook now, or choose Later and a date and time.', es: 'En la biblioteca, pulsa Publicar en el material aprobado para publicarlo en el Instagram y el Facebook de la agencia ahora, o elige Más tarde y una fecha y hora.' },
+      { en: 'A story goes out as a story on Instagram, Facebook or both. Stories carry no caption and disappear after a day.', es: 'Una historia se publica como historia en Instagram, Facebook o los dos. Las historias no llevan texto y desaparecen al cabo de un día.' },
       { en: 'Scheduled posts go out within about half an hour of the time you chose. A failed post can be tried again from the library.', es: 'Las publicaciones programadas salen como mucho media hora después de la hora elegida. Una publicación fallida se puede reintentar desde la biblioteca.' },
       { en: 'You can always download the picture and paste the caption to post it yourself.', es: 'Siempre puedes descargar la imagen y pegar el texto para publicarla tú.' },
     ],
     tips: [{ en: 'The brand kit (logo, colours, contact) is set by people who edit brand templates.', es: 'La imagen de marca (logo, colores, contacto) la configura quien edita las plantillas de marca.' }],
-    keywords: 'marketing social instagram facebook brochure post story folleto publicación pemasaran brosur',
+    keywords: 'marketing social instagram facebook brochure post story folleto publicación pemasaran brosur stories historias cerita jadwal schedule programar',
     go: { to: '/marketing', en: 'Open marketing', es: 'Abrir marketing' },
   },
 

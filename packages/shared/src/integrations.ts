@@ -476,9 +476,9 @@ export const SOCIAL_POST_STATUS_LABELS: Record<SocialPostStatus, { en: string; e
   cancelled: { en: 'Cancelled', es: 'Cancelado' },
 };
 
-/** Where each picture format can go. A story goes to Instagram stories; PDFs go nowhere. */
+/** Where each picture format can go. A story goes to Instagram and Facebook page stories; PDFs go nowhere. */
 export function socialNetworksFor(format: string): SocialNetwork[] {
-  if (format === 'story') return ['instagram'];
+  if (format === 'story') return ['instagram', 'facebook'];
   if (format === 'ig_square' || format === 'ig_portrait' || format === 'ig_carousel' || format === 'fb_post') return ['instagram', 'facebook'];
   return [];
 }

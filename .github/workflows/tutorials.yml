@@ -11,6 +11,10 @@ on:
         description: Record only the videos whose names start with these words (comma separated), or leave empty for all
         required: false
         default: ''
+  # Also runs on a working branch when the recording script changes, never on main.
+  push:
+    branches: ['claude/**']
+    paths: ['packages/front/scripts/tutorials.mjs', '.github/workflows/tutorials.yml']
 
 jobs:
   tutorials:

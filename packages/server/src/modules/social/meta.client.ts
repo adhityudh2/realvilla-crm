@@ -9,7 +9,7 @@ export interface PublishInput {
   /** Public addresses of the pictures, in order (more than one makes a carousel). */
   imageUrls: string[];
   caption: string;
-  /** Instagram only: publish as a story. */
+  /** Publish as a story (Instagram story, or Facebook page story). */
   story?: boolean;
 }
 
@@ -50,10 +50,17 @@ export class GraphMetaClient implements MetaClient {
     return json;
   }
 
-  async publishFacebook({ imageUrls, caption }: PublishInput): Promise<Published> {
+  async publishFacebook({ imageUrls, caption, story }: PublishInput): Promise<Published> {
     const page = this.config.pageId;
     let postId: string;
-    if (imageUrls.length === 1) {
+    if (story) {
+      // A page story: the picture is uploaded unpublished, then posted as a story. Stories take no caption.
+      const photo = (await this.call<{ id: string }>('POST', `${page}/photos`, { url: imageUrls[0], published: 'false' })).id;
+      const r = await this.call<{ success?: boolean; post_id?: string }>('POST', `${page}/photo_stories`, { photo_id: photo });
+      if (!r.post_id) throw new MetaError('Facebook did not confirm the story.');
+      // Stories have no lasting page address, so none is shown.
+      return { id: r.post_id, permalink: null };
+    } else if (imageUrls.length === 1) {
       const r = await this.call<{ id: string; post_id?: string }>('POST', `${page}/photos`, { url: imageUrls[0], message: caption });
       postId = r.post_id ?? r.id;
     } else {
