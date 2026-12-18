@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PermissionFlag } from '@realvilla/shared';
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { ApiError } from './api';
 import { SessionProvider, useSession } from './auth';
 import { I18nProvider } from './i18n';
@@ -125,18 +125,26 @@ function App() {
   );
 }
 
+// A data router, so pages can hold the user back from losing unsaved changes (useBlocker).
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <SessionProvider>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </SessionProvider>
+    ),
+  },
+]);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <BrowserRouter>
-          <SessionProvider>
-            <ToastProvider>
-              <App />
-            </ToastProvider>
-          </SessionProvider>
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </I18nProvider>
     </QueryClientProvider>
     </ThemeProvider>

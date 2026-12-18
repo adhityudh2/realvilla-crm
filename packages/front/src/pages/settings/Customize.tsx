@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STAGE_COLORS } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
@@ -101,6 +102,7 @@ export function PipelinesPage() {
   const dirty = JSON.stringify(stages) !== JSON.stringify(pipeline.stages);
   return (
     <div className="stack">
+      <UnsavedChangesGuard dirty={dirty} />
       <div>
         <h2>{tx('Pipelines', 'Embudos')}</h2>
         <p className="muted">{tx('The stages each record goes through. Removing a stage hides it; records keep their history.', 'Las etapas por las que pasa cada registro. Quitar una etapa la oculta; los registros conservan su historial.')}</p>
@@ -249,6 +251,7 @@ export function ListsPage() {
   const dirty = JSON.stringify(items) !== JSON.stringify(list.items);
   return (
     <div className="stack">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="row between">
         <div>
           <h2>{tx('Lists', 'Listas')}</h2>
@@ -303,6 +306,7 @@ export function TagsPage() {
   const dirty = JSON.stringify(tags) !== JSON.stringify(meta.data!.tags);
   return (
     <div className="stack">
+      <UnsavedChangesGuard dirty={dirty} />
       <div>
         <h2>{tx('Tags', 'Etiquetas')}</h2>
         <p className="muted">{tx('Labels any record can carry, such as VIP or Investor.', 'Etiquetas que cualquier registro puede llevar, como VIP o Inversor.')}</p>

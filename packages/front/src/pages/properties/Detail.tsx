@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { emptyMedia, MAPPED_CHARACTERISTICS, PORTALS, type PropertyAttributeValue, type PropertyMedia } from '@realvilla/shared';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -518,6 +519,7 @@ export function PropertyDetailPage() {
 
   return (
     <div className="page property-page">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="crumbs small"><Link to="/properties">{tx('Properties', 'Inmuebles')}</Link> / {p.reference}</div>
       <div className="property-head">
         <PropertyImage img={p.media?.cover} width={640} className="property-cover" />

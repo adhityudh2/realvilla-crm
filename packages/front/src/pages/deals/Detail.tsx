@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SPLIT_ROLES, commissionBreakdown, splitProblem, type CommissionSplit, type SplitRole } from '@realvilla/shared';
 import { useEffect, useMemo, useState } from 'react';
@@ -171,6 +172,7 @@ export function DealDetailPage() {
 
   return (
     <div className="page">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="crumbs small"><Link to="/deals">{tx('Deals', 'Operaciones')}</Link> / {d.title}</div>
       <div className="contact-head">
         <div style={{ flex: 1, minWidth: 0 }}>

@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SEARCH_FEATURES, emptySearchCriteria, type BuyerSearchCriteria, type ContactObject, type Importance } from '@realvilla/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -232,6 +233,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
 
   return (
     <div className="page">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="crumbs small"><Link to={conf.path}>{tx(conf.many[0], conf.many[1])}</Link> / {name}</div>
       <div className="contact-head">
         <div style={{ flex: 1, minWidth: 0 }}>
