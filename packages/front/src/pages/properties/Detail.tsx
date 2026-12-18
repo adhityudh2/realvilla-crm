@@ -47,6 +47,8 @@ import {
 import { RecordComments } from '@/components/record-comments';
 import { SaveBar } from '@/components/save-bar';
 
+const LocationPicker = lazy(() => import('./LocationPicker'));
+
 type Draft = Record<string, unknown>;
 const NOT_IN_FORM = new Set(['reference', 'status', 'responsibleUserId', 'attributes', 'media']);
 
@@ -880,6 +882,9 @@ export function PropertyDetailPage() {
     return map;
   }, [labels.meta]);
 
+  const location = fieldsByGroup.get('location');
+  const lat = location?.find((field) => field.name === 'latitude');
+  const lng = location?.find((field) => field.name === 'longitude');
   const webAttrs = useWebsiteAttributes();
   if (q.isLoading || !labels.ready) return <div className="page"><Loading /></div>;
   if (q.error || !p) return <div className="page"><ErrorAlert error={q.error} /><Link to="/properties">{tx('Back to properties', 'Volver a inmuebles')}</Link></div>;
@@ -1116,6 +1121,16 @@ export function PropertyDetailPage() {
                       renderFields((fieldsByGroup.get('__other') ?? []).filter((f) => canReadGroup(f.fieldGroupKey)), (f) => canEditGroup(f.fieldGroupKey))
                     ) : (
                       s.groups.map((g) => renderGroup(g))
+                    )}
+                    {s.key === 'location' && canReadGroup('location') && lat && lng && (
+                      <Suspense fallback={<Loading />}>
+                        <LocationPicker
+                          latitude={valueOf(lat)}
+                          longitude={valueOf(lng)}
+                          editable={canEditGroup('location')}
+                          onChange={(y, x) => { setValue(lat, y); setValue(lng, x); }}
+                        />
+                      </Suspense>
                     )}
                     {s.key === 'characteristics' && (
                       <div>
