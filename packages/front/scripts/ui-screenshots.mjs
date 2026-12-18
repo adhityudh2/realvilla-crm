@@ -181,6 +181,9 @@ async function fillDemo() {
   // Both calendars switched on with placeholder keys, only to show the profile card. Nobody connects in the demo.
   await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
   await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
+  // Instagram and Facebook switched on with placeholder keys, only to show the Publish button. The screenshot
+  // stops before Publish, so nothing is sent to Meta.
+  await tryCall('admin', 'PUT', '/integrations/meta', { enabled: true, config: { pageId: 'demo-placeholder', instagramAccountId: 'demo-placeholder' }, secrets: { pageAccessToken: 'demo-placeholder' } });
 
   return { props, available, buyerIds, ownerIds, dealIds };
 }
@@ -332,6 +335,13 @@ async function shoot(data) {
   }
   // Phase 7, part 3: each person connects their own calendar from their profile.
   await run('agent', 'profile-calendars', '/settings/profile', { full: true });
+  // Phase 7, part 4: publishing an approved picture from the marketing library.
+  await run('manager', 'publish-social', '/marketing', {
+    action: async (page) => {
+      await page.getByRole('button', { name: 'Publicar', exact: true }).first().click({ timeout: 15_000 });
+      await page.locator('.modal').first().waitFor({ timeout: 15_000 });
+    },
+  });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

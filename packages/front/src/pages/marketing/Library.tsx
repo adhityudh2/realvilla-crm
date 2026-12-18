@@ -6,6 +6,7 @@ import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, Modal, useToast } from '../../ui';
 import { downloadBlob, downloadFiles } from './exporter';
+import { PublishModal, SocialPostLine, useSocialPosts } from './Publish';
 import { ASSETS_KEY, AssetStatusBadge, fileUrl, groupSets, useAssets, useFormatLabel } from './shared';
 import type { AssetView } from './types';
 
@@ -70,6 +71,8 @@ export function AssetLibrary({ propertyId, onCreate }: { propertyId?: string; on
   const [status, setStatus] = useState('');
   const list = useAssets({ propertyId, q: q.trim() || undefined, kind: kind || undefined, status: status || undefined });
   const [reviewing, setReviewing] = useState<AssetView[] | null>(null);
+  const [publishing, setPublishing] = useState<AssetView[] | null>(null);
+  const social = useSocialPosts(propertyId);
   const [deleting, setDeleting] = useState<AssetView | null>(null);
   const remove = useMutation({
     mutationFn: (a: AssetView) => api.del(`/marketing/assets/${a.id}`),
@@ -144,9 +147,11 @@ export function AssetLibrary({ propertyId, onCreate }: { propertyId?: string; on
                   </div>
                   <div className="small muted">{a.createdByName} · {formatDate(a.createdAt)}</div>
                   {a.status === 'rejected' && a.reviewNote && <div className="alert warn small" style={{ margin: 0 }}>{a.reviewNote}</div>}
+                  {(social.bySet.get(a.setId) ?? []).filter((p) => p.status !== 'cancelled').slice(0, 3).map((p) => <SocialPostLine key={p.id} p={p} />)}
                   <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 'auto' }}>
                     {a.canDownload && <button className="btn small" onClick={() => download(set)}>{tx('Download', 'Descargar')}</button>}
                     {a.caption && <button className="btn small ghost" onClick={() => copy(a.caption)}>{tx('Copy caption', 'Copiar texto')}</button>}
+                    {social.on && a.canPublish && <button className="btn small gold" onClick={() => setPublishing(set)}>{tx('Publish', 'Publicar')}</button>}
                     {a.canReview && a.status !== 'ready' && <button className="btn small gold" onClick={() => setReviewing(set)}>{tx('Review', 'Revisar')}</button>}
                     {a.canDelete && <button className="btn small ghost danger" onClick={() => setDeleting(a)}>{tx('Delete', 'Eliminar')}</button>}
                   </div>
@@ -157,6 +162,7 @@ export function AssetLibrary({ propertyId, onCreate }: { propertyId?: string; on
         </div>
       )}
       {reviewing && <ReviewModal set={reviewing} onClose={() => setReviewing(null)} />}
+      {publishing && <PublishModal set={publishing} posts={social.bySet.get(publishing[0]!.setId) ?? []} onClose={() => setPublishing(null)} />}
       {deleting && (
         <Modal
           title={tx('Delete this item?', '¿Eliminar este material?')}

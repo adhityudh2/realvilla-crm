@@ -207,6 +207,8 @@ export interface IntegrationsAvailable {
   whatsappAlerts: boolean;
   /** The calendar services each person can connect in their profile. */
   calendars: CalendarProvider[];
+  /** Instagram and Facebook publishing from the marketing library. */
+  socialPublishing: boolean;
 }
 
 // ---------- calendar sync ----------
@@ -353,4 +355,50 @@ export interface DocumentTemplateView {
   isActive: boolean;
   isSample: boolean;
   updatedAt: string;
+}
+
+// ---------- Instagram and Facebook publishing ----------
+
+export const SOCIAL_NETWORKS = ['instagram', 'facebook'] as const;
+export type SocialNetwork = (typeof SOCIAL_NETWORKS)[number];
+export const SOCIAL_NETWORK_NAMES: Record<SocialNetwork, string> = { instagram: 'Instagram', facebook: 'Facebook' };
+
+export const SOCIAL_POST_STATUSES = ['scheduled', 'publishing', 'published', 'failed', 'cancelled'] as const;
+export type SocialPostStatus = (typeof SOCIAL_POST_STATUSES)[number];
+export const SOCIAL_POST_STATUS_LABELS: Record<SocialPostStatus, { en: string; es: string }> = {
+  scheduled: { en: 'Scheduled', es: 'Programado' },
+  publishing: { en: 'Publishing', es: 'Publicando' },
+  published: { en: 'Published', es: 'Publicado' },
+  failed: { en: 'Failed', es: 'Falló' },
+  cancelled: { en: 'Cancelled', es: 'Cancelado' },
+};
+
+/** Where each picture format can go. A story goes to Instagram stories; PDFs go nowhere. */
+export function socialNetworksFor(format: string): SocialNetwork[] {
+  if (format === 'story') return ['instagram'];
+  if (format === 'ig_square' || format === 'ig_portrait' || format === 'ig_carousel' || format === 'fb_post') return ['instagram', 'facebook'];
+  return [];
+}
+
+/** Captions longer than this are refused by Instagram. */
+export const SOCIAL_CAPTION_MAX = 2200;
+/** How far ahead a post can be scheduled. */
+export const SOCIAL_SCHEDULE_MAX_DAYS = 75;
+
+export interface SocialPostView {
+  id: string;
+  setId: string;
+  propertyId: string;
+  propertyReference: string;
+  title: string;
+  format: string;
+  network: SocialNetwork;
+  caption: string;
+  scheduledAt: string;
+  status: SocialPostStatus;
+  permalink: string | null;
+  error: string | null;
+  publishedAt: string | null;
+  createdByName: string;
+  createdAt: string;
 }

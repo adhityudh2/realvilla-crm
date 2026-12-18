@@ -174,14 +174,15 @@ export class IntegrationsService {
 
   /** For buttons that only make sense when an integration is on. */
   async available(): Promise<IntegrationsAvailable> {
-    const [portals, esign, wa, google, outlook] = await Promise.all([
+    const [portals, esign, wa, google, outlook, meta] = await Promise.all([
       this.enabledPortals(),
       this.active('esignature'),
       this.active('whatsapp'),
       this.active('google_calendar'),
       this.active('outlook_calendar'),
+      this.active('meta'),
     ]);
     const calendars: CalendarProvider[] = [...(google ? (['google'] as const) : []), ...(outlook ? (['outlook'] as const) : [])];
-    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), calendars };
+    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), calendars, socialPublishing: !!meta };
   }
 }

@@ -18,6 +18,7 @@ import {
   TemplateTheme,
   allImages,
   canDo,
+  socialNetworksFor,
   canDoAny,
   hasFlag,
   sanityImageUrl,
@@ -460,6 +461,8 @@ export class MarketingService implements OnModuleInit {
           reviewedByName: r.reviewedById ? (names.get(r.reviewedById) ?? '') : '',
           canDownload: r.status === 'ready' || this.canApprove(auth),
           canDelete: this.canDeleteAsset(auth, r),
+          /** Approved pictures can go to the agency's Instagram and Facebook, by the people who approve. */
+          canPublish: this.canApprove(auth) && r.status === 'ready' && socialNetworksFor(r.format).length > 0,
           canReview: this.canApprove(auth) && r.status !== 'ready' ? true : this.canApprove(auth) && r.status === 'ready' && r.reviewedById !== null,
         };
       });
@@ -470,7 +473,7 @@ export class MarketingService implements OnModuleInit {
     return canDo(auth.access, 'template', 'delete', own) || this.canEditBrand(auth);
   }
 
-  private async asset(auth: AuthState, id: string) {
+  async asset(auth: AuthState, id: string) {
     const a = await this.db.getRepository(MarketingAsset).findOne({ where: { id } });
     if (!a) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Item not found.' });
     await this.property(auth, a.propertyId);
@@ -573,6 +576,13 @@ export class MarketingService implements OnModuleInit {
     const f = await this.db.getRepository(MediaFile).findOne({ where: { id: a.fileId } });
     if (!f) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
     return { fileName: a.fileName, mimeType: a.mimeType, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+  }
+
+  /** The picture itself, for the public address Meta fetches it from. No access check: the caller has done it. */
+  async assetData(a: MarketingAsset) {
+    const f = await this.db.getRepository(MediaFile).findOne({ where: { id: a.fileId } });
+    if (!f) throw new NotFoundException({ code: 'NOT_FOUND', message: 'File not found.' });
+    return readFile(resolve(env.STORAGE_DIR, f.path));
   }
 
   /** Deletes the whole set (all slides of a carousel). */
