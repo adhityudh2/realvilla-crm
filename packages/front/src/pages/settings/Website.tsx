@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { autoAttributeMap, MAPPED_CHARACTERISTICS, type MappedCharacteristic, type WebsiteSettings } from '@realvilla/shared';
+import { MAPPED_CHARACTERISTICS, type MappedCharacteristic, type WebsiteSettings } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, Modal, useToast } from '../../ui';
 import { SaveBar } from '@/components/save-bar';
-import { SelectField } from '@/components/select-field';
 import { SwitchRow } from '@/components/switch-row';
 import { UnsavedChangesGuard } from '@/components/unsaved-guard';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -33,6 +32,13 @@ const CHAR_LABELS: Record<MappedCharacteristic, [string, string]> = {
   plotArea: ['Plot', 'Parcela'],
 };
 
+/** Active attributes by category, standard fields already linked to one of them included. */
+function attributeGroups<T extends { isActive: boolean; displayOrder: number }>(list: T[], category: (a: T) => string) {
+  const out = new Map<string, T[]>();
+  for (const a of [...list].filter((x) => x.isActive).sort((x, y) => x.displayOrder - y.displayOrder)) out.set(category(a), [...(out.get(category(a)) ?? []), a]);
+  return out;
+}
+
 interface ImportSummary {
   found: number;
   created: number;
@@ -50,7 +56,6 @@ export function WebsitePage() {
   const attributes = useWebsiteAttributes();
   const [form, setForm] = useState<WebsiteSettings | null>(null);
   const [confirmPurge, setConfirmPurge] = useState(false);
-  const [showMap, setShowMap] = useState(false);
   useEffect(() => {
     if (settings.data) setForm(settings.data);
   }, [settings.data]);
@@ -92,12 +97,6 @@ export function WebsitePage() {
 
   if (status.isLoading || settings.isLoading || !form) return <Loading />;
   const s = status.data!;
-  const numberAttrs = (attributes.data ?? []).filter((a) => a.valueType === 'number');
-  // What the server matches by itself, for the fields nobody matched by hand.
-  const autoMap = autoAttributeMap({ attributeMap: {}, attributeMapManual: [] }, attributes.data ?? []);
-  // The list only shows when a field needs a look: one the website has no attribute for, or one changed by hand.
-  const unmatched = MAPPED_CHARACTERISTICS.filter((k) => !(form.attributeMapManual ?? []).includes(k) && !autoMap[k]);
-  const mapNeedsLook = unmatched.length > 0 || (form.attributeMapManual ?? []).length > 0;
   const writesText = {
     off: tx('Off: the CRM never writes to the website.', 'Desactivado: el CRM nunca escribe en la web.'),
     'test-only': tx('Test only: the CRM writes only listings whose English title starts with [TEST].', 'Solo pruebas: el CRM solo escribe anuncios cuyo título en inglés empieza por [TEST].'),
@@ -209,78 +208,64 @@ export function WebsitePage() {
       </SettingsSection>
 
       <SettingsSection
-        title={tx('How listings match', 'Cómo se emparejan los anuncios')}
+        title={tx('Property attributes', 'Atributos de los inmuebles')}
         description={tx(
-          'Bedrooms, bathrooms and areas are matched to the website attributes with the same name, automatically. Every other website attribute appears in the CRM by itself.',
-          'Dormitorios, baños y superficies se emparejan solos con los atributos de la web que tienen el mismo nombre. Los demás atributos de la web aparecen solos en el CRM.',
+          'One list of attributes for the whole CRM, read from the website. Each attribute you fill on a property shows on its website listing and counts when matching buyers. Bedrooms, bathrooms and areas are attributes too: the CRM keeps them as numbers so buyers can ask for a range, and links them to the website by name on its own.',
+          'Una sola lista de atributos para todo el CRM, leída de la web. Cada atributo que rellenas en un inmueble se muestra en su anuncio de la web y cuenta al emparejar compradores. Dormitorios, baños y superficies también son atributos: el CRM los guarda como números para que los compradores pidan un rango, y los enlaza solo con la web por su nombre.',
         )}
       >
-        {!mapNeedsLook && !showMap ? (
-          <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
-            <CheckCircle2Icon className="size-4 shrink-0 text-emerald-600" />
-            <span className="min-w-0 flex-1 text-sm">
-              {tx(`All ${MAPPED_CHARACTERISTICS.length} fields match the website automatically.`, `Los ${MAPPED_CHARACTERISTICS.length} campos se emparejan solos con la web.`)}
-            </span>
-            <Button variant="ghost" size="sm" onClick={() => setShowMap(true)}>{tx('Show', 'Ver')}</Button>
-          </div>
+        {attributes.isLoading ? (
+          <Loading />
+        ) : !(attributes.data ?? []).length ? (
+          <p className="m-0 text-sm text-muted-foreground">
+            {tx('The list has not been read from the website yet. Use Reload types and attributes above.', 'Aún no se ha leído la lista de la web. Usa Recargar tipos y atributos, arriba.')}
+          </p>
         ) : (
-        <>
-        {unmatched.length > 0 && (
-          <Alert>
-            <AlertTriangleIcon className="text-amber-600" />
-            <AlertDescription>
-              {tx(
-                `The website has no attribute for ${unmatched.map((k) => CHAR_LABELS[k][0].toLowerCase()).join(', ')}. Pick one below if the website calls it something else, or leave it.`,
-                `La web no tiene un atributo para ${unmatched.map((k) => CHAR_LABELS[k][1].toLowerCase()).join(', ')}. Elige uno abajo si la web lo llama de otra forma, o déjalo así.`,
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-sm">
+              {count(
+                (attributes.data ?? []).filter((a) => a.isActive).length + MAPPED_CHARACTERISTICS.filter((k) => !(attributes.data ?? []).some((a) => a.mappedTo === k)).length,
+                ['attribute', 'attributes'],
+                ['atributo', 'atributos'],
               )}
-            </AlertDescription>
-          </Alert>
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {[...attributeGroups(attributes.data ?? [], (a) => pick(a.categoryEn, a.categoryEs) || tx('Other', 'Otros'))].map(([cat, list]) => (
+                <div key={cat} className="rounded-lg border px-3 py-2.5">
+                  <div className="mb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">{cat}</div>
+                  <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                    {list.map((a) => (
+                      <li key={a.sanityId}>
+                        <Badge variant="secondary" className="font-normal">
+                          {pick(a.labelEn, a.labelEs)}
+                          {a.unit ? ` (${a.unit.trim()})` : ''}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            {MAPPED_CHARACTERISTICS.some((k) => !(attributes.data ?? []).some((a) => a.mappedTo === k)) && (
+              <p className="m-0 text-xs text-muted-foreground">
+                {tx('Only in the CRM, because the website has no attribute for it yet: ', 'Solo en el CRM, porque la web aún no tiene este atributo: ')}
+                {MAPPED_CHARACTERISTICS.filter((k) => !(attributes.data ?? []).some((a) => a.mappedTo === k))
+                  .map((k) => tx(CHAR_LABELS[k][0], CHAR_LABELS[k][1]))
+                  .join(', ')}
+                {tx('. It still counts when matching buyers.', '. Sigue contando al emparejar compradores.')}
+              </p>
+            )}
+            <p className="m-0 text-xs text-muted-foreground">
+              {tx(
+                'New attributes are added in Sanity Studio, on the website side, and appear here after Reload types and attributes. Free-text attributes show on the website but cannot be a buyer criterion.',
+                'Los atributos nuevos se añaden en Sanity Studio, en la web, y aparecen aquí tras Recargar tipos y atributos. Los atributos de texto libre se muestran en la web pero no pueden ser criterio de un comprador.',
+              )}
+            </p>
+          </div>
         )}
-        <ul className="divide-y rounded-lg border">
-          {MAPPED_CHARACTERISTICS.map((k) => {
-            const manual = (form.attributeMapManual ?? []).includes(k);
-            const id = manual ? (form.attributeMap[k] ?? null) : (autoMap[k] ?? null);
-            const attr = numberAttrs.find((a) => a.sanityId === id);
-            const attrLabel = (a: (typeof numberAttrs)[number]) => `${pick(a.labelEn, a.labelEs)}${a.unit ? ` (${a.unit.trim()})` : ''}`;
-            const setManual = (on: boolean, value?: string | null) =>
-              setForm({
-                ...form,
-                attributeMapManual: on ? [...new Set([...(form.attributeMapManual ?? []), k])] : (form.attributeMapManual ?? []).filter((f) => f !== k),
-                attributeMap: { ...form.attributeMap, [k]: on ? (value === undefined ? id : value) : (autoMap[k] ?? null) },
-              });
-            return (
-              <li key={k} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-4">
-                <span className="text-sm font-medium sm:w-44 sm:shrink-0">{tx(CHAR_LABELS[k][0], CHAR_LABELS[k][1])}</span>
-                {manual ? (
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <SelectField
-                      className="min-w-0 flex-1"
-                      value={id ?? ''}
-                      onChange={(v) => setManual(true, v || null)}
-                      emptyLabel={tx('Not on the website', 'No está en la web')}
-                      options={numberAttrs.map((a) => ({ value: a.sanityId, label: attrLabel(a) }))}
-                    />
-                    <Button variant="ghost" size="sm" onClick={() => setManual(false)}>{tx('Use automatic', 'Usar automático')}</Button>
-                  </div>
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    {attr ? (
-                      <>
-                        <span className="min-w-0 truncate text-sm">{attrLabel(attr)}</span>
-                        <Badge variant="secondary" className="shrink-0">{tx('Automatic', 'Automático')}</Badge>
-                      </>
-                    ) : (
-                      <span className="min-w-0 text-sm text-muted-foreground">{tx('The website has no attribute for this yet', 'La web aún no tiene un atributo para esto')}</span>
-                    )}
-                    <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setManual(true)}>{tx('Change', 'Cambiar')}</Button>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        </>
-        )}
+      </SettingsSection>
+
+      <SettingsSection title={tx('Changes made on the website', 'Cambios hechos en la web')}>
         <div className="rounded-lg border px-3">
           <SwitchRow
             checked={form.acceptStudioChanges}

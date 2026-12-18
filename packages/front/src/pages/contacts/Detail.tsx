@@ -726,7 +726,7 @@ function AttributeCriteria({ value, onChange, disabled }: { value: BuyerSearchCr
           ))}
           {leftover.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              {tx('Also asked for, with no matching website attribute: ', 'También pedido, sin atributo en la web: ')}
+              {tx('Also asked for, with no attribute in the list any more: ', 'También pedido, ya sin atributo en la lista: ')}
               {leftover.map((f) => tx(FEATURE_LABELS[f]![0], FEATURE_LABELS[f]![1])).join(', ')}
             </span>
           )}
