@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BuildingIcon, CalendarPlusIcon, CheckSquareIcon, HandshakeIcon, KeyboardIcon, LanguagesIcon, MoonIcon, SearchIcon, SettingsIcon, UserPlusIcon, UserRoundIcon } from 'lucide-react';
+import { BuildingIcon, CalendarPlusIcon, CheckSquareIcon, HandshakeIcon, KeyboardIcon, LanguagesIcon, LifeBuoyIcon, MoonIcon, SearchIcon, SettingsIcon, UserPlusIcon, UserRoundIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -9,6 +9,7 @@ import { useTheme } from '../theme';
 import { Icon, Modal } from '../ui';
 import type { ObjectKey } from '@realvilla/shared';
 import { Button } from './ui/button';
+import { HelpCenter, openHelp } from './help-center';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from './ui/command';
 import { Kbd, KbdGroup } from './ui/kbd';
 
@@ -254,6 +255,16 @@ export function CommandPalette({ areas }: { areas: PaletteArea[] }) {
                   {locale === 'es' ? 'Switch to English' : 'Cambiar a español'}
                 </CommandItem>
                 <CommandItem
+                  value="help guides ayuda"
+                  onSelect={() => {
+                    setOpen(false);
+                    openHelp();
+                  }}
+                >
+                  <LifeBuoyIcon />
+                  {tx('Help and guides', 'Ayuda y guías')}
+                </CommandItem>
+                <CommandItem
                   value="shortcuts"
                   onSelect={() => {
                     setOpen(false);
@@ -274,6 +285,7 @@ export function CommandPalette({ areas }: { areas: PaletteArea[] }) {
           <span className="flex items-center gap-1"><Kbd>Esc</Kbd>{tx('close', 'cerrar')}</span>
         </div>
       </CommandDialog>
+      <HelpCenter onShortcuts={() => setHelp(true)} />
       {help && (
         <Modal title={tx('Keyboard shortcuts', 'Atajos de teclado')} onClose={() => setHelp(false)}>
           <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-6 gap-y-2.5 text-sm">

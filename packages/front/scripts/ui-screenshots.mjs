@@ -152,6 +152,14 @@ async function fillDemo() {
   const elena = await newDeal('manager', 'Elena', pool[4], price(pool[4], 0.85), { responsibleUserId: users.agent2.id });
   if (elena) await tryCall('manager', 'PATCH', `/deals/${elena.id}`, { stage: 'fallen_through', stageReason: 'buyer_withdrew', stageNote: 'Bought elsewhere.' });
   console.log(`  ${Object.keys(dealIds).length} deals`);
+  // A team comment on Ana that mentions her agent.
+  const agentInfo = ((await tryCall('manager', 'GET', '/users/directory')) ?? []).find((u) => u.id === users.agent.id);
+  if (buyerIds.Ana && agentInfo) {
+    await tryCall('manager', 'POST', `/comments/buyer/${buyerIds.Ana}`, {
+      body: `@${agentInfo.firstName} ${agentInfo.lastName} she asked about mortgages, can you put her in touch with Pablo?`,
+      mentions: [users.agent.id],
+    });
+  }
 
   // Phase 7: portal feeds switched on, with two listings chosen for portals. Nothing is sent anywhere:
   // a portal only reads the feed address once the agency gives it to them.
@@ -376,6 +384,15 @@ async function shoot(data) {
     action: async (page) => {
       await page.getByRole('button', { name: 'Publicar', exact: true }).first().click({ timeout: 15_000 });
       await page.locator('.modal').first().waitFor({ timeout: 15_000 });
+    },
+  });
+  // Team comments with @mentions, and the help panel.
+  if (data.buyerIds.Ana) await run('agent', 'buyer-comments', `/buyers/${data.buyerIds.Ana}`, { action: tab('Actividad') });
+  await run('agent', 'help-center', '/deals', {
+    action: async (page) => {
+      await page.locator('[data-sidebar="footer"] [data-sidebar="menu-button"]').first().click();
+      await page.getByRole('menuitem', { name: 'Ayuda y guías' }).click();
+      await page.getByRole('dialog').waitFor({ timeout: 15_000 });
     },
   });
   await browser.close();

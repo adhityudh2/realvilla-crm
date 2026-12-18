@@ -7,6 +7,7 @@ import {
   ChevronsUpDownIcon,
   DownloadIcon,
   LanguagesIcon,
+  LifeBuoyIcon,
   LogOutIcon,
   MoonIcon,
   SettingsIcon,
@@ -60,6 +61,7 @@ import { AdvisorHome } from './reports/AdvisorHome';
 import { MyDayPanel } from './work/MyDay';
 import { PageErrorBoundary } from '../components/page-error-boundary';
 import { CommandPalette, SearchButton, type PaletteArea } from '../components/command-palette';
+import { openHelp } from '@/components/help-center';
 
 interface Area {
   to: string;
@@ -367,6 +369,10 @@ function UserMenu() {
           <DropdownMenuItem onSelect={() => navigate('/settings')}>
             <SettingsIcon />
             {tx('Settings', 'Ajustes')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openHelp()}>
+            <LifeBuoyIcon />
+            {tx('Help and guides', 'Ayuda y guías')}
           </DropdownMenuItem>
           {install && (
             <DropdownMenuItem
