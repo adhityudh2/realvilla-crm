@@ -204,6 +204,27 @@ describe('Phase 3: calendar, tasks, follow-ups and matching', () => {
     expect(theirs.body.map((x: any) => x.id)).toContain(next[0].id);
   });
 
+  it('stops a notification group for the person who turned it off, and keeps a profile photo', async () => {
+    await as('agent2').patch('/api/me', { mutedNotifications: ['tasks'] }).expect(200);
+    await as('agent2').patch('/api/me', { mutedNotifications: ['nonsense'] }).expect(400);
+    await as('manager').post('/api/tasks', { title: 'Llamar al notario', assigneeId: userId.agent2, dueAt: at(5), dueAllDay: false }).expect(201);
+    expect(await notes('agent2', 'task_assigned')).toHaveLength(0);
+    await as('agent2').patch('/api/me', { mutedNotifications: [] }).expect(200);
+    await as('manager').post('/api/tasks', { title: 'Enviar nota simple', assigneeId: userId.agent2, dueAt: at(6), dueAllDay: false }).expect(201);
+    expect(await notes('agent2', 'task_assigned')).toHaveLength(1);
+
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+    await http().post('/api/me/avatar').set(H).set('Cookie', cookie.agent).attach('file', Buffer.from('not a picture'), 'x.png').expect(400);
+    const up = await http().post('/api/me/avatar').set(H).set('Cookie', cookie.agent).attach('file', png, 'me.png').expect(201);
+    expect(up.body.avatarUrl).toMatch(/^\/api\/users\/.+\/avatar\/[0-9a-f]{16}\.png$/);
+    const pic = await as('manager').get(up.body.avatarUrl).expect(200);
+    expect(pic.headers['content-type']).toBe('image/png');
+    const dir = await as('manager').get('/api/users/directory').expect(200);
+    expect(dir.body.find((u: any) => u.id === userId.agent).avatarUrl).toBe(up.body.avatarUrl);
+    await as('agent').del('/api/me/avatar').expect(200);
+    await as('manager').get(up.body.avatarUrl).expect(404);
+  });
+
   // ---------- automatic follow-ups ----------
 
   it('makes the follow-ups once, and only for the rules that are on', async () => {

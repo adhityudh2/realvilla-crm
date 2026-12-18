@@ -98,6 +98,10 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true }) lastLoginAt: Date | null;
   @Column({ type: 'timestamptz', nullable: true }) deactivatedAt: Date | null;
   @Column({ default: 'gold' }) avatarColor: string;
+  /** The profile photo, a small square picture; null shows initials on the avatar colour. */
+  @Column({ type: 'varchar', nullable: true }) avatarPath: string | null;
+  /** Notification groups (see NOTIFICATION_GROUPS) this person turned off for themselves. */
+  @Column({ type: 'jsonb', default: [] }) mutedNotifications: string[];
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }

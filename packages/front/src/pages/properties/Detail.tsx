@@ -188,7 +188,7 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
         <div className="stack tight">
           {shares.map((s, i) => (
             <div className="row" key={s.userId}>
-              <Avatar name={name(s.userId)} size={26} color={users.find((u) => u.id === s.userId)?.avatarColor} />
+              <Avatar name={name(s.userId)} size={26} color={users.find((u) => u.id === s.userId)?.avatarColor} src={users.find((u) => u.id === s.userId)?.avatarUrl} />
               <span style={{ flex: 1 }}>{name(s.userId)}</span>
               <select className="input" style={{ width: 'auto' }} value={s.access} disabled={!p.permissions.assign} onChange={(e) => setShares(shares.map((x, j) => (j === i ? { ...x, access: e.target.value as 'view' | 'edit' } : x)))}>
                 <option value="view">{tx('Can view', 'Puede ver')}</option>
@@ -712,7 +712,7 @@ export function PropertyDetailPage() {
               <span className="text-xs text-muted-foreground tabular-nums">{tx('Since', 'Desde')} {formatDate(p.statusChangedAt)}</span>
               <ErrorAlert error={changeStatus.error} />
               <div className="flex items-center gap-2 border-t pt-3">
-                <Avatar name={agentLabel} size={28} color={agent?.avatarColor} />
+                <Avatar name={agentLabel} size={28} color={agent?.avatarColor} src={agent?.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{agentLabel}</div>
                   <div className="text-xs text-muted-foreground">

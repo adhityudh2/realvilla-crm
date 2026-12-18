@@ -173,7 +173,7 @@ export function UsersPage() {
               <tr key={u.id} className="clickable" onClick={() => setEditing(u)}>
                 <td>
                   <div className="row" style={{ flexWrap: 'nowrap' }}>
-                    <Avatar name={`${u.firstName} ${u.lastName}`} color={u.avatarColor} />
+                    <Avatar name={`${u.firstName} ${u.lastName}`} color={u.avatarColor} src={u.avatarUrl} />
                     <div>
                       <div style={{ fontWeight: 600 }}>{u.firstName} {u.lastName}</div>
                       <div className="small muted">{u.email}</div>

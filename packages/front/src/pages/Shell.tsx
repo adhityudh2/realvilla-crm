@@ -145,7 +145,7 @@ export function Shell() {
         {me.mustSetUpTwoFactor && location.pathname !== '/settings/profile' && (
           <div className="alert warn mx-4 mt-4 md:mx-8">
             {tx('Your role requires two-step sign-in. ', 'Tu rol exige la verificación en dos pasos. ')}
-            <Link to="/settings/profile" className="font-semibold underline">{tx('Turn it on now', 'Actívala ahora')}</Link>
+            <Link to="/settings/profile?tab=security" className="font-semibold underline">{tx('Turn it on now', 'Actívala ahora')}</Link>
           </div>
         )}
         <Suspense fallback={<Loading />}>
@@ -289,7 +289,7 @@ function UserMenu() {
           className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
           tooltip={name}
         >
-          <Avatar name={name} color={me.user.avatarColor} size={32} className="rounded-lg" />
+          <Avatar name={name} color={me.user.avatarColor} src={me.user.avatarUrl} size={32} className="rounded-lg" />
           <div className="grid min-w-0 flex-1 text-left leading-tight">
             <span className="truncate text-[13px] font-semibold">{name}</span>
             <span className="truncate text-xs text-sidebar-muted">{pick(me.role.nameEn, me.role.nameEs)}</span>
@@ -305,7 +305,7 @@ function UserMenu() {
       >
         <DropdownMenuLabel className="p-0 font-normal">
           <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-            <Avatar name={name} color={me.user.avatarColor} size={32} className="rounded-lg" />
+            <Avatar name={name} color={me.user.avatarColor} src={me.user.avatarUrl} size={32} className="rounded-lg" />
             <div className="grid min-w-0 flex-1 leading-tight">
               <span className="truncate font-semibold">{name}</span>
               <span className="truncate text-xs text-muted-foreground">{me.user.email}</span>
@@ -414,7 +414,7 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
     setOpen(false);
     if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
     else if (n.type.startsWith('lead')) navigate('/leads');
-    else if (n.type === 'calendar') navigate('/settings/profile');
+    else if (n.type === 'calendar') navigate('/settings/profile?tab=calendars');
   };
   const collapsed = sidebar.state === 'collapsed' && !sidebar.isMobile;
   return (
@@ -446,12 +446,27 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
       >
         <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
           <span className="font-semibold">{tx('Notifications', 'Notificaciones')}</span>
-          {unread > 0 && (
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => read.mutate(undefined)}>
-              <CheckCheckIcon className="size-3.5" />
-              {tx('Mark all read', 'Marcar todo leído')}
+          <div className="flex items-center gap-1">
+            {unread > 0 && (
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => read.mutate(undefined)}>
+                <CheckCheckIcon className="size-3.5" />
+                {tx('Mark all read', 'Marcar todo leído')}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label={tx('Choose which notifications you get', 'Elegir qué notificaciones recibes')}
+              title={tx('Notification settings', 'Ajustes de notificaciones')}
+              onClick={() => {
+                setOpen(false);
+                navigate('/settings/profile?tab=notifications');
+              }}
+            >
+              <SettingsIcon className="size-3.5" />
             </Button>
-          )}
+          </div>
         </div>
         <div className="max-h-[60dvh] overflow-y-auto">
           {q.data?.items.length ? (
@@ -503,7 +518,7 @@ export function HomePage() {
     flag('settings.manage') && { to: '/settings/website', en: 'Bring in the website listings', es: 'Trae los anuncios de la web', den: 'Import every property from the website into the CRM. It only reads.', des: 'Importa todos los inmuebles de la web al CRM. Solo lee.' },
     flag('settings.manage') && { to: '/settings/import', en: 'Import your existing contacts', es: 'Importa tus contactos', den: 'Upload an Excel or CSV file of buyers or owners. Duplicates are checked first.', des: 'Sube un Excel o CSV de compradores o propietarios. Antes se revisan los duplicados.' },
     flag('settings.manage') && { to: '/settings/agency', en: 'Review agency settings', es: 'Revisa los ajustes de la agencia', den: 'Colleague visibility, lead assignment, session length and more.', des: 'Visibilidad entre compañeros, asignación de leads, duración de la sesión y más.' },
-    { to: '/settings/profile', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
+    { to: '/settings/profile?tab=security', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
   ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
   const finished = steps.filter((s) => done.data?.[s.to]).length;
   const allDone = !!done.data && finished === steps.length;

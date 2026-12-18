@@ -23,6 +23,10 @@ export interface User {
   lastLoginAt: string | null;
   deactivatedAt: string | null;
   avatarColor: string;
+  /** The profile photo, or null to show initials. */
+  avatarUrl: string | null;
+  /** Notification groups this person turned off. */
+  mutedNotifications: string[];
   createdAt: string;
 }
 

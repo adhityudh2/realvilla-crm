@@ -94,6 +94,7 @@ export interface DirectoryUser {
   firstName: string;
   lastName: string;
   avatarColor: string;
+  avatarUrl: string | null;
   roleKey: string;
 }
 
