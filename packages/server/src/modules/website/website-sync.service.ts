@@ -23,7 +23,7 @@ import {
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { FileStore } from '../files/file-store.service';
 import { DataSource, In, Not, Repository } from 'typeorm';
-import { env } from '../../config/env';
+import { env, websiteBase } from '../../config/env';
 import {
   AppSetting,
   MediaFile,
@@ -161,7 +161,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
       writes: env.SANITY_WRITES,
       listener: this.listenerState,
       webhook: Boolean(env.SANITY_WEBHOOK_SECRET),
-      websiteUrl: env.WEBSITE_URL,
+      websiteUrl: websiteBase(),
       lastImport: lastImport?.value ?? null,
       published: counts.filter((c) => c.state === 'published').reduce((a, c) => a + c.n, 0),
       errors: counts.filter((c) => c.sync === 'error').reduce((a, c) => a + c.n, 0),

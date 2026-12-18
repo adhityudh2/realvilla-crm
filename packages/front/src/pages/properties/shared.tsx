@@ -82,7 +82,8 @@ export interface WebsiteStatusInfo {
   writes: 'off' | 'test-only' | 'on';
   listener: string;
   webhook: boolean;
-  websiteUrl: string;
+  /** Null where this environment has no public site of its own. */
+  websiteUrl: string | null;
   lastImport: { at: string; found: number; created: number; updated: number; unchanged: number; problems: number } | null;
   published: number;
   errors: number;

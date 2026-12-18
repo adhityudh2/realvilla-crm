@@ -11,7 +11,7 @@ import {
   websitePath,
 } from '@realvilla/shared';
 import { DataSource, EntityManager, In } from 'typeorm';
-import { env } from '../../config/env';
+import { websiteBase } from '../../config/env';
 import type { AuthState, RequestMeta } from '../../common/request-context';
 import { Buyer, BuyerPropertyMatch, Property, User, WebsiteAttribute } from '../../entities';
 import { AuditService } from '../audit/audit.service';
@@ -327,7 +327,7 @@ export class MatchingService {
     const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n));
     const lines = props.map((p) => {
       const title = (es ? p.titleEs || p.titleEn : p.titleEn || p.titleEs) || p.reference;
-      const url = p.websiteState === 'published' ? `${env.WEBSITE_URL}${websitePath(p.reference, locale)}` : '';
+      const url = p.websiteState === 'published' && websiteBase() ? `${websiteBase()}${websitePath(p.reference, locale)}` : '';
       return `• ${p.reference} · ${title}${p.price != null ? ` · ${money(p.price)}` : ''}${url ? `\n  ${url}` : ''}`;
     });
     const hello = es ? `Hola ${buyer.firstName},` : `Hello ${buyer.firstName},`;

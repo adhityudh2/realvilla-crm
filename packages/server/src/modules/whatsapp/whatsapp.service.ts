@@ -5,7 +5,7 @@ import { createHmac } from 'node:crypto';
 import { Between, DataSource, Not } from 'typeorm';
 import { safeEqual } from '../../common/crypto';
 import type { AuthState, RequestMeta } from '../../common/request-context';
-import { env } from '../../config/env';
+import { env, websiteBase } from '../../config/env';
 import { Buyer, CalendarEvent, Owner, Property, WhatsappMessage } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { ContactsService } from '../contacts/contacts.service';
@@ -190,7 +190,9 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
       }
       const lang = row.preferredLanguage === 'en' ? 'en' : 'es';
       const title = String((lang === 'en' ? p.titleEn || p.titleEs : p.titleEs || p.titleEn) || p.reference);
-      const link = p.websiteState === 'published' ? `${env.WEBSITE_URL}${websitePath(String(p.reference), lang)}` : env.WEBSITE_URL;
+      // A template parameter can't be empty, so without a site for this environment the home page stands in.
+      const site = websiteBase();
+      const link = site && p.websiteState === 'published' ? `${site}${websitePath(String(p.reference), lang)}` : (site ?? env.WEBSITE_URL);
       const r = await this.deliver(cfg, 'new_listing', propertyId, { objectKey: 'buyer', id }, to, cfg.listingTemplate, [row.firstName, title, price, link], auth.user.id, `New listing ${p.reference} sent by WhatsApp`);
       out.push({ buyerId: id, name, result: r });
     }

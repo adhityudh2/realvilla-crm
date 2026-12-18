@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { allImages, municipalityName, PORTAL_KEYS, sanityImageUrl, websitePath } from '@realvilla/shared';
 import { DataSource, In } from 'typeorm';
 import { safeEqual } from '../../common/crypto';
-import { env } from '../../config/env';
+import { env, websiteBase } from '../../config/env';
 import { OptionListItem, Property, WebsiteAttribute } from '../../entities';
 import { IntegrationsService } from './integrations.service';
 
@@ -86,7 +86,7 @@ export class FeedsService {
         p.latitude !== null && p.longitude !== null ? `<location>${tag('latitude', p.latitude)}${tag('longitude', p.longitude)}</location>` : '',
         `<surface_area>${tag('built', int(p.builtArea))}${tag('plot', int(p.plotArea))}</surface_area>`,
         p.energyRating ? `<energy_rating>${tag('consumption', p.energyRating)}</energy_rating>` : '',
-        live ? `<url>${tag('en', `${env.WEBSITE_URL}${websitePath(p.reference, 'en')}`)}${tag('es', `${env.WEBSITE_URL}${websitePath(p.reference, 'es')}`)}</url>` : '',
+        live && websiteBase() ? `<url>${tag('en', `${websiteBase()}${websitePath(p.reference, 'en')}`)}${tag('es', `${websiteBase()}${websitePath(p.reference, 'es')}`)}</url>` : '',
         `<title>${tag('en', p.titleEn)}${tag('es', p.titleEs)}</title>`,
         `<desc>${tag('en', p.descriptionEn)}${tag('es', p.descriptionEs)}</desc>`,
         features.length ? `<features>${features.map((f) => tag('feature', f)).join('')}</features>` : '',

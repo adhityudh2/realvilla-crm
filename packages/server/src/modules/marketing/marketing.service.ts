@@ -30,7 +30,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { Brackets, DataSource, In } from 'typeorm';
 import type { AuthState, RequestMeta } from '../../common/request-context';
-import { env } from '../../config/env';
+import { env, websiteBase } from '../../config/env';
 import { MarketingAsset, MarketingTemplate, MediaFile, OptionListItem, OptionList, Property, Role, User, WebsiteAttribute } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { MediaService } from '../media/media.controller';
@@ -139,7 +139,7 @@ export class MarketingService implements OnModuleInit {
     return {
       ...withMarketingDefaults(marketing),
       agencyName,
-      websiteUrl: env.WEBSITE_URL,
+      websiteUrl: websiteBase(),
       canEditBrand: this.canEditBrand(auth),
       canApprove: this.canApprove(auth),
       canChangeApproval: hasFlag(auth.access, 'settings.manage'),
@@ -356,7 +356,7 @@ export class MarketingService implements OnModuleInit {
         plotArea: p.plotArea,
         energyRating: p.energyRating,
         features,
-        websiteUrl: live ? { en: `${env.WEBSITE_URL}${websitePath(p.reference, 'en')}`, es: `${env.WEBSITE_URL}${websitePath(p.reference, 'es')}` } : null,
+        websiteUrl: live && websiteBase() ? { en: `${websiteBase()}${websitePath(p.reference, 'en')}`, es: `${websiteBase()}${websitePath(p.reference, 'es')}` } : null,
       },
       photos: photos.filter((x) => (seen.has(x.key) ? false : (seen.add(x.key), true))),
       agent: agent ? { name: `${agent.firstName} ${agent.lastName}`.trim(), phone: agent.phone, email: agent.email } : null,

@@ -27,7 +27,7 @@ export interface StudioContext {
 
 export interface StudioSettings extends MarketingSettings {
   agencyName: string;
-  websiteUrl: string;
+  websiteUrl: string | null;
   canEditBrand: boolean;
   canApprove: boolean;
   canChangeApproval: boolean;

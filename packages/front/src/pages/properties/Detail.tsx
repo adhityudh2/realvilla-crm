@@ -300,7 +300,7 @@ function WebsitePanel({ p, dirty, onSaved }: { p: PropertyDetail; dirty: boolean
   const live = p.websiteState === 'published';
   const problem = useSyncProblemText()(p.syncError);
   const needsSend = p.syncStatus === 'error' || p.syncStatus === 'unsent';
-  const url = status.data && live ? `${status.data.websiteUrl}${websitePath(p.reference, locale)}` : null;
+  const url = status.data?.websiteUrl && live ? `${status.data.websiteUrl}${websitePath(p.reference, locale)}` : null;
   const notConfigured = status.data && !status.data.canWrite;
   return (
     <div className="card card-pad stack tight website-panel">
@@ -360,6 +360,7 @@ function PortalsPanel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: Property
   if (!list.length) return null;
   const chosen = p.portals ?? [];
   const forSale = p.status === 'available' || p.status === 'reserved';
+  const noOperation = !p.operation;
   return (
     <div className="card card-pad stack tight">
       <strong>{tx('Property portals', 'Portales inmobiliarios')}</strong>
@@ -369,7 +370,7 @@ function PortalsPanel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: Property
             <input
               type="checkbox"
               checked={chosen.includes(x.key)}
-              disabled={!p.permissions.edit || save.isPending}
+              disabled={!p.permissions.edit || save.isPending || (noOperation && !chosen.includes(x.key))}
               onChange={(e) => save.mutate(e.target.checked ? [...chosen, x.key] : chosen.filter((c) => c !== x.key))}
             />
             {x.name}
@@ -377,7 +378,9 @@ function PortalsPanel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: Property
         ))}
       </div>
       <p className="small muted" style={{ margin: 0 }}>
-        {forSale
+        {noOperation
+          ? tx('Choose the operation (sale or rent) in the listing to send it to portals.', 'Elige la operación (venta o alquiler) en el anuncio para enviarlo a los portales.')
+          : forSale
           ? tx('Each portal picks up the listing the next time it reads its feed, usually within a day.', 'Cada portal recoge el anuncio la próxima vez que lee su feed, normalmente en un día.')
           : tx('Portals only receive available or reserved properties with a price.', 'Los portales solo reciben inmuebles disponibles o reservados con precio.')}
       </p>
@@ -388,7 +391,7 @@ function PortalsPanel({ p, onSaved }: { p: PropertyDetail; onSaved: (p: Property
 
 export function PropertyDetailPage() {
   const { id = '' } = useParams();
-  const { tx, pick, locale, formatDate } = useI18n();
+  const { tx, pick, locale, formatDate, errorText } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
@@ -436,7 +439,22 @@ export function PropertyDetailPage() {
     onSuccess: (data, status) => {
       setSaved(data);
       if (data.status !== status) toast(tx('Sent to a manager for approval.', 'Enviado a un responsable para su aprobación.'));
+      // A sold listing usually comes off the website, but some agencies keep it as a reference, so offer it instead of doing it.
+      else if (labels.stage(status)?.kind === 'won' && data.websiteState === 'published' && data.permissions.edit) {
+        toast(tx('Marked as sold. It is still on the website.', 'Marcado como vendido. Sigue en la web.'), false, {
+          label: tx('Take off the website', 'Retirar de la web'),
+          onClick: () => unpublish.mutate(),
+        });
+      }
     },
+  });
+  const unpublish = useMutation({
+    mutationFn: () => api.post<PropertyDetail>(`/properties/${id}/website/unpublish`),
+    onSuccess: (data) => {
+      setSaved(data);
+      toast(tx('Taken off the website. Its content is kept as a draft.', 'Retirado de la web. Su contenido se guarda como borrador.'));
+    },
+    onError: (e) => toast(errorText(e), true),
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/properties/${id}`),
@@ -523,7 +541,7 @@ export function PropertyDetailPage() {
       <div className="crumbs small"><Link to="/properties">{tx('Properties', 'Inmuebles')}</Link> / {p.reference}</div>
       <div className="property-head">
         <PropertyImage img={p.media?.cover} width={640} className="property-cover" />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="property-title">
           <h1>{title}</h1>
           <div className="row small muted">
             <strong style={{ color: 'var(--ink)' }}>{p.reference}</strong>
@@ -531,7 +549,7 @@ export function PropertyDetailPage() {
             {typeof p.municipality === 'string' && <span>{labels.item('municipalities', p.municipality)}</span>}
             {agent && <span>{`${agent.firstName} ${agent.lastName}`.trim()}</span>}
           </div>
-          <div className="row" style={{ marginTop: 10 }}>
+          <div className="row wrap" style={{ marginTop: 10 }}>
             <StatusBadge status={p.status} />
             {p.permissions.edit && (
               <select className="input" style={{ width: 'auto' }} value={p.status} disabled={changeStatus.isPending || dirty} onChange={(e) => changeStatus.mutate(e.target.value)} aria-label={tx('Change status', 'Cambiar estado')}>
@@ -545,8 +563,10 @@ export function PropertyDetailPage() {
           </div>
           <ErrorAlert error={changeStatus.error} />
         </div>
-        <WebsitePanel p={p} dirty={dirty} onSaved={setSaved} />
-        <PortalsPanel p={p} onSaved={setSaved} />
+        <div className="property-panels">
+          <WebsitePanel p={p} dirty={dirty} onSaved={setSaved} />
+          <PortalsPanel p={p} onSaved={setSaved} />
+        </div>
       </div>
 
       <div className="tabs">

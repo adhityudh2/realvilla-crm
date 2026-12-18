@@ -85,7 +85,7 @@ export function WebsitePage() {
         )}
         <div className="grid2 small">
           <div><span className="muted">{tx('Sanity project', 'Proyecto de Sanity')}</span><br />{s.projectId} · {s.dataset}</div>
-          <div><span className="muted">{tx('Website', 'Web')}</span><br /><a href={s.websiteUrl} target="_blank" rel="noreferrer">{s.websiteUrl}</a></div>
+          <div><span className="muted">{tx('Website', 'Web')}</span><br />{s.websiteUrl ? <a href={s.websiteUrl} target="_blank" rel="noreferrer">{s.websiteUrl}</a> : <span className="muted">{tx('No public site for this environment', 'Sin web pública en este entorno')}</span>}</div>
           <div><span className="muted">{tx('Writing to the website', 'Escritura en la web')}</span><br />{writesText}</div>
           <div>
             <span className="muted">{tx('Changes made in Studio', 'Cambios hechos en Studio')}</span><br />

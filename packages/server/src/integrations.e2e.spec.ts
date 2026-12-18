@@ -101,6 +101,12 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     await as('agent').put(`/api/properties/${draft.id}/portals`, { portals: ['idealista'] }).expect(200);
     // An agent cannot choose portals for a colleague's listing.
     await as('agent').put(`/api/properties/${flat.id}/portals`, { portals: ['idealista'] }).expect(403);
+    // A listing without an operation can't go to portals.
+    await db.getRepository(Property).update(draft.id, { operation: null } as any);
+    const noOp = await as('agent').put(`/api/properties/${draft.id}/portals`, { portals: ['idealista', 'kyero'] }).expect(400);
+    expect(noOp.body.code).toBe('OPERATION_REQUIRED');
+    await as('agent').put(`/api/properties/${draft.id}/portals`, { portals: ['idealista'] }).expect(200);
+    await db.getRepository(Property).update(draft.id, { operation: 'sale' } as any);
     const v = await as('agent').get(`/api/properties/${villa.id}`).expect(200);
     expect(v.body.portals).toEqual(['idealista', 'kyero']);
 
