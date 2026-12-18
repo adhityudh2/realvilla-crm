@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { MatchState } from '@realvilla/shared';
+import type { MatchState, WhatsappAlertResult } from '@realvilla/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, Modal, useToast } from '../../ui';
 import { useAgentName, waNumber } from '../contacts/shared';
 import { formatPrice, useLabels } from '../properties/shared';
+import { useIntegrationsAvailable } from '../../integrations';
 
 interface MatchBase {
   score: number;
@@ -224,22 +225,91 @@ function SendModal({ buyerId, propertyIds, onClose, onSent }: { buyerId: string;
 }
 
 /** Buyers whose search fits a property. */
+const ALERT_RESULTS: Record<WhatsappAlertResult['result'], [string, string]> = {
+  sent: ['Sent', 'Enviado'],
+  no_number: ['No phone number', 'Sin teléfono'],
+  no_consent: ['No marketing consent', 'Sin consentimiento comercial'],
+  opted_out: ['Asked not to get WhatsApp', 'Pidió no recibir WhatsApp'],
+  already_sent: ['Already sent for this home', 'Ya enviado para este inmueble'],
+  no_access: ['Not one of your buyers', 'No es uno de tus compradores'],
+  failed: ['WhatsApp refused it', 'WhatsApp lo rechazó'],
+};
+
+/** Send the WhatsApp new-listing message to the chosen buyers, after a look at who gets it. */
+function WhatsappAlertModal({ propertyId, buyers, onClose }: { propertyId: string; buyers: { id: string; name: string }[]; onClose: () => void }) {
+  const { tx } = useI18n();
+  const send = useMutation({ mutationFn: () => api.post<WhatsappAlertResult[]>(`/properties/${propertyId}/whatsapp-alert`, { buyerIds: buyers.map((b) => b.id) }) });
+  const results = send.data;
+  return (
+    <Modal
+      title={tx('Send a WhatsApp alert', 'Enviar aviso por WhatsApp')}
+      onClose={onClose}
+      footer={!results && <button className="btn primary" disabled={send.isPending} onClick={() => send.mutate()}>{tx(`Send to ${buyers.length}`, `Enviar a ${buyers.length}`)}</button>}
+    >
+      <div className="stack tight">
+        {results ? (
+          <table className="table">
+            <tbody>
+              {results.map((r) => (
+                <tr key={r.buyerId}>
+                  <td>{r.name}</td>
+                  <td style={{ textAlign: 'right' }}><span className={`badge ${r.result === 'sent' ? 'ok' : r.result === 'failed' ? 'danger' : ''}`}>{tx(...ALERT_RESULTS[r.result])}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <>
+            <p style={{ margin: 0 }}>{tx('The approved new-listing message goes by WhatsApp to:', 'El mensaje aprobado de nuevo inmueble se envía por WhatsApp a:')}</p>
+            <p className="small" style={{ margin: 0 }}>{buyers.map((b) => b.name).join(', ')}</p>
+            <p className="small muted" style={{ margin: 0 }}>{tx('Only buyers who gave marketing consent and have a phone number get it. Each buyer gets it once per home.', 'Solo lo reciben los compradores con consentimiento comercial y teléfono. Cada comprador lo recibe una vez por inmueble.')}</p>
+          </>
+        )}
+        <ErrorAlert error={send.error} />
+      </div>
+    </Modal>
+  );
+}
+
 export function PropertyMatches({ propertyId }: { propertyId: string }) {
   const { tx, locale } = useI18n();
   const agentName = useAgentName();
+  const available = useIntegrationsAvailable();
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [alerting, setAlerting] = useState(false);
   const q = useQuery({ queryKey: ['matches', 'property', propertyId], queryFn: () => api.get<{ items: PropertyMatch[] }>(`/matching/properties/${propertyId}`) });
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorAlert error={q.error} />;
   const items = q.data!.items;
+  const toggle = (id: string) => {
+    const next = new Set(chosen);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setChosen(next);
+  };
+  const picked = items.filter((m) => chosen.has(m.buyer.id)).map((m) => ({ id: m.buyer.id, name: m.buyer.name }));
   return (
     <div className="stack tight">
-      <h3>{tx(`${items.length} buyers this property fits`, `${items.length} compradores para este inmueble`)}</h3>
+      <div className="row">
+        <h3 style={{ margin: 0 }}>{tx(`${items.length} buyers this property fits`, `${items.length} compradores para este inmueble`)}</h3>
+        <span className="spacer" />
+        {available.whatsappAlerts && items.length > 0 && (
+          <button className="btn small" disabled={!picked.length} onClick={() => setAlerting(true)}>
+            {picked.length ? tx(`WhatsApp alert to ${picked.length}`, `Aviso WhatsApp a ${picked.length}`) : tx('Pick buyers for a WhatsApp alert', 'Elige compradores para un aviso WhatsApp')}
+          </button>
+        )}
+      </div>
       {items.length ? (
         <div className="table-wrap">
           <table className="table">
             <tbody>
               {items.map((m) => (
                 <tr key={m.buyer.id}>
+                  {available.whatsappAlerts && (
+                    <td style={{ width: 28 }}>
+                      <input type="checkbox" checked={chosen.has(m.buyer.id)} onChange={() => toggle(m.buyer.id)} aria-label={m.buyer.name} />
+                    </td>
+                  )}
                   <td>
                     <Link className="row-link" to={`/buyers/${m.buyer.id}`}>{m.buyer.name}</Link>
                     <div className="small muted">
@@ -256,6 +326,7 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
       ) : (
         <div className="empty">{tx('No buyer you can see is searching for something like this.', 'Ningún comprador que puedas ver busca algo así.')}</div>
       )}
+      {alerting && <WhatsappAlertModal propertyId={propertyId} buyers={picked} onClose={() => (setAlerting(false), setChosen(new Set()))} />}
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { useLabels } from '../properties/shared';
 import { RECORD_PATH } from '../work/shared';
 import { useOptionLabel } from '../deals/shared';
 import { FromTemplateModal } from './FromTemplate';
+import { SIGNABLE_TYPES, SignaturesModal } from './Signatures';
+import { useIntegrationsAvailable } from '../../integrations';
 
 export interface DocumentRow {
   id: string;
@@ -222,6 +224,8 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
   const [editing, setEditing] = useState<DocumentRow | null>(null);
   const [versioning, setVersioning] = useState<DocumentRow | null>(null);
   const [deleting, setDeleting] = useState<DocumentRow | null>(null);
+  const [signing, setSigning] = useState<DocumentRow | null>(null);
+  const available = useIntegrationsAvailable();
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/documents/${id}`), onSuccess: () => (setDeleting(null), onChanged()) });
   return (
     <>
@@ -249,6 +253,9 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {d.file?.previewable && <a className="btn ghost small" href={fileUrl(d.id)} target="_blank" rel="noreferrer noopener">{tx('View', 'Ver')}</a>}
                   <a className="btn ghost small" href={fileUrl(d.id, undefined, true)}>{tx('Download', 'Descargar')}</a>
+                  {available.esignature && (d.canEdit || d.status === 'sent_for_signature') && d.file && SIGNABLE_TYPES.includes(d.file.mimeType) && (
+                    <button className="btn ghost small" onClick={() => setSigning(d)}>{d.status === 'sent_for_signature' ? tx('Signatures', 'Firmas') : tx('Sign', 'Firmar')}</button>
+                  )}
                   {d.canEdit && <button className="btn ghost small" onClick={() => setVersioning(d)}>{tx('New version', 'Nueva versión')}</button>}
                   {d.canDelete && <button className="btn ghost small danger" onClick={() => setDeleting(d)} aria-label={tx('Delete', 'Eliminar')}>✕</button>}
                 </td>
@@ -259,6 +266,7 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
       </div>
       {editing && <EditModal doc={editing} onClose={() => setEditing(null)} onSaved={onChanged} />}
       {versioning && <UploadModal objectKey={versioning.objectKey} recordId={versioning.recordId} doc={versioning} onClose={() => setVersioning(null)} onSaved={onChanged} />}
+      {signing && <SignaturesModal doc={signing} onClose={() => setSigning(null)} onChanged={onChanged} />}
       {deleting && (
         <Modal
           title={tx('Delete this document?', '¿Eliminar este documento?')}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { INTEGRATIONS, type IntegrationDefinition, type IntegrationView } from '@realvilla/shared';
+import { INTEGRATIONS, PORTALS, fieldApplies, type IntegrationDefinition, type IntegrationView } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
@@ -40,6 +40,7 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
     onSuccess: async (r) => {
       qc.setQueryData<IntegrationView[]>(['integrations'], (old) => old?.map((x) => (x.key === r.key ? r : x)));
       await qc.invalidateQueries({ queryKey: ['portals'] });
+      await qc.invalidateQueries({ queryKey: ['integrations-available'] });
       toast(tx('Saved', 'Guardado'));
     },
   });
@@ -87,7 +88,7 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           }}
         >
           <div className="grid2">
-            {def.fields.map((f) => {
+            {def.fields.filter((f) => fieldApplies(f, form.config)).map((f) => {
               const label = pick(f.label.en, f.label.es) + (f.required ? ' *' : '');
               const hint = f.help ? pick(f.help.en, f.help.es) : undefined;
               if (f.kind === 'multi') {
@@ -121,6 +122,20 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
               }
               if (f.kind === 'secret') {
                 const set = view.secretsSet.includes(f.key);
+                if (f.multiline) {
+                  return (
+                    <Field key={f.key} label={label} hint={set ? tx('Saved. Paste a new value to change it.', 'Guardada. Pega un valor nuevo para cambiarla.') : hint}>
+                      <textarea
+                        className="input mono-text"
+                        rows={5}
+                        spellCheck={false}
+                        placeholder={set ? '••••••••' : '-----BEGIN RSA PRIVATE KEY-----'}
+                        value={form.secrets[f.key] ?? ''}
+                        onChange={(e) => setForm({ ...form, secrets: { ...form.secrets, [f.key]: e.target.value } })}
+                      />
+                    </Field>
+                  );
+                }
                 return (
                   <Field key={f.key} label={label} hint={set ? tx('Saved. Type a new value to change it.', 'Guardada. Escribe un valor nuevo para cambiarla.') : hint}>
                     <input
@@ -157,7 +172,7 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           </p>
           {feeds.map((f) => (
             <div key={f.portal} className="row small" style={{ gap: 8 }}>
-              <strong style={{ minWidth: 90 }}>{f.portal}</strong>
+              <strong style={{ minWidth: 90 }}>{PORTALS.find((p) => p.key === f.portal)?.name ?? f.portal}</strong>
               <code className="feed-url">{f.url}</code>
               <button
                 type="button"
@@ -176,6 +191,36 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
               {tx('Make new addresses', 'Crear direcciones nuevas')}
             </button>
           </div>
+        </div>
+      )}
+      {def.key === 'whatsapp' && typeof view.info.webhookUrl === 'string' && (
+        <div className="stack tight">
+          <h3 style={{ margin: 0 }}>{tx('Replies and delivery', 'Respuestas y entregas')}</h3>
+          <p className="small muted" style={{ margin: 0 }}>
+            {tx(
+              'In the Meta app, under WhatsApp, Configuration, set this callback address and verify token, and subscribe to "messages". Replies then show on the contact’s timeline, and a reply of STOP or BAJA ends automatic messages to them.',
+              'En la app de Meta, en WhatsApp, Configuración, pon esta dirección de callback y este token de verificación, y suscríbete a "messages". Las respuestas aparecen en el historial del contacto, y quien responda STOP o BAJA deja de recibir mensajes automáticos.',
+            )}
+          </p>
+          {[
+            [tx('Callback address', 'Dirección de callback'), view.info.webhookUrl as string],
+            [tx('Verify token', 'Token de verificación'), String(view.info.verifyToken ?? '')],
+          ].map(([k, v]) => (
+            <div key={k} className="row small" style={{ gap: 8 }}>
+              <strong style={{ minWidth: 140 }}>{k}</strong>
+              <code className="feed-url">{v}</code>
+              <button
+                type="button"
+                className="btn ghost small"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(v);
+                  toast(tx('Copied', 'Copiado'));
+                }}
+              >
+                {tx('Copy', 'Copiar')}
+              </button>
+            </div>
+          ))}
         </div>
       )}
       <ErrorAlert error={save.error ?? newKey.error} />

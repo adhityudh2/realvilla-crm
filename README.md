@@ -97,7 +97,10 @@ Integrations (Settings, Integrations) are switched on one by one, and their keys
 Portal feeds give each portal (Idealista, Fotocasa, Habitaclia, Pisos.com, Kyero, thinkSPAIN) its own address with
 a Kyero v3 XML feed of the properties chosen for it on the property page. Document templates (Settings, Document
 templates) are filled from a property, deal, buyer or owner, checked, then printed or kept as a PDF; the starter
-templates carry sample wording that the agency's lawyer replaces.
+templates carry sample wording that the agency's lawyer replaces. E-signature sends a PDF or Word document from its record to
+Signaturit or DocuSign and keeps the signed copy as a new version. WhatsApp Business sends approved templates:
+viewing reminders before each viewing and, from a property's matching buyers, new listing alerts to buyers with
+marketing consent; replies go on the buyer's timeline and STOP or BAJA ends them.
 A staging copy with made-up demo data runs at https://realvilla-crm-front.vercel.app (see [docs/STAGING.md](docs/STAGING.md)).
 Older pictures of every screen are in [docs/screenshots](docs/screenshots).
 See [docs/PHASES.md](docs/PHASES.md) for what comes next.

@@ -57,6 +57,10 @@ import { DocumentTemplatesController, FeedsController, IntegrationsController } 
 import { DocumentTemplatesService } from './modules/integrations/document-templates.service';
 import { FeedsService } from './modules/integrations/feeds.service';
 import { IntegrationsService } from './modules/integrations/integrations.service';
+import { EsignatureController } from './modules/esignature/esignature.controller';
+import { EsignatureService } from './modules/esignature/esignature.service';
+import { WhatsappController } from './modules/whatsapp/whatsapp.controller';
+import { WhatsappService } from './modules/whatsapp/whatsapp.service';
 
 @Module({
   imports: [
@@ -91,6 +95,8 @@ import { IntegrationsService } from './modules/integrations/integrations.service
     IntegrationsController,
     FeedsController,
     DocumentTemplatesController,
+    EsignatureController,
+    WhatsappController,
     MarketingController,
   ],
   providers: [
@@ -122,6 +128,8 @@ import { IntegrationsService } from './modules/integrations/integrations.service
     IntegrationsService,
     FeedsService,
     DocumentTemplatesService,
+    EsignatureService,
+    WhatsappService,
     MarketingService,
     { provide: SANITY_API, useClass: HttpSanityApi },
     { provide: APP_GUARD, useClass: ThrottlerGuard },

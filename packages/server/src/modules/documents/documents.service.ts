@@ -295,6 +295,37 @@ export class DocumentsService {
     return this.get(auth, id);
   }
 
+  /** The current file of a document someone may change, to send it for signature. */
+  async fileForSigning(auth: AuthState, id: string) {
+    const { doc } = await this.authorize(auth, id, 'edit');
+    const v = await this.db.getRepository(DocumentVersion).findOneOrFail({ where: { documentId: id, version: doc.currentVersion } });
+    const f = await this.db.getRepository(MediaFile).findOneOrFail({ where: { id: v.fileId } });
+    return { doc, version: v.version, fileName: v.fileName, mimeType: v.mimeType, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+  }
+
+  /** Sets a document's status from the e-signature service, with no user behind it. */
+  async setSignatureStatus(id: string, status: DocumentStatus, signedBy?: string) {
+    const patch: Partial<RecordDocument> = { status };
+    if (status === 'signed') Object.assign(patch, { signedBy: signedBy?.slice(0, 250) ?? null, signedAt: ymdInZone(new Date(), (await this.settings.getAgency()).timeZone) });
+    await this.db.getRepository(RecordDocument).update({ id }, patch);
+  }
+
+  /** The signed copy from the e-signature service, kept as the document's new version. */
+  async addSignedVersion(id: string, data: Buffer, fileName: string, signedBy: string): Promise<number> {
+    const doc = await this.db.getRepository(RecordDocument).findOneOrFail({ where: { id } });
+    const file = await this.media.saveDocument(data, fileName, null);
+    let version = 0;
+    await this.db.transaction(async (tx) => {
+      const last = await tx.getRepository(DocumentVersion).createQueryBuilder('v').select('MAX(v.version)', 'max').where('v.document_id = :id', { id }).getRawOne<{ max: number }>();
+      version = Number(last?.max ?? 0) + 1;
+      await tx.getRepository(DocumentVersion).insert({ documentId: id, version, fileId: file.id, fileName: file.fileName, mimeType: file.mimeType, size: file.size, uploadedById: null });
+      await tx.getRepository(RecordDocument).update({ id }, { currentVersion: version });
+      await this.contacts.addActivity(tx, doc.objectKey, doc.recordId, 'document', null, `${doc.title} (v${version}, signed)`, { documentId: id, version, signed: true });
+    });
+    await this.setSignatureStatus(id, 'signed', signedBy);
+    return version;
+  }
+
   /** A new file for the same document; earlier versions stay. */
   async addVersion(auth: AuthState, id: string, upload: DocumentFileInput, meta: RequestMeta) {
     const { doc } = await this.authorize(auth, id, 'edit');

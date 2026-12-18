@@ -12,7 +12,7 @@ const keySchema = z.enum(INTEGRATION_KEYS);
 const updateSchema = z.object({
   enabled: z.boolean().optional(),
   config: z.record(z.string().max(60), z.union([z.string().max(500), z.array(z.string().max(60)).max(30)])).optional(),
-  secrets: z.record(z.string().max(60), z.string().max(4000)).optional(),
+  secrets: z.record(z.string().max(60), z.string().max(8000)).optional(),
 });
 
 const templateSchema = z.object({
@@ -44,6 +44,12 @@ export class IntegrationsController {
   @RequireFlags('settings.manage')
   newFeedKey(@Auth() auth: AuthState, @Meta() meta: RequestMeta) {
     return this.integrations.newFeedKey(auth, meta);
+  }
+
+  /** Which integrations are on, for showing their buttons. */
+  @Get('available')
+  available() {
+    return this.integrations.available();
   }
 
   /** The portals switched on, for the per-property choice. */

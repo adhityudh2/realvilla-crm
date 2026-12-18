@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { INTEGRATIONS, IntegrationKey, IntegrationView, PORTAL_KEYS, integrationDefinition } from '@realvilla/shared';
+import { INTEGRATIONS, IntegrationKey, IntegrationView, IntegrationsAvailable, PORTAL_KEYS, fieldApplies, integrationDefinition } from '@realvilla/shared';
 import { Repository } from 'typeorm';
 import { decrypt, encrypt, randomToken } from '../../common/crypto';
 import type { AuthState, RequestMeta } from '../../common/request-context';
@@ -9,6 +9,10 @@ import { Integration } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 
 type Secrets = Record<string, string>;
+
+/** Tokens the CRM makes for itself; never counted as keys the admin gave. */
+const OWN_TOKENS = ['feedToken', 'webhookToken', 'verifyToken'];
+export const apiBase = () => env.FRONT_URL.replace(/\/$/, '') + '/api';
 
 export interface IntegrationUpdate {
   enabled?: boolean;
@@ -41,7 +45,7 @@ export class IntegrationsService {
 
   private configured(r: Integration, secrets: Secrets): boolean {
     const def = integrationDefinition(r.key)!;
-    return def.fields.filter((f) => f.required).every((f) => (f.kind === 'secret' ? !!secrets[f.key] : !!r.config[f.key] && r.config[f.key].length > 0));
+    return def.fields.filter((f) => f.required && fieldApplies(f, r.config)).every((f) => (f.kind === 'secret' ? !!secrets[f.key] : !!r.config[f.key] && r.config[f.key].length > 0));
   }
 
   private view(r: Integration): IntegrationView {
@@ -49,14 +53,19 @@ export class IntegrationsService {
     const info: Record<string, unknown> = {};
     if (r.key === 'portal_feeds' && secrets.feedToken) {
       const portals = (r.config.portals as string[] | undefined) ?? [];
-      info.feeds = portals.map((p) => ({ portal: p, url: `${env.FRONT_URL.replace(/\/$/, '')}/api/feeds/${p}.xml?key=${secrets.feedToken}` }));
+      info.feeds = portals.map((p) => ({ portal: p, url: `${apiBase()}/feeds/${p}.xml?key=${secrets.feedToken}` }));
+    }
+    if (r.key === 'whatsapp' && secrets.verifyToken) {
+      // Pasted into the app's webhook settings in Meta; it only proves the address is ours.
+      info.webhookUrl = `${apiBase()}/webhooks/whatsapp`;
+      info.verifyToken = secrets.verifyToken;
     }
     return {
       key: r.key as IntegrationKey,
       enabled: r.enabled,
       configured: this.configured(r, secrets),
       config: r.config,
-      secretsSet: Object.keys(secrets).filter((k) => k !== 'feedToken' && !!secrets[k]),
+      secretsSet: Object.keys(secrets).filter((k) => !OWN_TOKENS.includes(k) && !!secrets[k]),
       lastRunAt: r.lastRunAt?.toISOString() ?? null,
       lastError: r.lastError,
       info,
@@ -111,10 +120,12 @@ export class IntegrationsService {
         const v = input.secrets[f.key];
         if (v === undefined) continue;
         if (v === '') delete secrets[f.key];
-        else secrets[f.key] = v.trim().slice(0, 4000);
+        else secrets[f.key] = v.trim().slice(0, 8000);
       }
     }
     if (key === 'portal_feeds' && !secrets.feedToken) secrets.feedToken = randomToken(24);
+    if (key === 'esignature' && !secrets.webhookToken) secrets.webhookToken = randomToken(24);
+    if (key === 'whatsapp' && !secrets.verifyToken) secrets.verifyToken = randomToken(24);
     r.secretsEnc = Object.keys(secrets).length ? encrypt(JSON.stringify(secrets)) : null;
     if (input.enabled !== undefined) {
       if (input.enabled && !this.configured(r, secrets)) throw new BadRequestException({ code: 'INTEGRATION_INCOMPLETE', message: 'Fill in every required field before switching it on.' });
@@ -155,5 +166,11 @@ export class IntegrationsService {
     const a = await this.active('portal_feeds');
     if (!a) return [];
     return ((a.config.portals as string[] | undefined) ?? []).filter((p) => (PORTAL_KEYS as string[]).includes(p));
+  }
+
+  /** For buttons that only make sense when an integration is on. */
+  async available(): Promise<IntegrationsAvailable> {
+    const [portals, esign, wa] = await Promise.all([this.enabledPortals(), this.active('esignature'), this.active('whatsapp')]);
+    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim() };
   }
 }
