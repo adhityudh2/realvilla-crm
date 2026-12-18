@@ -672,7 +672,7 @@ export function PropertyDetailPage() {
                 </p>
               )}
             </div>
-            <div className="flex shrink-0 items-start gap-2 sm:flex-col sm:items-end">
+            <div className="flex shrink-0 items-center gap-3">
               <span className="font-sans text-3xl font-semibold tabular-nums lining-nums">
                 {typeof p.price === 'number' ? formatPrice(p.price, locale) : <span className="text-base font-normal text-muted-foreground">{tx('No price', 'Sin precio')}</span>}
               </span>

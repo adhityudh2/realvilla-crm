@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type BuyerSearchCriteria, type ContactObject } from '@realvilla/shared';
 import { CheckIcon, ChevronDownIcon, MailIcon, MessageCircleIcon, PhoneIcon, PlusIcon } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,6 +30,11 @@ export function StageStepper({ object, current, onPick, disabled }: { object: Co
   const at = path.findIndex((s) => s.key === current);
   const now = stage(current);
   const offNow = at < 0 && now;
+  // On a phone the steps scroll sideways, so bring the current one into view.
+  const hereRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    hereRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [current]);
   return (
     <div className="flex items-stretch gap-1">
       <ol className="m-0 flex min-w-0 flex-1 list-none gap-1 overflow-x-auto p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={tx('Stage', 'Etapa')}>
@@ -37,11 +42,12 @@ export function StageStepper({ object, current, onPick, disabled }: { object: Co
           const done = at >= 0 && i < at;
           const here = i === at;
           return (
-            <li key={s.key} className="min-w-fit flex-1">
+            <li key={s.key} className="min-w-fit flex-1 sm:min-w-0" ref={here ? hereRef : undefined}>
               <button
                 type="button"
                 disabled={disabled || !onPick || here}
                 onClick={() => onPick?.(s.key!)}
+                title={pick(s.labelEn, s.labelEs)}
                 aria-current={here ? 'step' : undefined}
                 className={cn(
                   'flex h-8 w-full items-center justify-center gap-1 rounded-md border px-3 text-xs whitespace-nowrap transition-colors',
@@ -52,8 +58,8 @@ export function StageStepper({ object, current, onPick, disabled }: { object: Co
                   'disabled:cursor-default',
                 )}
               >
-                {done && <CheckIcon className="size-3" />}
-                {pick(s.labelEn, s.labelEs)}
+                {done && <CheckIcon className="size-3 shrink-0" />}
+                <span className="sm:truncate">{pick(s.labelEn, s.labelEs)}</span>
               </button>
             </li>
           );
@@ -152,7 +158,7 @@ export function NextStepCard({ object, recordId, recordName }: { object: Contact
 }
 
 /** What the buyer is looking for, in one or two lines, with a link to change it. */
-export function SearchSummary({ criteria, onEdit }: { criteria: BuyerSearchCriteria; onEdit: () => void }) {
+export function SearchSummary({ criteria, maxBudget, onEdit }: { criteria: BuyerSearchCriteria; maxBudget?: number | null; onEdit: () => void }) {
   const { tx, pick, locale } = useI18n();
   const labels = useStages('buyer');
   const item = (list: string, k: string) => {
@@ -165,10 +171,12 @@ export function SearchSummary({ criteria, onEdit }: { criteria: BuyerSearchCrite
     criteria.minBedrooms ? tx(`${criteria.minBedrooms}+ bedrooms`, `${criteria.minBedrooms}+ dormitorios`) : '',
     criteria.minPrice || criteria.maxPrice
       ? [criteria.minPrice ? formatPrice(criteria.minPrice, locale) : '', criteria.maxPrice ? formatPrice(criteria.maxPrice, locale) : ''].filter(Boolean).join(' – ')
-      : '',
+      : maxBudget
+        ? tx(`Up to ${formatPrice(maxBudget, locale)}`, `Hasta ${formatPrice(maxBudget, locale)}`)
+        : '',
   ].filter(Boolean);
   return (
-    <SectionCard title={tx('Looking for', 'Busca')} action={<Button variant="ghost" size="sm" onClick={onEdit}>{tx('Change', 'Cambiar')}</Button>}>
+    <SectionCard title={tx('Looking for', 'Busca')} action={parts.length > 0 && <Button variant="ghost" size="sm" onClick={onEdit}>{tx('Change', 'Cambiar')}</Button>}>
       {parts.length ? (
         <p className="m-0 text-sm tabular-nums">{parts.join(' · ')}</p>
       ) : (

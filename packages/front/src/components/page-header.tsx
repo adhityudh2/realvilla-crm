@@ -12,7 +12,7 @@ export function PageHeader({ title, description, actions, className }: { title: 
         <h1 className="m-0">{title}</h1>
         {description != null && <p className="mt-1 mb-0 text-sm text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2 max-sm:[&>*:last-child]:ml-auto">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-sm:justify-end">{actions}</div>}
     </div>
   );
 }

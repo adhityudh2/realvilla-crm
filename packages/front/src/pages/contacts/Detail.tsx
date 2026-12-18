@@ -383,7 +383,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="flex min-w-0 flex-col gap-4">
               {c.visibility !== 'limited' && <NextStepCard object={object} recordId={c.id} recordName={name} />}
-              {object === 'buyer' && canRead('search') && <SearchSummary criteria={criteria} onEdit={() => setTab('search')} />}
+              {object === 'buyer' && canRead('search') && <SearchSummary criteria={criteria} maxBudget={(c as { maxBudget?: number | null }).maxBudget ?? null} onEdit={() => setTab('search')} />}
               {object === 'buyer' && c.visibility !== 'limited' && <TopMatches buyerId={c.id} onMore={() => setTab('search')} />}
               <RecentActivity object={object} c={c} onMore={() => setTab('activity')} />
             </div>
