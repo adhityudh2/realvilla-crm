@@ -177,7 +177,7 @@ export class DocusignProvider implements SignatureProvider {
       });
       if (!res.ok) {
         const text = await res.text().catch(() => '');
-        if (text.includes('consent_required')) throw new ProviderError('DocuSign needs the user to give consent to the app once (see Settings, Integrations).', res.status);
+        if (text.includes('consent_required')) throw new ProviderError('DocuSign needs the user to give consent to the app once (see Settings, Agency integrations).', res.status);
         throw new ProviderError(`Signing in to DocuSign failed (${res.status}): ${text.slice(0, 200)}`, res.status);
       }
       const t = (await res.json()) as { access_token: string; expires_in: number };

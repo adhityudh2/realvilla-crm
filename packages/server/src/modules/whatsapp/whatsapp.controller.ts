@@ -59,7 +59,7 @@ export class WhatsappController {
     res.send(data);
   }
 
-  /** Meta checks the address with the verify token shown in Settings, Integrations. */
+  /** Meta checks the address with the verify token shown in Settings, Agency integrations. */
   @Public()
   @Get('webhooks/whatsapp')
   verify(@Query('hub.mode') mode?: string, @Query('hub.verify_token') token?: string, @Query('hub.challenge') challenge?: string) {

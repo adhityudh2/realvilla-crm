@@ -1,5 +1,5 @@
 /**
- * Integrations the main admin switches on and manages in Settings, Integrations (brief: "Integrations included").
+ * Integrations the main admin switches on and manages in Settings, Agency integrations (brief: "Integrations included").
  * Keys and passwords given here are kept encrypted on the server and never sent back to the browser.
  */
 
@@ -28,6 +28,11 @@ export interface IntegrationDefinition {
   /** What the agency needs from the provider before it can be switched on. */
   needs: Label;
   fields: IntegrationField[];
+  /**
+   * agency: one setting for the whole agency. user_accounts: the agency's app, set up once, through which each
+   * person connects their own account with one button in Settings, My connections.
+   */
+  scope?: 'agency' | 'user_accounts';
 }
 
 export const PORTALS = [
@@ -137,10 +142,11 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
   },
   {
     key: 'google_calendar',
-    name: { en: 'Google Calendar', es: 'Google Calendar' },
+    scope: 'user_accounts',
+    name: { en: 'Google app for calendars', es: 'App de Google para calendarios' },
     description: {
-      en: 'Each person connects their own Google Calendar in their profile; appointments go both ways.',
-      es: 'Cada persona conecta su Google Calendar en su perfil; las citas van en los dos sentidos.',
+      en: 'Set up once for the agency. Then each person presses Connect in My connections and picks their Google account; appointments go both ways.',
+      es: 'Se configura una vez para la agencia. Después cada persona pulsa Conectar en Mis conexiones y elige su cuenta de Google; las citas van en los dos sentidos.',
     },
     needs: {
       en: 'An OAuth client (web application) in Google Cloud with the Calendar API switched on, and the return address shown here added to it. While the app is in testing, only the test users added in Google can connect.',
@@ -153,10 +159,11 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
   },
   {
     key: 'outlook_calendar',
-    name: { en: 'Outlook calendar', es: 'Calendario de Outlook' },
+    scope: 'user_accounts',
+    name: { en: 'Microsoft app for calendars', es: 'App de Microsoft para calendarios' },
     description: {
-      en: 'Each person connects their own Outlook or Microsoft 365 calendar in their profile; appointments go both ways.',
-      es: 'Cada persona conecta su calendario de Outlook o Microsoft 365 en su perfil; las citas van en los dos sentidos.',
+      en: 'Set up once for the agency. Then each person presses Connect in My connections and picks their Outlook or Microsoft 365 account; appointments go both ways.',
+      es: 'Se configura una vez para la agencia. Después cada persona pulsa Conectar en Mis conexiones y elige su cuenta de Outlook o Microsoft 365; las citas van en los dos sentidos.',
     },
     needs: {
       en: 'An app registration in Microsoft Entra with the delegated permissions Calendars.ReadWrite, User.Read and offline_access, a client secret, and the return address shown here added as a web redirect.',
@@ -187,7 +194,7 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
   },
 ];
 
-/** Where each key comes from and what to do after saving, shown in Settings, Integrations. */
+/** Where each key comes from and what to do after saving, shown in Settings, Agency integrations. */
 export const INTEGRATION_STEPS: Record<IntegrationKey, Label[]> = {
   portal_feeds: [
     { en: 'Tick the portals the agency works with and save. The CRM makes one private feed address for each, shown below under Feed addresses. No key from the portal is needed: the address is the key.', es: 'Marca los portales con los que trabaja la agencia y guarda. El CRM crea una dirección de feed privada para cada uno, abajo en Direcciones de los feeds. No hace falta ninguna clave del portal: la dirección es la clave.' },

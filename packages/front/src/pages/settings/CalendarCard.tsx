@@ -66,12 +66,12 @@ export function CalendarCard() {
             <p className="max-w-md text-sm text-muted-foreground">
               {manage
                 ? tx(
-                    'Google Calendar and Outlook first need the agency’s app keys in Settings, Integrations. After that, each person connects their own calendar here in one click.',
-                    'Google Calendar y Outlook necesitan antes las claves de la app de la agencia en Ajustes, Integraciones. Después, cada persona conecta aquí su propio calendario con un clic.',
+                    'Google Calendar and Outlook first need the agency’s app keys, set once in Settings, Agency integrations. After that, each person connects their own calendar here with one button.',
+                    'Google Calendar y Outlook necesitan antes las claves de la app de la agencia, que se ponen una vez en Ajustes, Integraciones de la agencia de la agencia. Después, cada persona conecta aquí su propio calendario con un botón.',
                   )
                 : tx(
-                    'An admin has to switch on Google Calendar or Outlook in Settings, Integrations first. Your appointments still show in the CRM calendar meanwhile.',
-                    'Un administrador tiene que activar antes Google Calendar u Outlook en Ajustes, Integraciones. Mientras tanto tus citas siguen en el calendario del CRM.',
+                    'Ask an admin to set up the Google or Microsoft app in Agency integrations. Then you connect your calendar here with one button. Your appointments still show in the CRM calendar meanwhile.',
+                    'Pide a un administrador que configure la app de Google o de Microsoft en Integraciones de la agencia. Después conectas aquí tu calendario con un botón. Mientras tanto tus citas siguen en el calendario del CRM.',
                   )}
             </p>
           </div>
@@ -80,7 +80,7 @@ export function CalendarCard() {
               <Button asChild>
                 <Link to="/settings/integrations">
                   <PlugIcon />
-                  {tx('Set up in Integrations', 'Configurar en Integraciones')}
+                  {tx('Set up in Agency integrations', 'Configurar en Integraciones de la agencia')}
                 </Link>
               </Button>
             )}
@@ -137,7 +137,9 @@ export function CalendarCard() {
                   </Button>
                 )}
                 {(!c || c.status === 'error') && data.available.includes(p) && (
-                  <Button size="sm" disabled={connect.isPending} onClick={() => connect.mutate(p)}>{tx('Connect', 'Conectar')}</Button>
+                  <Button size="sm" disabled={connect.isPending} onClick={() => connect.mutate(p)}>
+                    {tx(`Connect ${CALENDAR_PROVIDER_NAMES[p]}`, `Conectar ${CALENDAR_PROVIDER_NAMES[p]}`)}
+                  </Button>
                 )}
                 {c && (
                   <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" disabled={remove.isPending} onClick={() => remove.mutate(p)}>

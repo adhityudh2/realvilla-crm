@@ -477,7 +477,7 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
     if (n.type === 'whatsapp_message' && n.recordId) navigate(`/whatsapp?contact=${n.recordId}`);
     else if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
     else if (n.type.startsWith('lead')) navigate('/leads');
-    else if (n.type === 'calendar') navigate('/settings/profile?tab=calendars');
+    else if (n.type === 'calendar') navigate('/settings/connections');
   };
   const collapsed = sidebar.state === 'collapsed' && !sidebar.isMobile;
   return (

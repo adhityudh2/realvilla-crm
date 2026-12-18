@@ -182,7 +182,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
   /** An agent sends a new listing to buyers they chose (from the property's matches). Needs marketing consent. */
   async sendListingAlerts(auth: AuthState, propertyId: string, buyerIds: string[], meta: RequestMeta): Promise<WhatsappAlertResult[]> {
     const cfg = await this.config();
-    if (!cfg?.listingTemplate) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'New listing alerts are not set up in Settings, Integrations, WhatsApp Business.' });
+    if (!cfg?.listingTemplate) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'New listing alerts are not set up in Settings, Agency integrations, WhatsApp Business.' });
     const p = (await this.properties.get(auth, propertyId)) as unknown as Record<string, unknown>;
     const price = typeof p.price === 'number' ? new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(p.price) : '';
     const out: WhatsappAlertResult[] = [];
@@ -514,7 +514,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
   /** A free reply, allowed by WhatsApp only within 24 hours of the person's last message. */
   async reply(auth: AuthState, number: string, text: string, meta: RequestMeta): Promise<WhatsappChatMessageView> {
     const cfg = await this.config();
-    if (!cfg) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'WhatsApp Business is not switched on in Settings, Integrations.' });
+    if (!cfg) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'WhatsApp Business is not switched on in Settings, Agency integrations.' });
     const conv = await this.openConversation(auth, number, 'edit');
     if (!conv.replyUntil) {
       throw new BadRequestException({ code: 'WHATSAPP_WINDOW_CLOSED', message: 'More than 24 hours have passed since their last message, so WhatsApp only allows an approved template.' });
@@ -527,7 +527,7 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
   /** After 24 hours of silence, the approved template set in Settings opens the conversation again. */
   async followUp(auth: AuthState, number: string, meta: RequestMeta): Promise<WhatsappChatMessageView> {
     const cfg = await this.config();
-    if (!cfg?.followUpTemplate) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'No template to write again is set in Settings, Integrations, WhatsApp Business.' });
+    if (!cfg?.followUpTemplate) throw new BadRequestException({ code: 'INTEGRATION_OFF', message: 'No template to write again is set in Settings, Agency integrations, WhatsApp Business.' });
     const conv = await this.openConversation(auth, number, 'edit');
     const people = await this.contactsFor(conv.number);
     if (people.some((p) => p.row.whatsappOptOutAt)) throw new BadRequestException({ code: 'OPTED_OUT', message: 'This person asked for no more WhatsApp messages from the agency.' });
