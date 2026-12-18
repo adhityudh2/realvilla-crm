@@ -230,6 +230,34 @@ describe('Phase 2: buyers, owners and website leads', () => {
     expect(sent.body.whatsappUrl).toMatch(/^https:\/\/wa\.me\/34612345678\?text=/);
   });
 
+  it('keeps portal links through their whole life: status, collection, email send and gone listings', async () => {
+    const add = (url: string, extra: Record<string, unknown> = {}) => as('agent').post(`/api/contacts/buyers/${buyerId}/portal-links`, { url, ...extra }).expect(201);
+    const f = await add('https://www.fotocasa.es/es/comprar/vivienda/marbella/123456/d', { title: 'Ático en Marbella', price: 420000, location: 'Marbella' });
+    expect(f.body.portal).toBe('fotocasa');
+    const h = await add('https://www.habitaclia.com/comprar-piso-marbella-i500.htm');
+    expect(h.body.portal).toBe('habitaclia');
+    const other = await add('https://www.example-portal.es/anuncio/9');
+    expect(other.body.status).toBe('to_send');
+
+    const changed = await as('agent').patch(`/api/contacts/buyers/${buyerId}/portal-links/${f.body.id}`, { status: 'interested', notes: 'Le gusta la terraza' }).expect(200);
+    expect(changed.body).toMatchObject({ status: 'interested', notes: 'Le gusta la terraza' });
+
+    const col = await as('agent').post(`/api/contacts/buyers/${buyerId}/collections`, { name: 'Opciones Marbella, dic', linkIds: [h.body.id, other.body.id] }).expect(201);
+    await as('agent').patch(`/api/contacts/buyers/${buyerId}/portal-links/${other.body.id}`, { unavailable: true }).expect(200);
+    const sent = await as('agent').post(`/api/contacts/buyers/${buyerId}/portal-links/send`, { collectionId: col.body.id, channel: 'email', locale: 'es' }).expect(200);
+    expect(sent.body.count).toBe(1);
+    expect(sent.body.text).toContain('habitaclia.com');
+    expect(sent.body.text).not.toContain('example-portal');
+
+    const list = await as('agent').get(`/api/contacts/buyers/${buyerId}/portal-links`).expect(200);
+    const rows = (list.body.links ?? list.body) as { id: string; status: string; sentAt: string | null }[];
+    expect(rows.find((r) => r.id === h.body.id)).toMatchObject({ status: 'sent' });
+    expect(rows.find((r) => r.id === h.body.id)?.sentAt).toBeTruthy();
+    expect(rows.find((r) => r.id === other.body.id)).toMatchObject({ status: 'to_send' });
+    // Another agent's buyer stays closed.
+    await as('agent2').get(`/api/contacts/buyers/${buyerId}/portal-links`).expect(403);
+  });
+
   it('links owners to properties and keeps the shares at 100% or less', async () => {
     const o = await as('agent2').post('/api/contacts/owners', { values: { firstName: 'Pedro', email: 'pedro@example.com' } }).expect(201);
     await as('agent2').post(`/api/contacts/owners/${o.body.id}/properties`, { propertyId: villa.id, role: 'owner', sharePercent: 60 }).expect(201);

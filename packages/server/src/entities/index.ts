@@ -51,6 +51,7 @@ import type {
   EsignProvider,
   SignatureSigner,
   SignatureStatus,
+  WhatsappChatKind,
   WhatsappPurpose,
   CalendarProvider,
   SocialNetwork,
@@ -1026,6 +1027,37 @@ export class WhatsappMessage {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/**
+ * One message of a WhatsApp conversation, in or out. Once a number works through the Business API the phone app
+ * no longer shows its chats, so every message is kept here to be read and answered in the CRM.
+ */
+@Entity('whatsapp_chat_message')
+@Index('IDX_whatsapp_chat_number_at', ['number', 'at'])
+export class WhatsappChatMessage {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  /** The other person's number, digits only. */
+  @Column() number: string;
+  @Column({ type: 'varchar' }) direction: 'in' | 'out';
+  @Column({ type: 'varchar', default: 'text' }) kind: WhatsappChatKind;
+  @Column({ type: 'text', default: '' }) body: string;
+  @Column({ type: 'uuid', nullable: true }) mediaFileId: string | null;
+  @Column({ type: 'varchar', nullable: true }) mimeType: string | null;
+  @Column({ type: 'varchar', nullable: true }) fileName: string | null;
+  /** WhatsApp's own message ID; a message WhatsApp sends twice is kept once. */
+  @Index('IDX_whatsapp_chat_external', { unique: true, where: 'external_id IS NOT NULL' }) @Column({ type: 'varchar', nullable: true }) externalId: string | null;
+  /** received for messages in; sending, sent, delivered, read or failed for messages out. */
+  @Column({ type: 'varchar', default: 'received' }) status: string;
+  @Column({ type: 'text', nullable: true }) error: string | null;
+  @Column({ type: 'varchar', nullable: true }) objectKey: 'buyer' | 'owner' | null;
+  @Index('IDX_whatsapp_chat_record') @Column({ type: 'uuid', nullable: true }) recordId: string | null;
+  @Column({ type: 'varchar', nullable: true }) profileName: string | null;
+  @Column({ type: 'uuid', nullable: true }) sentById: string | null;
+  /** When someone in the agency opened a message that came in. */
+  @Column({ type: 'timestamptz', nullable: true }) readAt: Date | null;
+  @Column({ type: 'timestamptz' }) at: Date;
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+}
+
 /** A marketing picture (or carousel) published, or to be published, on Instagram or Facebook. */
 @Entity('social_post')
 @Index(['status', 'scheduledAt'])
@@ -1065,6 +1097,7 @@ export const ENTITIES = [
   RecordComment,
   SignatureRequest,
   WhatsappMessage,
+  WhatsappChatMessage,
   Role,
   User,
   Session,

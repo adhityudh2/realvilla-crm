@@ -279,6 +279,6 @@ export class IntegrationsService {
       this.active('meta'),
     ]);
     const calendars: CalendarProvider[] = [...(google ? (['google'] as const) : []), ...(outlook ? (['outlook'] as const) : [])];
-    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), calendars, socialPublishing: !!meta };
+    return { portals, esignature: !!esign, whatsappAlerts: !!wa && !!String(wa.config.newListingTemplate ?? '').trim(), whatsappInbox: !!wa, calendars, socialPublishing: !!meta };
   }
 }

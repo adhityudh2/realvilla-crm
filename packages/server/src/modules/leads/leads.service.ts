@@ -174,6 +174,52 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
     return this.summary(sub);
   }
 
+  /**
+   * Someone the CRM does not know wrote on WhatsApp: they become a new buyer lead, given out by the assignment
+   * rule like a website lead, and the agent (or the managers) hear about it.
+   */
+  async whatsappLead(number: string, profileName: string | null): Promise<{ objectKey: 'buyer'; id: string; responsibleUserId: string | null }> {
+    const agency = await this.settings.getAgency();
+    const phone = `+${number}`;
+    const record = await this.db.transaction(async (tx) => {
+      const first = await tx
+        .getRepository(PipelineStage)
+        .createQueryBuilder('s')
+        .innerJoin('s.pipeline', 'p')
+        .where('p.objectKey = :o AND s.isActive = true', { o: 'buyer' })
+        .orderBy('s.position')
+        .getOne();
+      const responsibleUserId = await this.assign(tx, agency, { property: null, municipality: null });
+      const { firstName, lastName } = splitName((profileName ?? '').trim());
+      const r = await this.contacts.insert(
+        'buyer',
+        {
+          stage: first?.key ?? 'new_lead',
+          firstName: firstName || phone,
+          lastName,
+          phone,
+          whatsapp: phone,
+          leadSource: 'whatsapp',
+          notes: '',
+          responsibleUserId,
+          firstContactAt: new Date().toISOString().slice(0, 10),
+        } as any,
+        null,
+        tx,
+      );
+      await this.contacts.addActivity(tx, 'buyer', r.id, 'created', null, '', { leadSource: 'whatsapp' });
+      return r;
+    });
+    const who = record.responsibleUserId ? [record.responsibleUserId] : await this.notifications.managers();
+    await this.notifications.notify(who, {
+      type: 'new_lead',
+      title: { en: `New lead: ${displayName(record)} (WhatsApp)`, es: `Nuevo lead: ${displayName(record)} (WhatsApp)` },
+      objectKey: 'buyer',
+      recordId: record.id,
+    });
+    return { objectKey: 'buyer', id: record.id, responsibleUserId: record.responsibleUserId };
+  }
+
   private summary(s: WebsiteSubmission) {
     return { submissionId: s.id, status: s.status, objectKey: s.objectKey, recordId: s.recordId };
   }

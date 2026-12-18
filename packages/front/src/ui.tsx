@@ -15,6 +15,7 @@ import {
   UserRound,
   UsersRound,
   type LucideIcon,
+  MessageCircle,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { toast as sonner } from 'sonner';
@@ -282,6 +283,7 @@ const ICONS: Record<string, LucideIcon> = {
   menu: Menu,
   bell: Bell,
   leads: Inbox,
+  whatsapp: MessageCircle,
   logout: LogOut,
 };
 export function Icon({ name, className }: { name: string; className?: string }) {

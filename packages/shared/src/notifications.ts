@@ -10,6 +10,7 @@ export const NOTIFICATION_GROUPS = [
     es: 'Contactos asignados o compartidos contigo',
     types: ['assigned', 'record_shared', 'ownership_review', 'advisor_assigned', 'advisor_update', 'collaborator_joined', 'collaboration_requested', 'collaboration_approved', 'collaboration_declined'],
   },
+  { key: 'whatsapp', en: 'WhatsApp messages from your clients', es: 'Mensajes de WhatsApp de tus clientes', types: ['whatsapp_message'] },
   { key: 'comments', en: 'Mentions and team comments', es: 'Menciones y comentarios del equipo', types: ['mention', 'comment'] },
   { key: 'tasks', en: 'Tasks', es: 'Tareas', types: ['task_assigned', 'task_done'] },
   { key: 'calendar', en: 'Appointments and visit reports', es: 'Citas e informes de visita', types: ['event', 'event_created', 'event_updated', 'event_cancelled', 'event_moved', 'viewing_report_due'] },

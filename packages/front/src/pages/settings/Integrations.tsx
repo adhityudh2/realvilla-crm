@@ -300,8 +300,8 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           <Extra
             title={tx('Replies and delivery', 'Respuestas y entregas')}
             description={tx(
-              'In the Meta app, under WhatsApp, Configuration, set this callback address and verify token, and subscribe to "messages". Replies then show on the contact’s timeline, and a reply of STOP or BAJA ends automatic messages to them.',
-              'En la app de Meta, en WhatsApp, Configuración, pon esta dirección de callback y este token de verificación, y suscríbete a "messages". Las respuestas aparecen en el historial del contacto, y quien responda STOP o BAJA deja de recibir mensajes automáticos.',
+              'In the Meta app, under WhatsApp, Configuration, set this callback address and verify token, and subscribe to "messages". Every message then shows in the CRM under WhatsApp, where the team reads and answers it, and on the contact’s timeline. A reply of STOP or BAJA ends automatic messages to them. Once the number is on the API, the WhatsApp app on the phone no longer opens it, so the CRM is where the chats live.',
+              'En la app de Meta, en WhatsApp, Configuración, pon esta dirección de callback y este token de verificación, y suscríbete a "messages". Así cada mensaje aparece en el CRM, en WhatsApp, donde el equipo lo lee y responde, y en el historial del contacto. Quien responda STOP o BAJA deja de recibir mensajes automáticos. Cuando el número pasa a la API, la app de WhatsApp del móvil ya no lo abre, así que las conversaciones están en el CRM.',
             )}
           >
             <CopyRow label={tx('Callback address', 'Dirección de callback')} value={view.info.webhookUrl} />

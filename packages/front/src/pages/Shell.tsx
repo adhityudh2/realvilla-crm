@@ -42,6 +42,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -53,6 +54,7 @@ import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/theme';
 import { api } from '../api';
+import { useIntegrationsAvailable } from '../integrations';
 import { ME_KEY, useSession } from '../auth';
 import { useI18n, agencyTimeZone, setAgencyPrefs } from '../i18n';
 import type { Locale } from '../types';
@@ -73,6 +75,8 @@ interface Area {
   internal?: boolean;
   /** Pressing G then this key opens the page. */
   key?: string;
+  /** Shown only while this integration is switched on. */
+  needs?: 'whatsappInbox';
 }
 interface AreaGroup {
   en: string;
@@ -96,6 +100,7 @@ const GROUPS: AreaGroup[] = [
       { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', object: 'buyer', key: 'b' },
       { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', object: 'owner', internal: true, key: 'o' },
       { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', internal: true, key: 'l' },
+      { to: '/whatsapp', icon: 'whatsapp', en: 'WhatsApp', es: 'WhatsApp', internal: true, key: 'w', needs: 'whatsappInbox' },
     ],
   },
   {
@@ -202,11 +207,18 @@ export function Shell() {
 function AppSidebar() {
   const { me, can } = useSession();
   const { tx } = useI18n();
+  const available = useIntegrationsAvailable();
+  const unread = useQuery({
+    queryKey: ['whatsapp-unread'],
+    queryFn: () => api.get<{ count: number }>('/whatsapp/unread'),
+    enabled: available.whatsappInbox && !!me && !me.role.isExternal,
+    refetchInterval: 60_000,
+  });
   const location = useLocation();
   const { setOpenMobile, isMobile, state } = useSidebar();
   useEffect(() => setOpenMobile(false), [location.pathname, setOpenMobile]);
   if (!me) return null;
-  const visible = (a: Area) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal);
+  const visible = (a: Area) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal) && (!a.needs || available[a.needs]);
   const isActive = (to: string) => (to === '/' ? location.pathname === '/' : location.pathname === to || location.pathname.startsWith(`${to}/`));
   const collapsed = state === 'collapsed' && !isMobile;
   return (
@@ -245,6 +257,9 @@ function AppSidebar() {
                           <span>{tx(a.en, a.es)}</span>
                         </NavLink>
                       </SidebarMenuButton>
+                      {a.to === '/whatsapp' && (unread.data?.count ?? 0) > 0 && (
+                        <SidebarMenuBadge className="rounded-full bg-emerald-600 px-1.5 text-[11px] text-white tabular-nums">{unread.data!.count}</SidebarMenuBadge>
+                      )}
                     </SidebarMenuItem>
                   ))}
                 </SidebarMenu>
@@ -459,7 +474,8 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
   const go = (n: NotificationItem) => {
     if (!n.readAt) read.mutate(n.id);
     setOpen(false);
-    if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
+    if (n.type === 'whatsapp_message' && n.recordId) navigate(`/whatsapp?contact=${n.recordId}`);
+    else if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
     else if (n.type.startsWith('lead')) navigate('/leads');
     else if (n.type === 'calendar') navigate('/settings/profile?tab=calendars');
   };

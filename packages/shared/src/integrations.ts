@@ -113,8 +113,8 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
     key: 'whatsapp',
     name: { en: 'WhatsApp Business', es: 'WhatsApp Business' },
     description: {
-      en: 'Viewing reminders and new listing alerts through the official WhatsApp Business API, with replies and opt-outs on the contact’s timeline. Click-to-chat works without it.',
-      es: 'Recordatorios de visita y avisos de nuevo inmueble por la API oficial de WhatsApp Business, con las respuestas y las bajas en el historial del contacto. El chat con un clic funciona sin ella.',
+      en: 'Every WhatsApp conversation with the agency number, read and answered in the CRM under WhatsApp, plus viewing reminders and new listing alerts through the official WhatsApp Business API. A message from an unknown number becomes a new buyer lead. Click-to-chat works without it.',
+      es: 'Todas las conversaciones de WhatsApp con el número de la agencia, leídas y respondidas en el CRM en WhatsApp, además de recordatorios de visita y avisos de nuevo inmueble por la API oficial de WhatsApp Business. Un mensaje de un número desconocido crea un lead de comprador. El chat con un clic funciona sin ella.',
     },
     needs: {
       en: 'A WhatsApp Business account in Meta Business, the phone number ID, a permanent access token, the app secret and approved message templates. Viewing reminder: {{1}} name, {{2}} date and time, {{3}} place. New listing: {{1}} name, {{2}} the home, {{3}} price, {{4}} link.',
@@ -128,6 +128,12 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
       { key: 'reminderHours', label: { en: 'Hours before the viewing', es: 'Horas antes de la visita' }, kind: 'text', help: { en: 'For example 24', es: 'Por ejemplo 24' } },
       { key: 'newListingTemplate', label: { en: 'Template for new listing alerts', es: 'Plantilla del aviso de nuevo inmueble' }, kind: 'text', help: { en: 'Empty: no alerts', es: 'Vacío: sin avisos' } },
       { key: 'templateLanguage', label: { en: 'Template language code', es: 'Código de idioma de las plantillas' }, kind: 'text', required: true, help: { en: 'For example es or en', es: 'Por ejemplo es o en' } },
+      {
+        key: 'followUpTemplate',
+        label: { en: 'Template to write again after 24 hours', es: 'Plantilla para volver a escribir pasadas 24 horas' },
+        kind: 'text',
+        help: { en: '{{1}} the person’s name. Empty: after 24 hours of silence the inbox can only wait for them to write', es: '{{1}} el nombre de la persona. Vacío: pasadas 24 horas sin mensajes, el buzón solo puede esperar a que escriban' },
+      },
     ],
   },
   {
@@ -218,6 +224,8 @@ export interface IntegrationsAvailable {
   portals: string[];
   esignature: boolean;
   whatsappAlerts: boolean;
+  /** The WhatsApp inbox: conversations read and answered in the CRM. */
+  whatsappInbox: boolean;
   /** The calendar services each person can connect in their profile. */
   calendars: CalendarProvider[];
   /** Instagram and Facebook publishing from the marketing library. */
@@ -280,6 +288,41 @@ export interface WhatsappAlertResult {
   name: string;
   /** sent, or why it was not sent. */
   result: 'sent' | 'no_number' | 'no_consent' | 'opted_out' | 'already_sent' | 'no_access' | 'failed';
+}
+
+/** WhatsApp lets a business write freely only within 24 hours of the person's last message; after that, only approved templates. */
+export const WHATSAPP_WINDOW_HOURS = 24;
+export type WhatsappChatKind = 'text' | 'image' | 'audio' | 'video' | 'document' | 'sticker' | 'location' | 'contacts' | 'template' | 'reaction' | 'other';
+export interface WhatsappChatMessageView {
+  id: string;
+  direction: 'in' | 'out';
+  kind: WhatsappChatKind;
+  body: string;
+  /** A photo, voice note, video or file kept in the CRM. */
+  hasFile: boolean;
+  mimeType: string | null;
+  fileName: string | null;
+  /** received, sending, sent, delivered, read or failed. */
+  status: string;
+  error: string | null;
+  sentById: string | null;
+  at: string;
+}
+export interface WhatsappConversationView {
+  number: string;
+  /** The name WhatsApp gives for the person, from their profile. */
+  profileName: string | null;
+  contact: { objectKey: 'buyer' | 'owner'; id: string; name: string; responsibleUserId: string | null } | null;
+  lastMessage: { direction: 'in' | 'out'; kind: WhatsappChatKind; body: string; at: string };
+  unread: number;
+  /** Until when a free reply can be sent; null when the person has not written in the last 24 hours. */
+  replyUntil: string | null;
+}
+export interface WhatsappThreadView {
+  conversation: WhatsappConversationView;
+  messages: WhatsappChatMessageView[];
+  /** Whether a template to restart the conversation is set in Settings. */
+  canFollowUp: boolean;
 }
 
 // ---------- document templates ----------

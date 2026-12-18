@@ -69,6 +69,19 @@ async function fillDemo() {
     const b = await tryCall(who, 'POST', '/contacts/buyers', { values, allowDuplicate: true });
     if (b) buyerIds[values.firstName] = b.id;
   }
+  // Listings Ana's agent found on other portals, two of them grouped to send together.
+  if (buyerIds.Ana) {
+    const links = [];
+    for (const l of [
+      { url: 'https://www.idealista.com/inmueble/100200300/', title: 'Piso de 3 dormitorios en Adeje', price: 395000, location: 'Adeje' },
+      { url: 'https://www.fotocasa.es/es/comprar/vivienda/arona/400500/d', title: 'Dúplex con terraza', price: 410000, location: 'Arona', status: 'interested' },
+      { url: 'https://www.habitaclia.com/comprar-piso-los_cristianos-i700800.htm', title: 'Piso cerca de la playa', price: 365000, location: 'Los Cristianos' },
+    ]) {
+      const row = await tryCall('agent', 'POST', `/contacts/buyers/${buyerIds.Ana}/portal-links`, l);
+      if (row) links.push(row.id);
+    }
+    if (links.length > 1) await tryCall('agent', 'POST', `/contacts/buyers/${buyerIds.Ana}/collections`, { name: 'Opciones en el sur, dic', linkIds: links.slice(0, 2) });
+  }
   // Two buyers agreed to see the agency's mortgage advisor, so the advisor's home has something in it.
   if (users.advisor) {
     for (const [who, name, status] of [['agent', 'Ana', 'in_study'], ['agent2', 'Bruno', 'pre_approved']]) {
@@ -187,6 +200,27 @@ async function fillDemo() {
     config: { phoneNumberId: 'demo-placeholder', templateLanguage: 'es', newListingTemplate: 'nuevo_inmueble' },
     secrets: { accessToken: 'demo-placeholder', appSecret: 'demo-placeholder' },
   });
+  // A few made-up WhatsApp messages, signed like Meta signs them, so the inbox has conversations to show.
+  {
+    const { createHmac } = await import('node:crypto');
+    const now = Math.floor(Date.now() / 1000);
+    const msg = (from, name, id, ago, text) => ({
+      contacts: [{ wa_id: from, profile: { name } }],
+      messages: [{ from, id, timestamp: String(now - ago), type: 'text', text: { body: text } }],
+    });
+    const chats = [
+      msg('34600111201', 'Ana', 'wamid.demo-1', 5400, 'Hola, he visto el ático de Los Cristianos. ¿Sigue disponible?'),
+      msg('34600111201', 'Ana', 'wamid.demo-2', 5300, '¿Se podría ver este sábado por la mañana?'),
+      msg('34600111203', 'Sofía', 'wamid.demo-3', 90000, 'Gracias por las opciones, las miro con calma.'),
+      msg('34611222333', 'Lucía Gómez', 'wamid.demo-4', 600, 'Buenas, busco un piso de 2 habitaciones en Adeje para alquilar.'),
+    ];
+    for (const value of chats) {
+      const raw = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', ...value } }] }] });
+      const sig = `sha256=${createHmac('sha256', 'demo-placeholder').update(raw).digest('hex')}`;
+      const res = await fetch(API + '/webhooks/whatsapp', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': sig }, body: raw });
+      if (!res.ok) console.warn(`  skipped: WhatsApp message ${res.status}`);
+    }
+  }
   // Both calendars switched on with placeholder keys, only to show the profile card. Nobody connects in the demo.
   await tryCall('admin', 'PUT', '/integrations/google_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
   await tryCall('admin', 'PUT', '/integrations/outlook_calendar', { enabled: true, config: { clientId: 'demo-placeholder' }, secrets: { clientSecret: 'demo-placeholder' } });
@@ -306,6 +340,7 @@ async function shoot(data) {
   await run('manager', 'tasks-team', '/tasks?view=open&assignee=all');
   if (data.buyerIds.Ana) {
     await run('agent', 'buyer-matches', `/buyers/${data.buyerIds.Ana}?tab=matches`);
+    await run('agent', 'buyer-portal-links', `/buyers/${data.buyerIds.Ana}?tab=search`, { full: true });
     await run('agent', 'buyer-tasks-appointments', `/buyers/${data.buyerIds.Ana}?tab=activity`, { full: true });
   }
   if (firstProperty) {
@@ -380,6 +415,8 @@ async function shoot(data) {
   }
   // Phase 7: integrations and document templates.
   await run('admin', 'settings-integrations', '/settings/integrations', { full: true });
+  await run('agent', 'whatsapp-inbox', '/whatsapp?n=34600111201');
+  await run('admin', 'whatsapp-inbox-new-lead', '/whatsapp?n=34611222333');
   await run('admin', 'settings-document-templates', '/settings/document-templates', { full: true });
   await run('admin', 'document-template-editor', '/settings/document-templates', {
     action: async (page) => page.locator('table tbody tr').first().click(),
