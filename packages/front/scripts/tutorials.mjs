@@ -385,10 +385,10 @@ function tutorials(d) {
     });
     await h.soft('history', async () => {
       await h.click(h.tab('Activity'), 1600);
-      const heading = h.page.getByRole('heading', { name: 'Version history' });
+      const heading = h.page.getByText('Version history', { exact: true }).first();
       await heading.scrollIntoViewIfNeeded();
       await h.point(heading, 600);
-      await h.say('Version history lists every saved change, with the fields it touched.', 3400);
+      await h.say('Version history lists every saved change, with what it changed from and to.', 3400);
       await h.click(h.page.getByRole('button', { name: /Edited/ }).first(), 1500);
       await h.say('Open one to see each field before and after.', 3000);
       await h.click(h.button('Put back the earlier values').first(), 1500);
@@ -508,7 +508,11 @@ function tutorials(d) {
     await h.say('On a phone the menu folds away.', 2600);
     await h.soft('menu', async () => {
       await h.click(h.page.locator('[data-sidebar="trigger"]'), 1500);
-      await h.page.keyboard.press('Escape');
+      await h.say('Tap outside the menu to fold it away again.', 2200);
+      // Tap the dimmed area to the right of the menu, which closes it as a finger would.
+      const vp = h.page.viewportSize();
+      await h.page.mouse.click(vp.width - 20, Math.round(vp.height / 2));
+      await h.page.locator('[data-sidebar="sidebar"][data-mobile="true"]').waitFor({ state: 'hidden', timeout: 4000 }).catch(() => h.page.keyboard.press('Escape'));
       await h.wait(800);
     });
     await h.soft('open and back', async () => {
