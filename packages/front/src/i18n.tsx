@@ -20,7 +20,8 @@ const STORAGE_KEY = 'rv_locale';
 const initial = (): Locale => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved === 'en' || saved === 'es') return saved;
-  return navigator.language.toLowerCase().startsWith('en') ? 'en' : 'es';
+  // The agency works in Spanish; English is a choice each person makes in their profile menu.
+  return 'es';
 };
 
 const ERRORS_ES: Record<string, string> = {
@@ -83,6 +84,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       errorText: (e) => {
         if (e instanceof ApiError) {
           if (e.status === 429) return tx('Too many attempts. Wait a minute.', ERRORS_ES.THROTTLED);
+          if (e.code === 'UNAVAILABLE') return tx('The server is not responding right now. Try again in a moment.', 'El servidor no responde ahora mismo. Inténtalo de nuevo en un momento.');
+          if (e.code === 'BAD_RESPONSE') return tx('The server sent an unexpected answer. Try again.', 'El servidor ha enviado una respuesta inesperada. Inténtalo de nuevo.');
           if (locale === 'es' && ERRORS_ES[e.code]) return ERRORS_ES[e.code];
           return e.message;
         }

@@ -1,23 +1,93 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  BarChart3,
+  Bell,
+  Building2,
+  CalendarDays,
+  FileText,
+  Handshake,
+  Home,
+  Inbox,
+  ListChecks,
+  LogOut,
+  Megaphone,
+  Menu,
+  Settings,
+  UserRound,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react';
+import { type ReactNode } from 'react';
+import { toast as sonner } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Toaster } from '@/components/ui/sonner';
+import { cn } from '@/lib/utils';
 import { useI18n } from './i18n';
 
-const LETTERS = ['r', 'e', 'a', 'l', 'v', 'i', 'l', 'l', 'a'];
-const DARK = new Set(['a', 'v', 'i']);
+/**
+ * The REALVILLA wordmark, as on the website: "REAL" in gold, "VILLA" in the text colour
+ * (black on light backgrounds, white on dark ones). Letters come from the website's own files and are drawn
+ * as masks, so their colour is set here and never taken from the file.
+ */
+const WORD: { l: string; w: number; gold: boolean }[] = [
+  { l: 'r', w: 1.06, gold: true },
+  { l: 'e', w: 0.88, gold: true },
+  { l: 'a', w: 1.05, gold: true },
+  { l: 'l', w: 0.9, gold: true },
+  { l: 'v', w: 1.05, gold: false },
+  { l: 'i', w: 0.51, gold: false },
+  { l: 'l', w: 0.9, gold: false },
+  { l: 'l', w: 0.9, gold: false },
+  { l: 'a', w: 1.05, gold: false },
+];
 
-/** The REALVILLA wordmark, built from the website's letter files. */
-export function Logo({ height = 18, light = false }: { height?: number; light?: boolean }) {
+export function Logo({ height = 18, light, className }: { height?: number; light?: boolean; className?: string }) {
   return (
-    <span className={`logo${light ? ' light' : ''}`} style={{ ['--logo-h' as string]: `${height}px` }} aria-label="REALVILLA" role="img">
-      {LETTERS.map((l, i) => (
-        <img key={i} src={`/letters/${l}.svg`} alt="" className={DARK.has(l) ? 'dark-letter' : undefined} />
+    <span
+      className={cn('inline-flex items-end gap-px', light ? 'text-white' : 'text-foreground', className)}
+      style={{ height }}
+      role="img"
+      aria-label="REALVILLA"
+    >
+      {WORD.map((x, i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          style={{
+            width: height * x.w,
+            height,
+            backgroundColor: x.gold ? 'var(--gold-letter)' : 'currentColor',
+            WebkitMask: `url(/letters/${x.l}.svg) center / 100% 100% no-repeat`,
+            mask: `url(/letters/${x.l}.svg) center / 100% 100% no-repeat`,
+          }}
+        />
       ))}
     </span>
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** The round "R" house mark, for small spaces such as the collapsed sidebar. */
+export function LogoMark({ size = 24, className }: { size?: number; className?: string }) {
   return (
-    <label className="field">
+    <span
+      role="img"
+      aria-label="REALVILLA"
+      className={cn('inline-block shrink-0', className)}
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: 'var(--gold)',
+        WebkitMask: 'url(/icons/mark-white.png) center / contain no-repeat',
+        mask: 'url(/icons/mark-white.png) center / contain no-repeat',
+      }}
+    />
+  );
+}
+
+export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={cn('field', className)}>
       <span>{label}</span>
       {children}
       {hint && <small>{hint}</small>}
@@ -31,7 +101,7 @@ export function ErrorAlert({ error }: { error: unknown }) {
   return <div className="alert error" role="alert">{errorText(error)}</div>;
 }
 
-export function Avatar({ name, color, size = 32 }: { name: string; color?: string; size?: number }) {
+export function Avatar({ name, color, size = 32, className }: { name: string; color?: string; size?: number; className?: string }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
@@ -39,63 +109,81 @@ export function Avatar({ name, color, size = 32 }: { name: string; color?: strin
     .map((p) => p[0]!.toUpperCase())
     .join('');
   return (
-    <span className="avatar" style={{ background: color || '#8a7a55', width: size, height: size }}>
+    <span
+      className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white', className)}
+      style={{ background: color || '#8a7a55', width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.38)) }}
+    >
       {initials || '?'}
     </span>
   );
 }
 
-export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
-  const { tx } = useI18n();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+/**
+ * A dialog (shadcn Dialog): focus stays inside, Esc closes, focus returns to the button that opened it.
+ * The header and the footer stay in view while the body scrolls, so the main button is never below the fold.
+ */
+export function Modal({
+  title,
+  description,
+  onClose,
+  children,
+  footer,
+  wide,
+}: {
+  title: string;
+  description?: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer?: ReactNode;
+  wide?: boolean;
+}) {
   return (
-    <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
-        <div className="modal-head">
-          <h2>{title}</h2>
-          <button className="btn ghost small" onClick={onClose} aria-label={tx('Close', 'Cerrar')}>✕</button>
-        </div>
-        <div className="modal-body">{children}</div>
-        {footer && <div className="modal-foot">{footer}</div>}
-      </div>
-    </div>
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        className={cn(
+          'modal flex max-h-[min(92dvh,900px)] flex-col gap-0 overflow-hidden bg-card p-0',
+          wide ? 'sm:max-w-3xl' : 'sm:max-w-lg',
+          'max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none',
+        )}
+        onOpenAutoFocus={(e) => {
+          // Focus the first field rather than the close button.
+          const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('input:not([type=hidden]),select,textarea');
+          if (el) {
+            e.preventDefault();
+            el.focus();
+          }
+        }}
+      >
+        <DialogHeader className="border-b px-5 pt-5 pb-4 pr-12 text-left">
+          <DialogTitle className="font-display text-lg">{title}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : <DialogDescription className="sr-only">{title}</DialogDescription>}
+        </DialogHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        {footer && <DialogFooter className="flex-row flex-wrap justify-end gap-2 border-t bg-muted/40 px-5 py-3">{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   );
 }
 
-type ToastState = { text: string; error?: boolean } | null;
-const ToastCtx = createContext<(text: string, error?: boolean) => void>(() => {});
-
+/** Toasts (shadcn Sonner). */
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<ToastState>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const show = useCallback((text: string, error = false) => {
-    window.clearTimeout(timer.current);
-    setToast({ text, error });
-    timer.current = window.setTimeout(() => setToast(null), 3200);
-  }, []);
   return (
-    <ToastCtx.Provider value={show}>
+    <>
       {children}
-      {toast && <div className={`toast${toast.error ? ' error' : ''}`} role="status">{toast.text}</div>}
-    </ToastCtx.Provider>
+      <Toaster position="bottom-center" richColors closeButton />
+    </>
   );
 }
-export const useToast = () => useContext(ToastCtx);
+const show = (text: string, error = false) => (error ? sonner.error(text, { duration: 6000 }) : sonner.success(text));
+export const useToast = () => show;
 
 export function LangSwitch({ className }: { className?: string }) {
   const { locale, setLocale } = useI18n();
   return (
-    <div className={`row ${className ?? ''}`} style={{ gap: 2 }}>
-      {(['es', 'en'] as const).map((l) => (
-        <button key={l} className={`btn small ${locale === l ? '' : 'ghost'}`} onClick={() => setLocale(l)} aria-pressed={locale === l}>
-          {l.toUpperCase()}
-        </button>
-      ))}
-    </div>
+    <ToggleGroup type="single" variant="outline" size="sm" value={locale} onValueChange={(v) => v && setLocale(v as 'es' | 'en')} className={className}>
+      <ToggleGroupItem value="es" aria-label="Español">ES</ToggleGroupItem>
+      <ToggleGroupItem value="en" aria-label="English">EN</ToggleGroupItem>
+    </ToggleGroup>
   );
 }
 
@@ -114,32 +202,33 @@ export const STAGE_COLOR_HEX: Record<string, string> = {
   pink: '#cf4f93',
 };
 
-export function Loading() {
+export function Loading({ className }: { className?: string }) {
   const { tx } = useI18n();
-  return <div className="empty">{tx('Loading…', 'Cargando…')}</div>;
+  return (
+    <div className={cn('flex items-center justify-center gap-2 py-10 text-muted-foreground', className)} role="status">
+      <Spinner /> {tx('Loading…', 'Cargando…')}
+    </div>
+  );
 }
 
-const paths: Record<string, string> = {
-  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
-  home: 'M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
-  buyers: 'M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 21c0-4 4-6 8-6s8 2 8 6',
-  owners: 'M12 3 3 9v12h18V9zM9 21v-6h6v6',
-  properties: 'M4 21V8l8-5 8 5v13M9 21v-5h6v5M9 10h.01M15 10h.01',
-  deals: 'M4 7h16v12H4zM9 7V5h6v2M4 12h16',
-  calendar: 'M4 6h16v15H4zM8 3v5M16 3v5M4 11h16',
-  tasks: 'M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2',
-  documents: 'M6 3h9l4 4v14H6zM14 3v5h5',
-  marketing: 'M3 11v2l13 5V6zM16 9a3 3 0 0 1 0 6M6 14l1 5h3l-1-4',
-  settings: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1A2 2 0 1 1 7 5.4l.1.1A1.6 1.6 0 0 0 9.8 4.4V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1.3z',
-  menu: 'M4 6h16M4 12h16M4 18h16',
-  bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
-  leads: 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5',
-  logout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10',
+const ICONS: Record<string, LucideIcon> = {
+  chart: BarChart3,
+  home: Home,
+  buyers: UsersRound,
+  owners: UserRound,
+  properties: Building2,
+  deals: Handshake,
+  calendar: CalendarDays,
+  tasks: ListChecks,
+  documents: FileText,
+  marketing: Megaphone,
+  settings: Settings,
+  menu: Menu,
+  bell: Bell,
+  leads: Inbox,
+  logout: LogOut,
 };
-export function Icon({ name }: { name: keyof typeof paths | string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={paths[name] ?? ''} />
-    </svg>
-  );
+export function Icon({ name, className }: { name: string; className?: string }) {
+  const C = ICONS[name];
+  return C ? <C className={cn('size-[18px] shrink-0', className)} aria-hidden="true" strokeWidth={1.8} /> : null;
 }

@@ -21,7 +21,16 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: any = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // A proxy or gateway page (HTML) instead of the API's JSON: report it as a plain error, never as a parse crash.
+      if (!res.ok) throw new ApiError(res.status, 'UNAVAILABLE', res.status >= 500 ? 'SERVER_UNAVAILABLE' : res.statusText);
+      throw new ApiError(res.status, 'BAD_RESPONSE', 'BAD_RESPONSE');
+    }
+  }
   if (!res.ok) {
     const message = Array.isArray(data?.message) ? data.message.join(' ') : (data?.message ?? res.statusText);
     throw new ApiError(res.status, data?.code ?? 'ERROR', message);

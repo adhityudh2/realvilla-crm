@@ -1,113 +1,370 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ObjectKey } from '@realvilla/shared';
-import { useEffect, useState } from 'react';
+import {
+  BellIcon,
+  CheckCheckIcon,
+  ChevronsUpDownIcon,
+  DownloadIcon,
+  LanguagesIcon,
+  LogOutIcon,
+  MoonIcon,
+  SettingsIcon,
+  UserRoundIcon,
+} from 'lucide-react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Separator } from '@/components/ui/separator';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from '@/components/ui/sidebar';
+import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
+import { useTheme } from '@/theme';
 import { api } from '../api';
 import { ME_KEY, useSession } from '../auth';
 import { useI18n } from '../i18n';
-import { Avatar, Icon, Logo } from '../ui';
+import type { Locale } from '../types';
+import { Avatar, Icon, Loading, Logo, LogoMark, useToast } from '../ui';
 import { AdvisorHome } from './reports/AdvisorHome';
 import { MyDayPanel } from './work/MyDay';
 
-/** Areas of the CRM. Areas that later phases build are shown but not yet clickable. */
 interface Area {
   to: string;
   icon: string;
   en: string;
   es: string;
-  ready: boolean;
   object?: ObjectKey;
   /** Shown to the agency's own staff only, never to outside partners such as the financial advisor. */
   internal?: boolean;
-  phase?: number;
+}
+interface AreaGroup {
+  en: string;
+  es: string;
+  areas: Area[];
 }
 
-const AREAS: Area[] = [
-  { to: '/', icon: 'home', en: 'Home', es: 'Inicio', ready: true },
-  { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', ready: true, internal: true },
-  { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', ready: true, object: 'buyer' },
-  { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', ready: true, object: 'owner', internal: true },
-  { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', ready: true, internal: true },
-  { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', ready: true, object: 'property', internal: true },
-  { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', ready: true, object: 'deal', internal: true },
-  { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', ready: true, object: 'event', internal: true },
-  { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', ready: true, object: 'task', internal: true },
-  { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', ready: true, object: 'document', internal: true },
-  { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', ready: true, object: 'template', internal: true },
+const GROUPS: AreaGroup[] = [
+  {
+    en: 'Overview',
+    es: 'General',
+    areas: [
+      { to: '/', icon: 'home', en: 'Home', es: 'Inicio' },
+      { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', internal: true },
+    ],
+  },
+  {
+    en: 'Contacts',
+    es: 'Contactos',
+    areas: [
+      { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', object: 'buyer' },
+      { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', object: 'owner', internal: true },
+      { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', internal: true },
+    ],
+  },
+  {
+    en: 'Business',
+    es: 'Negocio',
+    areas: [
+      { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', object: 'property', internal: true },
+      { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', object: 'deal', internal: true },
+      { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', object: 'template', internal: true },
+    ],
+  },
+  {
+    en: 'Work',
+    es: 'Trabajo',
+    areas: [
+      { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', object: 'event', internal: true },
+      { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', object: 'task', internal: true },
+      { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', object: 'document', internal: true },
+    ],
+  },
 ];
 
+const SIDEBAR_KEY = 'rv-sidebar-open';
+
 export function Shell() {
-  const { me, can } = useSession();
-  const { tx, pick } = useI18n();
-  const [open, setOpen] = useState(false);
+  const { me } = useSession();
+  const { tx } = useI18n();
   const location = useLocation();
+  const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'false');
+  if (!me) return null;
+  return (
+    <SidebarProvider
+      open={open}
+      onOpenChange={(o) => {
+        localStorage.setItem(SIDEBAR_KEY, String(o));
+        setOpen(o);
+      }}
+    >
+      <AppSidebar />
+      <SidebarInset className="min-w-0">
+        <header className="app-header sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/70 md:px-4">
+          <SidebarTrigger className="-ml-1" aria-label={tx('Show or hide the menu', 'Mostrar u ocultar el menú')} />
+          <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4 md:hidden" />
+          <Link to="/" className="md:hidden" aria-label="REALVILLA">
+            <Logo height={13} />
+          </Link>
+          <div className="ml-auto flex items-center gap-1 md:hidden">
+            <NotificationBell />
+          </div>
+        </header>
+        {me.mustSetUpTwoFactor && location.pathname !== '/settings/profile' && (
+          <div className="alert warn mx-4 mt-4 md:mx-8">
+            {tx('Your role requires two-step sign-in. ', 'Tu rol exige la verificación en dos pasos. ')}
+            <Link to="/settings/profile" className="font-semibold underline">{tx('Turn it on now', 'Actívala ahora')}</Link>
+          </div>
+        )}
+        <Suspense fallback={<Loading />}>
+          <Outlet />
+        </Suspense>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+function AppSidebar() {
+  const { me, can } = useSession();
+  const { tx } = useI18n();
+  const location = useLocation();
+  const { setOpenMobile, isMobile, state } = useSidebar();
+  useEffect(() => setOpenMobile(false), [location.pathname, setOpenMobile]);
+  if (!me) return null;
+  const visible = (a: Area) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal);
+  const isActive = (to: string) => (to === '/' ? location.pathname === '/' : location.pathname === to || location.pathname.startsWith(`${to}/`));
+  const collapsed = state === 'collapsed' && !isMobile;
+  return (
+    <Sidebar collapsible="icon" variant="sidebar" className="border-r-0">
+      <SidebarHeader className="pt-4">
+        <Link to="/" className={cn('flex flex-col gap-1 rounded-md px-2 py-1 no-underline', collapsed && 'items-center px-0')} aria-label="REALVILLA CRM">
+          {collapsed ? (
+            <LogoMark size={26} />
+          ) : (
+            <>
+              <Logo height={16} light />
+              <span className="text-[10px] font-bold tracking-[0.28em] text-sidebar-primary">CRM</span>
+            </>
+          )}
+        </Link>
+      </SidebarHeader>
+      <SidebarContent className="no-scrollbar">
+        {GROUPS.map((g) => {
+          const areas = g.areas.filter(visible);
+          if (!areas.length) return null;
+          return (
+            <SidebarGroup key={g.en} className="py-1">
+              <SidebarGroupLabel className="text-[11px] tracking-[0.12em] text-sidebar-muted uppercase">{tx(g.en, g.es)}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {areas.map((a) => (
+                    <SidebarMenuItem key={a.to}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={isActive(a.to)}
+                        tooltip={tx(a.en, a.es)}
+                        className="h-9 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:shadow-[inset_2px_0_0_var(--sidebar-primary)] [&>svg]:size-[18px] data-[active=true]:[&>svg]:text-sidebar-primary"
+                      >
+                        <NavLink to={a.to} end={a.to === '/'}>
+                          <Icon name={a.icon} />
+                          <span>{tx(a.en, a.es)}</span>
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
+      </SidebarContent>
+      <SidebarFooter className="border-t border-sidebar-border pb-3">
+        <div className={cn('flex items-center gap-1', collapsed && 'flex-col-reverse')}>
+          <div className="min-w-0 flex-1">
+            <UserMenu />
+          </div>
+          <div className="hidden md:block">
+            <NotificationBell inSidebar />
+          </div>
+        </div>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+/** Captures the browser's install prompt so the profile menu can offer "Install app". */
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+let installEvent: InstallEvent | null = null;
+const installListeners = new Set<() => void>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvent = e as InstallEvent;
+    installListeners.forEach((f) => f());
+  });
+  window.addEventListener('appinstalled', () => {
+    installEvent = null;
+    installListeners.forEach((f) => f());
+  });
+}
+function useInstallPrompt() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    installListeners.add(f);
+    return () => void installListeners.delete(f);
+  }, []);
+  return installEvent;
+}
+
+/** Profile menu at the foot of the sidebar: language, dark mode, settings, install, sign out. */
+function UserMenu() {
+  const { me, refresh } = useSession();
+  const { tx, pick, locale, setLocale } = useI18n();
+  const { resolved, setMode } = useTheme();
+  const { isMobile, state } = useSidebar();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  useEffect(() => setOpen(false), [location.pathname]);
+  const toast = useToast();
+  const install = useInstallPrompt();
+  const saveLocale = useMutation({
+    mutationFn: (l: Locale) => api.patch('/me', { locale: l }),
+    onSuccess: () => refresh(),
+    onError: () => toast(tx('Could not save your language.', 'No se ha podido guardar el idioma.'), true),
+  });
   const logout = useMutation({
     mutationFn: () => api.post('/auth/logout'),
-    onSettled: async () => {
-      qc.clear();
-      await qc.invalidateQueries({ queryKey: ME_KEY });
+    onSettled: () => {
+      // Clear the session first so nothing renders with an empty user (audit B6), then go to sign in.
+      qc.setQueryData(ME_KEY, null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== ME_KEY[0] });
       navigate('/login', { replace: true });
     },
   });
   if (!me) return null;
   const name = `${me.user.firstName} ${me.user.lastName}`.trim();
+  const changeLocale = (l: string) => {
+    if (l !== 'es' && l !== 'en') return;
+    setLocale(l);
+    saveLocale.mutate(l);
+  };
   return (
-    <div className={`shell${open ? ' nav-open' : ''}`}>
-      <aside className="sidebar" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-        <Link to="/" className="brand" style={{ textDecoration: 'none' }}>
-          <Logo height={17} light />
-          <small>CRM</small>
-        </Link>
-        {AREAS.filter((a) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal)).map((a) =>
-          a.ready ? (
-            <NavLink key={a.to} to={a.to} end={a.to === '/'} className="nav-link">
-              <Icon name={a.icon} />
-              {tx(a.en, a.es)}
-            </NavLink>
-          ) : (
-            <span key={a.to} className="nav-link disabled" title={tx(`Coming in phase ${a.phase}`, `Llega en la fase ${a.phase}`)}>
-              <Icon name={a.icon} />
-              {tx(a.en, a.es)}
-              <span className="nav-soon">{tx('Soon', 'Pronto')}</span>
-            </span>
-          ),
-        )}
-        <div className="nav-section">{tx('Account', 'Cuenta')}</div>
-        <NavLink to="/settings" className="nav-link">
-          <Icon name="settings" />
-          {tx('Settings', 'Ajustes')}
-        </NavLink>
-        <div className="sidebar-foot">
-          <Avatar name={name} color={me.user.avatarColor} />
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
-            <div className="small" style={{ color: '#8f8a80' }}>{pick(me.role.nameEn, me.role.nameEs)}</div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton
+          size="lg"
+          className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+          tooltip={name}
+        >
+          <Avatar name={name} color={me.user.avatarColor} size={32} className="rounded-lg" />
+          <div className="grid min-w-0 flex-1 text-left leading-tight">
+            <span className="truncate text-[13px] font-semibold">{name}</span>
+            <span className="truncate text-xs text-sidebar-muted">{pick(me.role.nameEn, me.role.nameEs)}</span>
           </div>
-          <button className="btn ghost small" style={{ color: '#e9e6df' }} onClick={() => logout.mutate()} title={tx('Sign out', 'Cerrar sesión')} aria-label={tx('Sign out', 'Cerrar sesión')}>
-            <span style={{ width: 18, height: 18, display: 'inline-flex' }}><Icon name="logout" /></span>
-          </button>
-        </div>
-      </aside>
-      <div className="main">
-        <div className="topbar">
-          <button onClick={() => setOpen(true)} aria-label={tx('Open menu', 'Abrir menú')}>
-            <span style={{ width: 22, height: 22, display: 'inline-flex' }}><Icon name="menu" /></span>
-          </button>
-          <Logo height={14} light />
-        </div>
-        {me.mustSetUpTwoFactor && location.pathname !== '/settings/profile' && (
-          <div className="alert warn" style={{ margin: '16px 32px 0', borderRadius: 8 }}>
-            {tx('Your role requires two-step sign-in. ', 'Tu rol exige la verificación en dos pasos. ')}
-            <Link to="/settings/profile">{tx('Turn it on now', 'Actívala ahora')}</Link>
+          <ChevronsUpDownIcon className="ml-auto size-4 text-sidebar-muted" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        className="w-(--radix-dropdown-menu-trigger-width) min-w-60 rounded-lg"
+        side={isMobile ? 'top' : state === 'collapsed' ? 'right' : 'top'}
+        align="start"
+        sideOffset={8}
+      >
+        <DropdownMenuLabel className="p-0 font-normal">
+          <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
+            <Avatar name={name} color={me.user.avatarColor} size={32} className="rounded-lg" />
+            <div className="grid min-w-0 flex-1 leading-tight">
+              <span className="truncate font-semibold">{name}</span>
+              <span className="truncate text-xs text-muted-foreground">{me.user.email}</span>
+            </div>
           </div>
-        )}
-        <NotificationBell />
-        <Outlet />
-      </div>
-    </div>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <LanguagesIcon />
+              {tx('Language', 'Idioma')}
+              <span className="ml-auto text-xs text-muted-foreground">{locale === 'es' ? 'Español' : 'English'}</span>
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup value={locale} onValueChange={changeLocale}>
+                <DropdownMenuRadioItem value="es">Español</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="en">English</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuItem
+            onSelect={(e) => {
+              e.preventDefault();
+              setMode(resolved === 'dark' ? 'light' : 'dark');
+            }}
+          >
+            <MoonIcon />
+            {tx('Dark mode', 'Modo oscuro')}
+            <Switch className="ml-auto" checked={resolved === 'dark'} tabIndex={-1} aria-hidden="true" />
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem onSelect={() => navigate('/settings/profile')}>
+            <UserRoundIcon />
+            {tx('My profile', 'Mi perfil')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate('/settings')}>
+            <SettingsIcon />
+            {tx('Settings', 'Ajustes')}
+          </DropdownMenuItem>
+          {install && (
+            <DropdownMenuItem
+              onSelect={async () => {
+                await install.prompt();
+                await install.userChoice;
+              }}
+            >
+              <DownloadIcon />
+              {tx('Install the app', 'Instalar la aplicación')}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onSelect={() => logout.mutate()}>
+          <LogOutIcon />
+          {tx('Sign out', 'Cerrar sesión')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -122,13 +379,23 @@ interface NotificationItem {
   createdAt: string;
 }
 
-const RECORD_PATHS: Record<string, string> = { buyer: '/buyers', owner: '/owners', property: '/properties' };
+/** Where a notification about each kind of record opens. */
+const RECORD_PATHS: Record<string, (id: string) => string> = {
+  buyer: (id) => `/buyers/${id}`,
+  owner: (id) => `/owners/${id}`,
+  property: (id) => `/properties/${id}`,
+  deal: (id) => `/deals/${id}`,
+  task: () => '/tasks',
+  event: () => '/calendar',
+  document: () => '/documents',
+};
 
-function NotificationBell() {
+function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
   const { tx, formatDate } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const sidebar = useSidebar();
   const q = useQuery({
     queryKey: ['notifications'],
     queryFn: () => api.get<{ items: NotificationItem[]; unread: number }>('/notifications'),
@@ -143,42 +410,88 @@ function NotificationBell() {
   const go = (n: NotificationItem) => {
     if (!n.readAt) read.mutate(n.id);
     setOpen(false);
-    if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(`${RECORD_PATHS[n.objectKey]}/${n.recordId}`);
-    else if (n.type === 'lead_error') navigate('/leads');
+    if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId));
+    else if (n.type.startsWith('lead')) navigate('/leads');
   };
+  const collapsed = sidebar.state === 'collapsed' && !sidebar.isMobile;
   return (
-    <div className="bell">
-      <button className="bell-btn" onClick={() => setOpen(!open)} aria-label={tx(`Notifications, ${unread} unread`, `Notificaciones, ${unread} sin leer`)}>
-        <span style={{ width: 18, height: 18, display: 'inline-flex' }}><Icon name="bell" /></span>
-        {unread > 0 && <span className="bell-count">{unread > 99 ? '99+' : unread}</span>}
-      </button>
-      {open && (
-        <div className="bell-panel">
-          <div className="row between" style={{ padding: '10px 14px', borderBottom: '1px solid var(--line)' }}>
-            <strong>{tx('Notifications', 'Notificaciones')}</strong>
-            {unread > 0 && <button className="btn ghost small" onClick={() => read.mutate(undefined)}>{tx('Mark all read', 'Marcar todo leído')}</button>}
-          </div>
-          {q.data?.items.length ? q.data.items.map((n) => (
-            <a key={n.id} href="#" className={`bell-item${n.readAt ? '' : ' unread'}`} onClick={(e) => (e.preventDefault(), go(n))}>
-              <div style={{ fontWeight: 600 }}>{n.title}</div>
-              {n.body && <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.body}</div>}
-              <div className="small muted">{formatDate(n.createdAt, true)}</div>
-            </a>
-          )) : <div className="empty">{tx('Nothing new.', 'Nada nuevo.')}</div>}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(
+            'relative size-9 shrink-0',
+            inSidebar && 'text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
+            inSidebar && collapsed && 'size-8',
+          )}
+          aria-label={tx(`Notifications, ${unread} unread`, `Notificaciones, ${unread} sin leer`)}
+        >
+          <BellIcon className="size-[18px]" />
+          {unread > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-bold text-white tabular-nums">
+              {unread > 99 ? '99+' : unread}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        side={inSidebar && !sidebar.isMobile ? 'right' : 'bottom'}
+        align="end"
+        sideOffset={10}
+        className="w-[min(380px,calc(100vw-24px))] p-0"
+      >
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
+          <span className="font-semibold">{tx('Notifications', 'Notificaciones')}</span>
+          {unread > 0 && (
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => read.mutate(undefined)}>
+              <CheckCheckIcon className="size-3.5" />
+              {tx('Mark all read', 'Marcar todo leído')}
+            </Button>
+          )}
         </div>
-      )}
-    </div>
+        <div className="max-h-[60dvh] overflow-y-auto">
+          {q.data?.items.length ? (
+            q.data.items.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => go(n)}
+                className={cn(
+                  'flex w-full gap-3 border-b px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-muted/60',
+                  !n.readAt && 'bg-accent/60',
+                )}
+              >
+                <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-brand')} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{n.title}</span>
+                  {n.body && <span className="block truncate text-xs text-muted-foreground">{n.body}</span>}
+                  <span className="block text-xs text-muted-foreground">{formatDate(n.createdAt, true)}</span>
+                </span>
+              </button>
+            ))
+          ) : (
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-sm text-muted-foreground">
+              <BellIcon className="size-6 opacity-40" />
+              {tx('Nothing new.', 'Nada nuevo.')}
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
 export function HomePage() {
   const { me, flag } = useSession();
   const { tx } = useI18n();
+  const [hideSteps, setHideSteps] = useState(() => localStorage.getItem('rv-hide-getting-started') === '1');
   if (!me) return null;
   // Outside partners get their own simple screen (brief: financial advisor, "Simple screen").
   if (me.role.isExternal) return <AdvisorHome />;
-  const hour = new Date().getHours();
-  const greet = hour < 13 ? tx('Good morning', 'Buenos días') : hour < 20 ? tx('Good afternoon', 'Buenas tardes') : tx('Good evening', 'Buenas noches');
+  // Greeting by the agency's own clock (Europe/Madrid), not the browser's.
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Europe/Madrid' }).format(new Date()));
+  const greet = hour >= 6 && hour < 13 ? tx('Good morning', 'Buenos días') : hour >= 13 && hour < 20 ? tx('Good afternoon', 'Buenas tardes') : tx('Good evening', 'Buenas noches');
   const steps = [
     flag('users.manage') && { to: '/settings/users', en: 'Invite your team', es: 'Invita a tu equipo', den: 'Send each person an invitation and pick their role.', des: 'Envía una invitación a cada persona y elige su rol.' },
     flag('roles.manage') && { to: '/settings/roles', en: 'Check what each role can see and do', es: 'Revisa qué puede ver y hacer cada rol', den: 'Agents, marketing and the financial advisor start with safe defaults.', des: 'Agentes, marketing y el asesor financiero empiezan con valores seguros.' },
@@ -195,27 +508,46 @@ export function HomePage() {
           <h1>{greet}, {me.user.firstName}</h1>
           <p>{tx('Your appointments and tasks for today.', 'Tus citas y tareas de hoy.')}</p>
         </div>
-        <Link className="btn" to="/dashboard">{flag('dashboard.agency') ? tx('Agency dashboard', 'Panel de la agencia') : tx('My figures', 'Mis cifras')}</Link>
+        <Button variant="outline" asChild>
+          <Link to="/dashboard">{flag('dashboard.agency') ? tx('Agency dashboard', 'Panel de la agencia') : tx('My figures', 'Mis cifras')}</Link>
+        </Button>
       </div>
       <MyDayPanel />
-      <div className="card" style={{ marginTop: 16 }}>
-        <div className="card-pad" style={{ paddingBottom: 8 }}><h3>{tx('Getting started', 'Primeros pasos')}</h3></div>
-        <div className="table-wrap">
-          <table className="table">
-            <tbody>
-              {steps.map((s) => (
-                <tr key={s.to}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{tx(s.en, s.es)}</div>
-                    <div className="small muted">{tx(s.den, s.des)}</div>
-                  </td>
-                  <td style={{ textAlign: 'right' }}><Link className="btn small" to={s.to}>{tx('Open', 'Abrir')}</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {!hideSteps && (
+        <div className="card mt-4">
+          <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
+            <h3>{tx('Getting started', 'Primeros pasos')}</h3>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                localStorage.setItem('rv-hide-getting-started', '1');
+                setHideSteps(true);
+              }}
+            >
+              {tx('Hide', 'Ocultar')}
+            </Button>
+          </div>
+          <ul className="divide-y">
+            {steps.map((s) => (
+              <li key={s.to} className="flex items-center gap-3 px-5 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="font-semibold">{tx(s.en, s.es)}</div>
+                  <div className="text-xs text-muted-foreground">{tx(s.den, s.des)}</div>
+                </div>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={s.to}>{tx('Open', 'Abrir')}</Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+      )}
+      {flag('settings.manage') && hideSteps && (
+        <Badge variant="outline" className="mt-4 cursor-pointer" onClick={() => (localStorage.removeItem('rv-hide-getting-started'), setHideSteps(false))}>
+          {tx('Show getting started', 'Mostrar primeros pasos')}
+        </Badge>
+      )}
     </div>
   );
 }
