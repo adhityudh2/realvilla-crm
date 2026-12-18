@@ -184,6 +184,16 @@ export const INTEGRATIONS: IntegrationDefinition[] = [
 
 export const integrationDefinition = (key: string) => INTEGRATIONS.find((i) => i.key === key);
 
+/**
+ * A value that only holds a place, such as "demo-placeholder" or "changeme". It never counts as a real
+ * key, so an integration filled with one stays off for everyone (audit B42).
+ */
+export function looksLikePlaceholder(v: unknown): boolean {
+  const s = String(v ?? '').trim();
+  if (!s) return false;
+  return /placeholder|changeme|change[-_ ]me|^demo([-_ ]|$)|^dummy|^fake|your[-_ ]?(api[-_ ]?)?(key|token|secret|id)|^x{4,}$|^<.*>$/i.test(s);
+}
+
 /** What the admin sees: settings without the secrets, and whether each secret is set. */
 export interface IntegrationView {
   key: IntegrationKey;
@@ -193,6 +203,9 @@ export interface IntegrationView {
   secretsSet: string[];
   lastRunAt: string | null;
   lastError: string | null;
+  /** When an admin last pressed "Test connection", and what failed then (null when it passed). */
+  testedAt: string | null;
+  testError: string | null;
   /** Per integration extras, such as the feed addresses. */
   info: Record<string, unknown>;
 }

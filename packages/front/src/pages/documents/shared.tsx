@@ -1,3 +1,7 @@
+import { DownloadIcon, EllipsisIcon, EyeIcon, FileTextIcon, PencilIcon, SignatureIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DOCUMENT_MAX_BYTES, DOCUMENT_MIME_TYPES, DOCUMENT_STATUSES, type DocumentObject } from '@realvilla/shared';
 import { useState } from 'react';
@@ -230,43 +234,75 @@ export function DocumentTable({ items, showRecord, onChanged }: { items: Documen
   const available = useIntegrationsAvailable();
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/documents/${id}`), onSuccess: () => (setDeleting(null), onChanged()) });
   const openFile = useOpenFile();
+  const download = (d: DocumentRow) => openFile(fileUrl(d.id, undefined, true), { download: true, fileName: d.file?.fileName });
+  // Clicking a row opens the document: in the browser when it can show it, otherwise as a download (audit, "Documentos").
+  const open = (d: DocumentRow) => (d.file?.previewable ? openFile(fileUrl(d.id)) : d.file ? download(d) : setEditing(d));
+  const canSign = (d: DocumentRow) => available.esignature && (d.canEdit || d.status === 'sent_for_signature') && !!d.file && SIGNABLE_TYPES.includes(d.file.mimeType);
+  /** One main action for each status; the rest sits in "…". */
+  const primary = (d: DocumentRow): { label: string; run: () => void } | null => {
+    if (d.status === 'draft' && canSign(d)) return { label: tx('Sign', 'Firmar'), run: () => setSigning(d) };
+    if (d.status === 'sent_for_signature' && canSign(d)) return { label: tx('Signatures', 'Firmas'), run: () => setSigning(d) };
+    if ((d.status === 'expired' || d.expired) && d.canEdit) return { label: tx('New version', 'Nueva versión'), run: () => setVersioning(d) };
+    if (d.file) return { label: tx('Download', 'Descargar'), run: () => download(d) };
+    return null;
+  };
   return (
     <>
-      <div className="table-wrap">
-        <table className="table">
-          <tbody>
-            {items.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  <button className="btn ghost small row-link" style={{ padding: 0 }} onClick={() => setEditing(d)}>{d.title || labels.item('document_categories', d.category)}</button>
-                  <div className="small muted">
+      <Table>
+        <TableBody>
+          {items.map((d) => {
+            const main = primary(d);
+            return (
+              <TableRow key={d.id} className="cursor-pointer" onClick={() => open(d)}>
+                <TableCell className="max-w-0 min-w-48 whitespace-normal">
+                  <div className="flex items-center gap-2 font-medium">
+                    <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{d.title || labels.item('document_categories', d.category)}</span>
+                  </div>
+                  <div className="truncate pl-6 text-xs text-muted-foreground">
                     {labels.item('document_categories', d.category)}
                     {d.sensitive && ` · ${tx('Sensitive', 'Sensible')}`}
-                    {d.currentVersion > 1 && ` · v${d.currentVersion}`}
+                    {d.currentVersion > 1 && <span className="tabular-nums">{` · v${d.currentVersion}`}</span>}
                   </div>
-                </td>
+                </TableCell>
                 {showRecord && (
-                  <td className="small">
-                    <Link to={`${RECORD_PATH[d.objectKey]}/${d.recordId}`}>{d.record.name || tx(OBJECT_LABELS[d.objectKey][0], OBJECT_LABELS[d.objectKey][1])}</Link>
-                    <div className="muted">{tx(OBJECT_LABELS[d.objectKey][0], OBJECT_LABELS[d.objectKey][1])}</div>
-                  </td>
+                  <TableCell className="hidden text-[13px] md:table-cell">
+                    <Link to={`${RECORD_PATH[d.objectKey]}/${d.recordId}`} onClick={(e) => e.stopPropagation()}>{d.record.name || tx(OBJECT_LABELS[d.objectKey][0], OBJECT_LABELS[d.objectKey][1])}</Link>
+                    <div className="text-xs text-muted-foreground">{tx(OBJECT_LABELS[d.objectKey][0], OBJECT_LABELS[d.objectKey][1])}</div>
+                  </TableCell>
                 )}
-                <td><DocumentStatusBadge d={d} /></td>
-                <td className="small muted hide-mobile">{d.expiresAt ? `${tx('Expires', 'Caduca')} ${formatDate(d.expiresAt)}` : formatDate(d.updatedAt)}</td>
-                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  {d.file?.previewable && <button type="button" className="btn ghost small" onClick={() => openFile(fileUrl(d.id))}>{tx('View', 'Ver')}</button>}
-                  <button type="button" className="btn ghost small" onClick={() => openFile(fileUrl(d.id, undefined, true), { download: true, fileName: d.file?.fileName })}>{tx('Download', 'Descargar')}</button>
-                  {available.esignature && (d.canEdit || d.status === 'sent_for_signature') && d.file && SIGNABLE_TYPES.includes(d.file.mimeType) && (
-                    <button className="btn ghost small" onClick={() => setSigning(d)}>{d.status === 'sent_for_signature' ? tx('Signatures', 'Firmas') : tx('Sign', 'Firmar')}</button>
-                  )}
-                  {d.canEdit && <button className="btn ghost small" onClick={() => setVersioning(d)}>{tx('New version', 'Nueva versión')}</button>}
-                  {d.canDelete && <button className="btn ghost small danger" onClick={() => setDeleting(d)} aria-label={tx('Delete', 'Eliminar')}>✕</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                <TableCell><DocumentStatusBadge d={d} /></TableCell>
+                <TableCell className="hidden text-[13px] text-muted-foreground tabular-nums lg:table-cell">
+                  {d.expiresAt ? `${tx('Expires', 'Caduca')} ${formatDate(d.expiresAt)}` : formatDate(d.updatedAt)}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                  <div className="inline-flex items-center gap-1">
+                    {main && <Button size="sm" variant="outline" className="h-7" onClick={main.run}>{main.label}</Button>}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button size="icon" variant="ghost" className="size-7" aria-label={tx('More', 'Más')}><EllipsisIcon /></Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {d.file?.previewable && <DropdownMenuItem onSelect={() => openFile(fileUrl(d.id))}><EyeIcon />{tx('View', 'Ver')}</DropdownMenuItem>}
+                        {d.file && <DropdownMenuItem onSelect={() => download(d)}><DownloadIcon />{tx('Download', 'Descargar')}</DropdownMenuItem>}
+                        {canSign(d) && <DropdownMenuItem onSelect={() => setSigning(d)}><SignatureIcon />{d.status === 'sent_for_signature' ? tx('Signatures', 'Firmas') : tx('Sign', 'Firmar')}</DropdownMenuItem>}
+                        <DropdownMenuItem onSelect={() => setEditing(d)}><PencilIcon />{d.canEdit ? tx('Edit details', 'Editar datos') : tx('Details', 'Detalles')}</DropdownMenuItem>
+                        {d.canEdit && <DropdownMenuItem onSelect={() => setVersioning(d)}><UploadIcon />{tx('New version', 'Nueva versión')}</DropdownMenuItem>}
+                        {d.canDelete && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(d)}><Trash2Icon />{tx('Delete', 'Eliminar')}</DropdownMenuItem>
+                          </>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
       {editing && <EditModal doc={editing} onClose={() => setEditing(null)} onSaved={onChanged} />}
       {versioning && <UploadModal objectKey={versioning.objectKey} recordId={versioning.recordId} doc={versioning} onClose={() => setVersioning(null)} onSaved={onChanged} />}
       {signing && <SignaturesModal doc={signing} onClose={() => setSigning(null)} onChanged={onChanged} />}

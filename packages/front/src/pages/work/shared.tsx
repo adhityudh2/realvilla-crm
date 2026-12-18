@@ -16,6 +16,7 @@ import { agencyTimeZone } from '../../i18n';
 import { fromWallTime, parseWallInput, wallInput, wallTime, wallYmd } from '@/lib/zone';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PlusIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -835,7 +836,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
 }
 
 /** A list of tasks with a box to tick each one done. */
-export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[]; showRecord?: boolean; empty?: string }) {
+export function TaskList({ items, showRecord = true, showAssignee = false, empty }: { items: TaskItem[]; showRecord?: boolean; showAssignee?: boolean; empty?: string }) {
   const { tx, formatDay, errorText } = useI18n();
   const { me } = useSession();
   const { time } = useTime();
@@ -864,7 +865,7 @@ export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[
           const done = t.status === 'done';
           const meta = [
             showRecord && t.record ? (t.record.reference ? `${t.record.reference} · ${t.record.name}` : t.record.name) : '',
-            t.assigneeId !== me?.user.id ? t.assigneeName : '',
+            showAssignee || t.assigneeId !== me?.user.id ? (t.assigneeId === me?.user.id ? tx('You', 'Tú') : t.assigneeName) : '',
             t.recurrence !== 'none' ? tx(...RECURRENCE_LABELS[t.recurrence]) : '',
             t.automationKey ? tx('Automatic', 'Automática') : '',
           ].filter(Boolean);
@@ -917,23 +918,28 @@ export function RecordTasks({ objectKey, recordId, recordName, eventId, compact 
   if (eventId) params.set('eventId', eventId);
   const q = useQuery({ queryKey: ['tasks', 'record', params.toString()], queryFn: () => api.get<TaskItem[]>(`/tasks?${params}`), enabled: can('task', 'view') });
   if (!can('task', 'view')) return null;
+  const empty = showDone ? tx('No finished tasks.', 'No hay tareas hechas.') : tx('No open tasks.', 'No hay tareas pendientes.');
   return (
-    <div className="stack tight">
-      <div className="row between">
-        <h3>{tx('Tasks', 'Tareas')}</h3>
-        <div className="row">
-          {!compact && <button className="btn ghost small" onClick={() => setShowDone(!showDone)}>{showDone ? tx('Show open', 'Ver pendientes') : tx('Show done', 'Ver hechas')}</button>}
-          {can('task', 'create') && <button className="btn small" onClick={() => setAdding(true)}>{tx('Add task', 'Añadir tarea')}</button>}
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="m-0 font-sans text-sm font-semibold normal-case tracking-normal">{tx('Tasks', 'Tareas')}</h3>
+        <div className="flex items-center gap-1">
+          {!compact && <Button variant="ghost" size="sm" onClick={() => setShowDone(!showDone)}>{showDone ? tx('Show open', 'Ver pendientes') : tx('Show done', 'Ver hechas')}</Button>}
+          {can('task', 'create') && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><PlusIcon />{tx('Task', 'Tarea')}</Button>}
         </div>
       </div>
-      {q.data && <TaskList items={q.data} showRecord={!objectKey} empty={showDone ? tx('No finished tasks.', 'No hay tareas hechas.') : tx('No open tasks.', 'No hay tareas pendientes.')} />}
+      {q.data && (q.data.length ? (
+        <div className="-mx-1"><TaskList items={q.data} showRecord={!objectKey} /></div>
+      ) : (
+        <p className="m-0 text-sm text-muted-foreground">{empty}</p>
+      ))}
       {adding && (
         <TaskModal
           defaults={{ objectKey, record: objectKey && recordId ? { id: recordId, name: recordName ?? '' } : null, eventId: eventId ?? null }}
           onClose={() => setAdding(false)}
         />
       )}
-    </div>
+    </section>
   );
 }
 
@@ -957,10 +963,10 @@ export function RecordEvents({ objectKey, recordId, defaults }: { objectKey: Wor
   if (!can('event', 'view')) return null;
   const items = [...(q.data ?? [])].sort((a, b) => b.startAt.localeCompare(a.startAt));
   return (
-    <div className="stack tight">
-      <div className="row between">
-        <h3>{tx('Appointments and viewings', 'Citas y visitas')}</h3>
-        {can('event', 'create') && <button className="btn small" onClick={() => setAdding(true)}>{tx('Add appointment', 'Añadir cita')}</button>}
+    <section className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="m-0 font-sans text-sm font-semibold normal-case tracking-normal">{tx('Appointments and viewings', 'Citas y visitas')}</h3>
+        {can('event', 'create') && <Button variant="outline" size="sm" onClick={() => setAdding(true)}><PlusIcon />{tx('Appointment', 'Cita')}</Button>}
       </div>
       {items.length ? (
         <table className="table">
@@ -985,10 +991,10 @@ export function RecordEvents({ objectKey, recordId, defaults }: { objectKey: Wor
           </tbody>
         </table>
       ) : (
-        <div className="empty">{tx('No appointments in the last three months or the coming week.', 'No hay citas en los últimos tres meses ni la próxima semana.')}</div>
+        <p className="m-0 text-sm text-muted-foreground">{tx('No appointments in the last three months or the coming week.', 'No hay citas en los últimos tres meses ni la próxima semana.')}</p>
       )}
       {adding && <EventModal defaults={defaults} onClose={() => setAdding(false)} />}
       {open && <EventDetailModal id={open} onClose={() => setOpen(null)} />}
-    </div>
+    </section>
   );
 }

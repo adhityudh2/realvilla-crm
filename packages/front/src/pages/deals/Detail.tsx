@@ -1,3 +1,11 @@
+import { ArrowRightIcon, ChevronDownIcon, CircleSlashIcon, PencilIcon, Trash2Icon } from 'lucide-react';
+import { PageMenu } from '@/components/page-header';
+import { Badge } from '@/components/ui/badge';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SPLIT_ROLES, commissionBreakdown, splitProblem, type CommissionSplit, type SplitRole } from '@realvilla/shared';
@@ -8,27 +16,30 @@ import { useSession } from '../../auth';
 import { FieldInput } from '../../FieldInput';
 import { useI18n } from '../../i18n';
 import type { FieldMeta } from '../../types';
-import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
+import { Avatar, ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
 import { ACTIVITY_LABELS, type Activity } from '../contacts/shared';
 import { RecordDocuments } from '../documents/shared';
 import { formatPrice, useDirectory, useLabels } from '../properties/shared';
 import { RecordTasks } from '../work/shared';
-import { DealStageBadge, SPLIT_ROLE_LABELS, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
+import { DealStageBadge, SPLIT_ROLE_LABELS, daysFromToday, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
+import { RecordComments } from '@/components/record-comments';
+import { SaveBar } from '@/components/save-bar';
 
 type Draft = Record<string, unknown>;
 
 /** Shown in the header, the stage bar or the commission card instead of the form. */
 const NOT_IN_FORM = new Set(['stage', 'splits', 'title']);
 
+/** At most five tabs (audit, rule 5). */
 const TABS = [
   { key: 'summary', en: 'Summary', es: 'Resumen' },
-  { key: 'general', en: 'Agents, bank and notary', es: 'Agentes, banco y notaría' },
-  { key: 'offer', en: 'Offer and terms', es: 'Oferta y condiciones' },
+  { key: 'details', en: 'Terms, bank and notary', es: 'Condiciones y datos' },
   { key: 'commission', en: 'Commission', es: 'Comisión' },
   { key: 'documents', en: 'Documents', es: 'Documentos' },
-  { key: 'tasks', en: 'Tasks', es: 'Tareas' },
-  { key: 'timeline', en: 'Timeline', es: 'Cronología' },
+  { key: 'activity', en: 'Activity', es: 'Actividad' },
 ] as const;
+/** Older links used the old tab names. */
+const OLD_TABS: Record<string, string> = { general: 'details', offer: 'details', tasks: 'activity', timeline: 'activity' };
 
 export function DealDetailPage() {
   const { id = '' } = useParams();
@@ -43,7 +54,15 @@ export function DealDetailPage() {
   const key = ['deal', id];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<DealDetail>(`/deals/${id}`) });
   const [draft, setDraft] = useState<Draft>({});
-  const [tab, setTab] = useState<string>('summary');
+  const rawTab = params.get('tab') ?? 'summary';
+  const tab = OLD_TABS[rawTab] ?? rawTab;
+  const setTab = (t: string) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (t === 'summary') next.delete('tab');
+    else next.set('tab', t);
+    return next;
+  }, { replace: true });
+  const [confirmLost, setConfirmLost] = useState<string | null>(null);
   const [stageTarget, setStageTarget] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -109,6 +128,9 @@ export function DealDetailPage() {
     return map;
   }, [labels.meta]);
 
+  // Every hook runs before the early returns below; a hook after them crashed the page once the deal loaded.
+  const history = useQuery({ queryKey: [...key, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${id}/activity`), enabled: !!d });
+
   if (q.isLoading || !labels.ready) return <div className="page"><Loading /></div>;
   if (q.error || !d) {
     return (
@@ -131,9 +153,7 @@ export function DealDetailPage() {
   const setValue = (f: FieldMeta, v: unknown) => setDraft((x) => ({ ...x, [f.isCustom ? `custom.${f.name}` : f.name]: v }));
   const current = labels.stage(d.stage);
   const activeStages = labels.stages.filter((s) => s.isActive || s.key === d.stage);
-  const position = activeStages.findIndex((s) => s.key === d.stage);
   // Stages the deal really went through, so one it jumped over (a counter-offer that never happened) is not shown as done (B17).
-  const history = useQuery({ queryKey: ['deal', d.id, 'activity'], queryFn: () => api.get<Activity[]>(`/deals/${d.id}/activity`) });
   const visited = history.data
     ? new Set(history.data.filter((a) => a.type === 'stage_changed' || a.type === 'created').flatMap((a) => [a.meta?.from, a.meta?.to, a.meta?.stage]).filter((k): k is string => typeof k === 'string'))
     : null;
@@ -168,47 +188,93 @@ export function DealDetailPage() {
   // Documents still missing for this stage and the next one.
   const missingDocs = [...new Set(d.checklist.flatMap((c) => c.documents.filter((x) => !x.present).map((x) => x.category)))];
   const visibleTabs = TABS.filter((t) => {
-    if (t.key === 'general' || t.key === 'offer' || t.key === 'commission') return canRead(t.key);
+    if (t.key === 'details') return canRead('general') || canRead('offer');
+    if (t.key === 'commission') return canRead('commission');
     if (t.key === 'documents') return can('document', 'view');
-    if (t.key === 'tasks') return can('task', 'view');
     return true;
   });
+  // The bar shows the road ahead; fallen-through stages live in the "…" menu (audit, "Detalle operación").
+  const barStages = activeStages.filter((s) => s.kind !== 'lost' || s.key === d.stage);
+  const barPosition = barStages.findIndex((s) => s.key === d.stage);
+  const lostStages = labels.stages.filter((s) => s.isActive && s.kind === 'lost' && s.key !== d.stage);
+  const nextStage = closed ? undefined : barStages.slice(barPosition + 1).find((s) => s.kind !== 'lost');
+  const canStage = (d.can.stage ?? d.can.edit) && !changeStage.isPending && !dirty;
+  const titleHasDigits = /\d/.test(d.title);
   const shown = visibleTabs.find((t) => t.key === tab) ?? visibleTabs[0]!;
 
   return (
     <div className="page">
       <UnsavedChangesGuard dirty={dirty} />
-      <div className="crumbs small"><Link to="/deals">{tx('Deals', 'Operaciones')}</Link> / {d.title}</div>
-      <div className="contact-head">
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h1>
-            {d.title}
-            {canEdit('general') && <button className="btn ghost small" style={{ marginLeft: 6 }} onClick={() => setRenaming(true)} aria-label={tx('Rename', 'Renombrar')}>✎</button>}
-          </h1>
-          <div className="row small muted">
-            {/* A name the role cannot open stays plain text, not a link to a refusal (B32). */}
-            {d.property && (can('property', 'view') ? <Link to={`/properties/${d.property.id}`}>{d.property.reference}</Link> : <span>{d.property.reference}</span>)}
-            {can('buyer', 'view') ? <Link to={`/buyers/${d.buyerId}`}>{tx('Buyer', 'Comprador')}: {d.buyerName || '—'}</Link> : <span>{tx('Buyer', 'Comprador')}: {d.buyerName || '—'}</span>}
-            {d.ownerId && (can('owner', 'view') ? <Link to={`/owners/${d.ownerId}`}>{tx('Owner', 'Propietario')}: {d.ownerName || '—'}</Link> : <span>{tx('Owner', 'Propietario')}: {d.ownerName || '—'}</span>)}
-            <span>{tx('Agent', 'Agente')}: {d.responsibleName || tx('unassigned', 'sin asignar')}</span>
-            {d.source === 'website' && <span className="badge gold">{tx('Offer from the website', 'Oferta desde la web')}</span>}
-          </div>
-          <div className="row" style={{ marginTop: 10 }}>
+      <Breadcrumb className="mb-2">
+        <BreadcrumbList>
+          <BreadcrumbItem><BreadcrumbLink asChild><Link to="/deals">{tx('Deals', 'Operaciones')}</Link></BreadcrumbLink></BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem><BreadcrumbPage className="font-sans tabular-nums">{d.property?.reference ?? d.title}</BreadcrumbPage></BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+
+      {/* Header: property, buyer, price and the one next step; the rest in "…" (audit, rules 1 and 3). */}
+      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="min-w-0">
+          {d.property && (
+            <div className="mb-1 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+              {can('property', 'view') ? (
+                <Link to={`/properties/${d.property.id}`} className="font-sans font-medium tabular-nums">{d.property.reference}</Link>
+              ) : (
+                <span className="font-sans font-medium tabular-nums">{d.property.reference}</span>
+              )}
+              {d.property.title && <span className="truncate">{d.property.title}</span>}
+            </div>
+          )}
+          {/* A title with a reference or number is set in sans, never in the display face (audit, rule 8). */}
+          <h1 className={`m-0 break-words ${titleHasDigits ? 'font-sans text-2xl font-semibold normal-case tracking-normal tabular-nums lining-nums' : ''}`}>{d.title}</h1>
+          <p className="mt-1 mb-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
             <DealStageBadge stage={d.stage} />
-            {price !== null && <strong>{formatPrice(price, locale)}</strong>}
-            {d.property?.price ? <span className="small muted">{tx('Asking', 'Precio pedido')} {formatPrice(d.property.price, locale)}</span> : null}
-            {current?.kind === 'lost' && d.stageReason && <span className="small muted">{labels.item('loss_reasons', d.stageReason)}</span>}
+            {current?.kind === 'lost' && d.stageReason && <span>{labels.item('loss_reasons', d.stageReason)}</span>}
+            {d.source === 'website' && <Badge variant="outline" className="border-brand/40 bg-accent text-accent-foreground">{tx('Offer from the website', 'Oferta desde la web')}</Badge>}
+            <span className="tabular-nums">{tx('Opened', 'Abierta')} {formatDate(d.createdAt)}</span>
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-start gap-2 md:items-end">
+          <div className="text-left md:text-right">
+            <div className="font-sans text-3xl font-semibold tabular-nums lining-nums">
+              {price !== null ? formatPrice(price, locale) : <span className="text-base font-normal text-muted-foreground">{tx('No price yet', 'Sin precio aún')}</span>}
+            </div>
+            {d.property?.price ? <div className="text-xs text-muted-foreground tabular-nums">{tx('Asking', 'Precio pedido')} {formatPrice(d.property.price, locale)}</div> : null}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {nextStage && (d.can.stage ?? d.can.edit) && (
+              <Button disabled={!canStage} title={dirty ? tx('Save or discard your changes first.', 'Guarda o descarta tus cambios primero.') : undefined} onClick={() => nextStage.key && pickStage(nextStage.key)}>
+                {tx('Next', 'Siguiente')}: {pick(nextStage.labelEn, nextStage.labelEs)}
+                <ArrowRightIcon />
+              </Button>
+            )}
+            {(canEdit('general') || d.can.delete || ((d.can.stage ?? d.can.edit) && lostStages.length > 0)) && (
+              <PageMenu label={tx('More', 'Más')}>
+                {canEdit('general') && <DropdownMenuItem onSelect={() => setRenaming(true)}><PencilIcon />{tx('Rename', 'Renombrar')}</DropdownMenuItem>}
+                {(d.can.stage ?? d.can.edit) && !closed && lostStages.map((s) => (
+                  <DropdownMenuItem key={s.key} disabled={!canStage} onSelect={() => setConfirmLost(s.key!)}><CircleSlashIcon />{tx('Mark as', 'Marcar como')} {pick(s.labelEn, s.labelEs).toLowerCase()}</DropdownMenuItem>
+                ))}
+                {d.can.delete && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}><Trash2Icon />{tx('Delete', 'Eliminar')}</DropdownMenuItem>
+                  </>
+                )}
+              </PageMenu>
+            )}
           </div>
         </div>
       </div>
 
+      {/* Compact progress: done, current and ahead; a click jumps when the role may move it. */}
       <div className="stagebar" role="group" aria-label={tx('Stage', 'Etapa')}>
-        {activeStages.map((s, i) => (
+        {barStages.map((s, i) => (
           <button
             key={s.key}
-            className={`${s.key === d.stage ? 'current' : i < position && s.kind !== 'lost' && current?.kind !== 'lost' ? (!visited || i === 0 || visited.has(s.key!) ? 'done' : 'skipped') : ''}${s.kind === 'lost' ? ' lost' : ''}`}
-            aria-label={i < position && visited && i > 0 && !visited.has(s.key!) ? `${pick(s.labelEn, s.labelEs)} (${tx('skipped', 'omitida')})` : undefined}
-            disabled={!(d.can.stage ?? d.can.edit) || changeStage.isPending || dirty}
+            className={`${s.key === d.stage ? 'current' : i < barPosition && current?.kind !== 'lost' ? (!visited || i === 0 || visited.has(s.key!) ? 'done' : 'skipped') : ''}${s.kind === 'lost' ? ' lost' : ''}`}
+            aria-label={i < barPosition && visited && i > 0 && !visited.has(s.key!) ? `${pick(s.labelEn, s.labelEs)} (${tx('skipped', 'omitida')})` : undefined}
+            disabled={!canStage}
             title={dirty ? tx('Save or discard your changes first.', 'Guarda o descarta tus cambios primero.') : undefined}
             onClick={() => s.key && pickStage(s.key)}
           >
@@ -218,18 +284,18 @@ export function DealDetailPage() {
       </div>
       <ErrorAlert error={changeStage.error instanceof ApiError && ['REASON_REQUIRED', 'REQUIRED_FIELDS'].includes(changeStage.error.code) ? null : changeStage.error} />
 
-      <div className="tabs">
-        {visibleTabs.map((t) => (
-          <button key={t.key} className={t.key === shown.key ? 'active' : ''} onClick={() => setTab(t.key)}>
-            {tx(t.en, t.es)}
-            {t.key === 'documents' && missingDocs.length > 0 && <span className="badge warn" style={{ marginLeft: 6 }}>{missingDocs.length}</span>}
-          </button>
-        ))}
-      </div>
+      <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Tabs value={shown.key} onValueChange={setTab} className="min-w-0 gap-4">
+          <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {visibleTabs.map((t) => (
+              <TabsTrigger key={t.key} value={t.key} className="flex-none">
+                {tx(t.en, t.es)}
+                {t.key === 'documents' && missingDocs.length > 0 && <Badge variant="outline" className="ml-1 border-amber-500/50 px-1.5 text-amber-700 tabular-nums dark:text-amber-400">{missingDocs.length}</Badge>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-      <div className="card card-pad">
-        {shown.key === 'summary' && (
-          <div className="stack">
+          <TabsContent value="summary" className="flex flex-col gap-4">
             {canRead('offer') && d.depositReceivedAt === null && typeof d.reservationDeposit === 'number' && d.reservationDeposit > 0 && !closed && (
               <DepositAlert d={d} onSaved={setSaved} />
             )}
@@ -239,49 +305,75 @@ export function DealDetailPage() {
                   {tx('Documents still missing: ', 'Documentos pendientes: ')}
                   {missingDocs.map((c) => labels.item('document_categories', c)).join(', ')}
                 </span>
-                <button className="btn small" onClick={() => setTab('documents')}>{tx('Add them', 'Añadirlos')}</button>
+                <Button size="sm" variant="outline" onClick={() => setTab('documents')}>{tx('Add them', 'Añadirlos')}</Button>
               </div>
             )}
-            {canRead('offer') && <Offers d={d} closed={closed} onSaved={setSaved} />}
-            <KeyDates d={d} />
-            {d.commission && (
-              <div className="row small">
-                <span className="muted">{tx('Commission before tax', 'Comisión sin impuestos')}</span>
-                <strong>{formatPrice(d.commission.net, locale)}</strong>
-                <span className="muted">· {option((d.commissionStatus as string) ?? 'expected')}</span>
+            {canRead('offer') && <div className="card card-pad"><Offers d={d} closed={closed} onSaved={setSaved} /></div>}
+            {can('task', 'view') && <div className="card card-pad"><RecordTasks objectKey="deal" recordId={d.id} recordName={d.title} compact /></div>}
+          </TabsContent>
+
+          {visibleTabs.some((t) => t.key === 'details') && (
+            <TabsContent value="details" className="flex flex-col gap-4">
+              {canRead('offer') && (
+                <Card className="gap-3 py-4">
+                  <CardHeader className="px-4"><CardTitle>{tx('Offer and terms', 'Oferta y condiciones')}</CardTitle></CardHeader>
+                  <CardContent className="px-4">{renderGroup('offer')}</CardContent>
+                </Card>
+              )}
+              {canRead('general') && (
+                <Card className="gap-3 py-4">
+                  <CardHeader className="px-4"><CardTitle>{tx('Agents, bank and notary', 'Agentes, banco y notaría')}</CardTitle></CardHeader>
+                  <CardContent className="px-4">{renderGroup('general')}</CardContent>
+                </Card>
+              )}
+            </TabsContent>
+          )}
+          {visibleTabs.some((t) => t.key === 'commission') && (
+            <TabsContent value="commission">
+              <div className="card card-pad stack">
+                {renderGroup('commission')}
+                <CommissionCard d={d} draft={draft} setDraft={setDraft} />
               </div>
-            )}
-          </div>
-        )}
-        {shown.key === 'general' && renderGroup('general')}
-        {shown.key === 'offer' && renderGroup('offer')}
-        {shown.key === 'commission' && (
-          <div className="stack">
-            {renderGroup('commission')}
-            <CommissionCard d={d} draft={draft} setDraft={setDraft} />
-          </div>
-        )}
-        {shown.key === 'documents' && <RecordDocuments objectKey="deal" recordId={d.id} canAdd={d.can.edit} missing={missingDocs} />}
-        {shown.key === 'tasks' && <RecordTasks objectKey="deal" recordId={d.id} recordName={d.title} />}
-        {shown.key === 'timeline' && <DealTimeline id={d.id} />}
+            </TabsContent>
+          )}
+          {visibleTabs.some((t) => t.key === 'documents') && (
+            <TabsContent value="documents"><div className="card card-pad"><RecordDocuments objectKey="deal" recordId={d.id} canAdd={d.can.edit} missing={missingDocs} /></div></TabsContent>
+          )}
+          <TabsContent value="activity" className="flex flex-col gap-4">
+            <RecordComments object="deal" recordId={d.id} />
+            {can('task', 'view') && <div className="card card-pad"><RecordTasks objectKey="deal" recordId={d.id} recordName={d.title} /></div>}
+            <div className="card card-pad"><DealTimeline id={d.id} /></div>
+          </TabsContent>
+        </Tabs>
+
+        {/* Right column: what is coming and who is involved, on every tab. */}
+        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+          <KeyDates d={d} />
+          <People d={d} />
+          {d.commission && (
+            <Card className="gap-2 py-4">
+              <CardHeader className="px-4"><CardTitle>{tx('Commission', 'Comisión')}</CardTitle></CardHeader>
+              <CardContent className="flex items-baseline justify-between gap-2 px-4">
+                <span className="font-sans text-lg font-semibold tabular-nums lining-nums">{formatPrice(d.commission.net, locale)}</span>
+                <span className="text-xs text-muted-foreground">{option((d.commissionStatus as string) ?? 'expected')}</span>
+              </CardContent>
+            </Card>
+          )}
+          <p className="m-0 text-xs text-muted-foreground tabular-nums">{tx('Changed', 'Modificada')} {formatDate(d.updatedAt, true)}</p>
+        </aside>
       </div>
 
-      {dirty && (
-        <div className="save-bar">
-          <span>{tx('You have unsaved changes.', 'Tienes cambios sin guardar.')}</span>
-          <span className="spacer" />
-          <ErrorAlert error={save.error} />
-          <button className="btn ghost" onClick={() => setDraft({})}>{tx('Discard', 'Descartar')}</button>
-          <button className="btn primary" disabled={save.isPending} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
-        </div>
+      <SaveBar show={dirty} onDiscard={() => setDraft({})} onSave={() => save.mutate()} pending={save.isPending} error={save.error ? <ErrorAlert error={save.error} /> : null} />
+
+      {confirmLost && (
+        <Modal
+          title={tx('Mark this deal as fallen through?', '¿Marcar esta operación como caída?')}
+          onClose={() => setConfirmLost(null)}
+          footer={<button className="btn danger solid" disabled={changeStage.isPending} onClick={() => { const k = confirmLost; setConfirmLost(null); pickStage(k); }}>{tx('Mark it', 'Marcarla')}</button>}
+        >
+          <p>{tx('The buyer, owner and property go back to where they were before this deal, unless another deal holds them.', 'El comprador, el propietario y el inmueble vuelven a su estado anterior, salvo que otra operación los tenga.')}</p>
+        </Modal>
       )}
-
-      <div className="row small muted" style={{ marginTop: 20 }}>
-        <span>{tx('Opened', 'Abierta')} {formatDate(d.createdAt)} · {tx('Changed', 'Modificada')} {formatDate(d.updatedAt, true)}</span>
-        <span className="spacer" />
-        {d.can.delete && <button className="btn small ghost danger" onClick={() => setConfirmDelete(true)}>{tx('Delete', 'Eliminar')}</button>}
-      </div>
-
       {stageTarget && <StageModal d={d} target={stageTarget} onClose={() => setStageTarget(null)} onSaved={setSaved} />}
       {renaming && <RenameModal d={d} onClose={() => setRenaming(false)} onSaved={setSaved} />}
       {confirmDelete && (
@@ -327,19 +419,63 @@ function KeyDates({ d }: { d: DealDetail }) {
     ['Deed', 'Escritura', d.deedDate, false],
   ];
   const set = dates.filter(([, , v]) => typeof v === 'string' && v);
-  if (!set.length) return null;
+  const inDays = (n: number) => (n === 0 ? tx('Today', 'Hoy') : n === 1 ? tx('Tomorrow', 'Mañana') : tx(`In ${n} days`, `En ${n} días`));
   return (
-    <div>
-      <h3>{tx('Key dates', 'Fechas clave')}</h3>
-      <dl className="figure-list">
-        {set.map(([en, es, v, time]) => (
-          <div key={en} style={{ display: 'contents' }}>
-            <dt>{tx(en, es)}</dt>
-            <dd>{formatDate(v as string, time)}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <Card className="gap-3 py-4">
+      <CardHeader className="px-4"><CardTitle>{tx('Key dates', 'Fechas clave')}</CardTitle></CardHeader>
+      <CardContent className="px-4">
+        {set.length ? (
+          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+            {set.map(([en, es, v, time]) => {
+              const days = daysFromToday(v as string);
+              return (
+                <li key={en} className="flex items-start justify-between gap-3 text-sm">
+                  <span className={days < 0 ? 'text-muted-foreground' : ''}>{tx(en, es)}</span>
+                  <span className="text-right tabular-nums">
+                    <span className={days < 0 ? 'text-muted-foreground' : 'font-medium'}>{formatDate(v as string, time)}</span>
+                    {days >= 0 && <span className={`block text-xs ${days <= 3 ? 'text-destructive' : 'text-muted-foreground'}`}>{inDays(days)}</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="m-0 text-sm text-muted-foreground">{tx('No dates yet.', 'Aún no hay fechas.')}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function People({ d }: { d: DealDetail }) {
+  const { tx } = useI18n();
+  const { can } = useSession();
+  const directory = useDirectory();
+  const photo = (id?: string | null) => (id ? directory.data?.find((u) => u.id === id)?.avatarUrl : null);
+  const rows: { role: string; name: string; to?: string; userId?: string | null }[] = [
+    { role: tx('Buyer', 'Comprador'), name: d.buyerName || '—', to: can('buyer', 'view') ? `/buyers/${d.buyerId}` : undefined },
+    ...(d.ownerId ? [{ role: tx('Owner', 'Propietario'), name: d.ownerName || '—', to: can('owner', 'view') ? `/owners/${d.ownerId}` : undefined }] : []),
+    { role: tx('Responsible agent', 'Agente responsable'), name: d.responsibleName || tx('Unassigned', 'Sin asignar'), userId: d.responsibleUserId },
+    ...(d.listingAgentName ? [{ role: tx('Listing agent', 'Captador'), name: d.listingAgentName, userId: d.listingAgentId }] : []),
+    ...(d.sellingAgentName ? [{ role: tx('Buyer’s agent', 'Agente del comprador'), name: d.sellingAgentName }] : []),
+  ];
+  return (
+    <Card className="gap-3 py-4">
+      <CardHeader className="px-4"><CardTitle>{tx('People', 'Personas')}</CardTitle></CardHeader>
+      <CardContent className="px-4">
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+          {rows.map((r) => (
+            <li key={r.role} className="flex items-center gap-2.5">
+              <Avatar name={r.name} size={28} src={photo(r.userId)} />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{r.to ? <Link to={r.to}>{r.name}</Link> : r.name}</div>
+                <div className="text-xs text-muted-foreground">{r.role}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -350,6 +486,8 @@ function Offers({ d, closed, onSaved }: { d: DealDetail; closed: boolean; onSave
   const [expires, setExpires] = useState('');
   const [conditions, setConditions] = useState('');
   const [adding, setAdding] = useState(false);
+  const [showPast, setShowPast] = useState(false);
+  const pastCount = d.offers.filter((o) => o.status === 'superseded' || o.status === 'rejected').length;
   const add = useMutation({
     mutationFn: () => api.post<DealDetail>(`/deals/${d.id}/offers`, { party, amount: Number(amount), ...(conditions.trim() ? { conditions: conditions.trim() } : {}), ...(expires ? { expiresAt: new Date(expires).toISOString() } : {}) }),
     onSuccess: (r) => {
@@ -377,7 +515,7 @@ function Offers({ d, closed, onSaved }: { d: DealDetail; closed: boolean; onSave
       </div>
       {d.offers.length ? (
         <ul className="offers">
-          {[...d.offers].reverse().map((o) => (
+          {[...d.offers].reverse().filter((o) => showPast || !(o.status === 'superseded' || o.status === 'rejected')).map((o) => (
             <li key={o.id} className={o.status === 'superseded' || o.status === 'rejected' ? 'closed' : ''}>
               <strong>{formatPrice(o.amount, locale)}</strong>
               <span>{o.party === 'buyer' ? tx('from the buyer', 'del comprador') : tx('from the seller', 'del vendedor')}</span>
@@ -395,6 +533,13 @@ function Offers({ d, closed, onSaved }: { d: DealDetail; closed: boolean; onSave
         </ul>
       ) : (
         <p className="small muted" style={{ margin: 0 }}>{tx('No offers recorded.', 'No hay ofertas registradas.')}</p>
+      )}
+      {/* Countered and rejected offers fold into a history line (audit, "Detalle operación"). */}
+      {pastCount > 0 && (
+        <Button size="sm" variant="ghost" className="self-start text-muted-foreground" onClick={() => setShowPast(!showPast)}>
+          {showPast ? tx('Hide earlier offers', 'Ocultar ofertas anteriores') : tx(`Earlier offers (${pastCount})`, `Ofertas anteriores (${pastCount})`)}
+          <ChevronDownIcon className={showPast ? 'rotate-180' : ''} />
+        </Button>
       )}
       <ErrorAlert error={answer.error} />
       {adding && (

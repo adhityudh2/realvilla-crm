@@ -40,6 +40,8 @@ export interface StageInput {
   requiresReason: boolean;
   requiredFields: string[];
   requiredDocuments: string[];
+  /** Deal stages only. Left out keeps what is saved; null goes back to the built-in rule. */
+  cascade?: { buyer?: string; owner?: string; property?: string } | null;
   isActive: boolean;
 }
 
@@ -107,6 +109,7 @@ export class MetadataService {
     if (!input.some((s) => s.isActive)) throw new BadRequestException({ code: 'NO_STAGES', message: 'Keep at least one active stage.' });
     const before = pipeline.stages.map((s) => ({ ...s }));
     const fieldNames = new Set((await this.fields.find({ where: { objectKey: pipeline.objectKey } })).map((f) => f.name));
+    const cascadeFor = await this.cascadeChecker(pipeline.objectKey);
 
     await this.db.transaction(async (tx) => {
       const repo = tx.getRepository(PipelineStage);
@@ -117,12 +120,13 @@ export class MetadataService {
         const existing = s.id ? pipeline.stages.find((x) => x.id === s.id) : undefined;
         if (existing) {
           keep.add(existing.id);
-          await repo.update({ id: existing.id }, { labelEn: s.labelEn, labelEs: s.labelEs, color: s.color, kind: s.kind, requiresReason: s.requiresReason, requiredFields, requiredDocuments: s.requiredDocuments, isActive: s.isActive, position });
+          const cascade = s.cascade === undefined ? existing.cascade : cascadeFor(s.cascade);
+          await repo.update({ id: existing.id }, { labelEn: s.labelEn, labelEs: s.labelEs, color: s.color, kind: s.kind, requiresReason: s.requiresReason, requiredFields, requiredDocuments: s.requiredDocuments, cascade, isActive: s.isActive, position });
         } else {
           let key = toKey(s.key || s.labelEn);
           for (let i = 2; usedKeys.has(key); i++) key = `${toKey(s.key || s.labelEn)}_${i}`;
           usedKeys.add(key);
-          const saved = await repo.save(repo.create({ pipelineId, key, labelEn: s.labelEn, labelEs: s.labelEs, color: s.color, kind: s.kind, requiresReason: s.requiresReason, requiredFields, requiredDocuments: s.requiredDocuments, isActive: s.isActive, position }));
+          const saved = await repo.save(repo.create({ pipelineId, key, labelEn: s.labelEn, labelEs: s.labelEs, color: s.color, kind: s.kind, requiresReason: s.requiresReason, requiredFields, requiredDocuments: s.requiredDocuments, cascade: cascadeFor(s.cascade ?? null), isActive: s.isActive, position }));
           keep.add(saved.id);
         }
       }
@@ -135,6 +139,28 @@ export class MetadataService {
     const after = await this.stages.find({ where: { pipelineId }, order: { position: 'ASC' } });
     await this.audit.log({ userId: actorId, action: 'pipeline.updated', objectKey: 'pipeline', recordId: pipelineId, summary: pipeline.nameEn, before, after, meta });
     return after;
+  }
+
+  /**
+   * Checks a deal stage's cascade against the buyer, owner and property pipelines. Other pipelines
+   * never cascade, so they always store null. An unknown stage key is refused rather than dropped.
+   */
+  private async cascadeChecker(objectKey: string) {
+    if (objectKey !== 'deal') return () => null;
+    const pipes = await this.pipelines.find({ where: { objectKey: In(['buyer', 'owner', 'property']) }, relations: { stages: true } });
+    const keys: Record<string, Set<string>> = {};
+    for (const p of pipes) keys[p.objectKey] = new Set(p.stages.filter((s) => s.isActive).map((s) => s.key));
+    return (c: StageInput['cascade'] | null | undefined) => {
+      if (!c) return null;
+      const out: { buyer?: string; owner?: string; property?: string } = {};
+      for (const object of ['buyer', 'owner', 'property'] as const) {
+        const to = c[object];
+        if (!to) continue;
+        if (!keys[object]?.has(to)) throw new BadRequestException({ code: 'BAD_CASCADE', message: `${to} is not an active ${object} stage.` });
+        out[object] = to;
+      }
+      return out;
+    };
   }
 
   // ---------- lists ----------

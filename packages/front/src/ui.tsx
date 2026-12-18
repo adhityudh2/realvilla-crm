@@ -16,7 +16,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { toast as sonner } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
@@ -101,7 +101,35 @@ export function ErrorAlert({ error }: { error: unknown }) {
   return <div className="alert error" role="alert">{errorText(error)}</div>;
 }
 
-export function Avatar({ name, color, size = 32, className }: { name: string; color?: string; size?: number; className?: string }) {
+export function Avatar({
+  name,
+  color,
+  src,
+  size = 32,
+  className,
+}: {
+  name: string;
+  color?: string;
+  /** A profile photo; initials show while it loads or when there is none. */
+  src?: string | null;
+  size?: number;
+  className?: string;
+}) {
+  const [broken, setBroken] = useState(false);
+  if (src && !broken) {
+    return (
+      <img
+        src={src}
+        alt={name}
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setBroken(true)}
+        className={cn('inline-block shrink-0 rounded-full object-cover', className)}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const initials = name
     .split(/\s+/)
     .filter(Boolean)

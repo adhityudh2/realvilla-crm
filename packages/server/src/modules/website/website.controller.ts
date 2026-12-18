@@ -45,6 +45,14 @@ export class WebsiteController {
     return this.sync.refreshCatalog(auth.user.id);
   }
 
+  /** Outside production: removes [TEST] and E2E listings and the website documents the CRM made for them. */
+  @RequireFlags('settings.manage')
+  @Post('test-data/purge')
+  @HttpCode(200)
+  purgeTestData(@Auth() auth: AuthState) {
+    return this.sync.purgeTestData(auth.user.id);
+  }
+
   /** Reads every listing from Sanity and brings it into the CRM. Never writes to Sanity. */
   @RequireFlags('settings.manage')
   @Post('import')

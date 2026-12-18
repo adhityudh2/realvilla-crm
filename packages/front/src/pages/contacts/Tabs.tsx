@@ -546,7 +546,7 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
           <ul className="flex flex-col gap-3">
             {requests.map((r) => (
               <li key={r.id} className="bg-background flex flex-wrap items-center gap-3 rounded-md border p-3">
-                <Avatar name={name(r.requesterId)} size={30} color={userOf(r.requesterId)?.avatarColor} />
+                <Avatar name={name(r.requesterId)} size={30} color={userOf(r.requesterId)?.avatarColor} src={userOf(r.requesterId)?.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{name(r.requesterId)}</div>
                   <div className="text-muted-foreground text-xs">{formatDate(r.createdAt)}</div>
@@ -640,7 +640,7 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
           <ul className="flex flex-col divide-y rounded-lg border">
             {shares.map((s, i) => (
               <li className="flex flex-wrap items-center gap-3 p-3" key={s.userId}>
-                <Avatar name={name(s.userId)} size={28} color={userOf(s.userId)?.avatarColor} />
+                <Avatar name={name(s.userId)} size={28} color={userOf(s.userId)?.avatarColor} src={userOf(s.userId)?.avatarUrl} />
                 <span className="min-w-0 flex-1 truncate">{name(s.userId)}</span>
                 <SelectField
                   size="sm"

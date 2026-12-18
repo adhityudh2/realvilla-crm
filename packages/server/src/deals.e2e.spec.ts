@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { Activity, Buyer, CalendarEvent, Deal, Notification, Owner, OwnerProperty, Property, RecordDocument, Role, Task, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { MailService } from './modules/mail/mail.service';
@@ -68,6 +69,8 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     await signIn('admin', 'super_admin');
     await signIn('manager', 'manager');
     await signIn('agent', 'agent');
@@ -128,6 +131,9 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     const bad = await as('agent').patch(`/api/deals/${dealId}`, { stage: 'reservation' }).expect(400);
     expect(bad.body.fields).toEqual(expect.arrayContaining(['reservationDeposit', 'reservationDate']));
     const ok = await as('agent').patch(`/api/deals/${dealId}`, { stage: 'reservation', reservationDeposit: 10_000, reservationDate: ymd(0) }).expect(200);
+    // The buyer moves to reserved with the deal (audit B8).
+    const buyerNow = await as('agent').get(`/api/contacts/buyers/${ok.body.buyerId}`).expect(200);
+    expect(buyerNow.body.stage).toBe('reserved');
     const reservation = ok.body.checklist.find((c: any) => c.stage === 'reservation');
     expect(reservation.documents).toEqual([
       { category: 'reservation_contract', present: false },
@@ -316,5 +322,36 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     const told = await db.getRepository(Notification).findBy({ userId: userId.agent2, type: 'deal_updated' });
     expect(told).toHaveLength(1);
     await as('admin').put('/api/settings/agency', s.body).expect(200);
+  });
+  it('lets settings change what a deal stage does to the buyer, owner and property', async () => {
+    const meta = await as('admin').get('/api/metadata').expect(200);
+    const pipe = meta.body.pipelines.find((p: any) => p.objectKey === 'deal');
+    const body = (patch: (s: any) => any) =>
+      pipe.stages.map((s: any) => patch({ id: s.id, key: s.key, labelEn: s.labelEn, labelEs: s.labelEs, color: s.color, kind: s.kind, requiresReason: s.requiresReason, requiredFields: s.requiredFields, requiredDocuments: s.requiredDocuments, isActive: s.isActive }));
+    // A stage key that the buyer pipeline doesn't have is refused, and nothing is saved.
+    const bad = await as('admin').put(`/api/pipelines/${pipe.id}/stages`, body((s) => (s.key === 'offer_made' ? { ...s, cascade: { buyer: 'nope' } } : s))).expect(400);
+    expect(bad.body.code).toBe('BAD_CASCADE');
+    // Only people who may change settings can change it.
+    await as('agent').put(`/api/pipelines/${pipe.id}/stages`, body((s) => s)).expect(403);
+    // An offer now moves the buyer only, and to a different stage than the built-in rule.
+    const saved = await as('admin').put(`/api/pipelines/${pipe.id}/stages`, body((s) => (s.key === 'offer_made' ? { ...s, cascade: { buyer: 'reserved' } } : s))).expect(200);
+    expect(saved.body.find((s: any) => s.key === 'offer_made').cascade).toEqual({ buyer: 'reserved' });
+    // Stages that were sent without a rule keep the built-in one.
+    expect(saved.body.find((s: any) => s.key === 'reservation').cascade).toBeNull();
+    const props = db.getRepository(Property);
+    const home = await props.save(props.create({ reference: 'RV0704', titleEs: 'Casa regla', responsibleUserId: userId.agent, status: 'available', statusChangedAt: new Date(), municipality: 'adeje', propertyType: 'villa', price: 200_000 } as any) as any);
+    const owner = await db.getRepository(Owner).save(
+      db.getRepository(Owner).create({ firstName: 'Omar', lastName: 'Owner', email: 'omar@example.com', stage: 'on_market', stageChangedAt: new Date(), responsibleUserId: userId.agent } as any) as any,
+    );
+    await db.getRepository(OwnerProperty).insert({ ownerId: owner.id, propertyId: home.id, role: 'owner' });
+    const dina = await db.getRepository(Buyer).save(
+      db.getRepository(Buyer).create({ firstName: 'Dina', lastName: 'Test', email: 'dina@example.com', stage: 'actively_searching', stageChangedAt: new Date(), responsibleUserId: userId.agent, searchCriteria: emptySearchCriteria() }),
+    );
+    await as('agent').post('/api/deals', { buyerId: dina.id, propertyId: home.id, offerAmount: 190_000 }).expect(201);
+    expect((await db.getRepository(Buyer).findOneByOrFail({ id: dina.id })).stage).toBe('reserved');
+    expect((await db.getRepository(Owner).findOneByOrFail({ id: owner.id })).stage).toBe('on_market');
+    // Back to the built-in rule.
+    const reset = await as('admin').put(`/api/pipelines/${pipe.id}/stages`, body((s) => (s.key === 'offer_made' ? { ...s, cascade: null } : s))).expect(200);
+    expect(reset.body.find((s: any) => s.key === 'offer_made').cascade).toBeNull();
   });
 });

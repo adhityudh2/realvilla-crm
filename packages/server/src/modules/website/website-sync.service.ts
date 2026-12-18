@@ -1,6 +1,7 @@
 import type { SyncProblem } from '@realvilla/shared';
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -23,7 +24,7 @@ import {
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { FileStore } from '../files/file-store.service';
 import { DataSource, In, Not, Repository } from 'typeorm';
-import { env } from '../../config/env';
+import { env, websiteBase } from '../../config/env';
 import {
   AppSetting,
   MediaFile,
@@ -31,6 +32,7 @@ import {
   OptionListItem,
   Property,
   PropertyPriceChange,
+  RecordShare,
   WebsiteAttribute,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
@@ -161,7 +163,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
       writes: env.SANITY_WRITES,
       listener: this.listenerState,
       webhook: Boolean(env.SANITY_WEBHOOK_SECRET),
-      websiteUrl: env.WEBSITE_URL,
+      websiteUrl: websiteBase(),
       lastImport: lastImport?.value ?? null,
       published: counts.filter((c) => c.state === 'published').reduce((a, c) => a + c.n, 0),
       errors: counts.filter((c) => c.sync === 'error').reduce((a, c) => a + c.n, 0),
@@ -275,6 +277,59 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     ]);
     const mapped = new Map(Object.entries(settings.attributeMap).filter(([, v]) => v).map(([k, v]) => [v as string, k]));
     return rows.map((r) => ({ ...r, mappedTo: mapped.get(r.sanityId) ?? null }));
+  }
+
+  // ---------- test data ----------
+
+  /**
+   * Removes what QA and automated tests left behind, outside production only (audit B43): CRM listings
+   * whose English title starts with "[TEST]" or whose reference starts with "E2E", and the website
+   * documents the CRM made for them in the test dataset. A listing that deals or documents still point
+   * to is kept and named in the answer.
+   */
+  async purgeTestData(userId: string) {
+    if (env.SANITY_WRITES === 'on') {
+      throw new ForbiddenException({ code: 'PRODUCTION', message: 'Test data can only be removed outside production.' });
+    }
+    const isTest = (title: unknown, code: unknown) => String(title ?? '').trim().startsWith(TEST_PREFIX) || /^E2E/i.test(String(code ?? '').trim());
+    const rows = (await this.properties.find()).filter((p) => isTest(p.titleEn, p.reference) || isTest(p.titleEs, null));
+
+    // Website side first, only documents the CRM made ("crm-" ids), so nothing someone made in Studio goes.
+    let documents = 0;
+    if (this.sanity.configured && this.sanity.canWrite) {
+      const { docs, meta } = await this.fetchAllProperties();
+      const ids = new Set<string>();
+      for (const p of rows) for (const id of [p.sanityIdEn, p.sanityIdEs]) if (id?.startsWith('crm-')) ids.add(id);
+      for (const d of docs) if (stripDrafts(d._id).startsWith('crm-') && isTest(d.title, d.propertyCode)) ids.add(stripDrafts(d._id));
+      const existing = new Set(docs.map((d) => d._id));
+      const mutations: Mutation[] = [];
+      // The translation link points to the documents, so it goes first.
+      for (const m of meta) if ((m.translations ?? []).some((t) => ids.has(stripDrafts(t.ref)))) mutations.push({ delete: { id: m._id } });
+      for (const id of ids) {
+        for (const x of [id, `drafts.${id}`]) if (existing.has(x)) {
+          mutations.push({ delete: { id: x } });
+          documents++;
+        }
+      }
+      if (mutations.length) await this.sanity.mutate(mutations);
+    }
+
+    let removed = 0;
+    const kept: { reference: string; reason: string }[] = [];
+    for (const p of rows) {
+      try {
+        await this.db.transaction(async (tx) => {
+          await tx.getRepository(RecordShare).delete({ objectKey: 'property', recordId: p.id });
+          await tx.getRepository(PropertyPriceChange).delete({ propertyId: p.id });
+          await tx.getRepository(Property).delete({ id: p.id });
+        });
+        removed++;
+      } catch {
+        kept.push({ reference: p.reference, reason: 'LINKED' });
+      }
+    }
+    await this.audit.log({ userId, action: 'website.test_data_purged', objectKey: 'property', summary: `${removed} listings and ${documents} website documents removed${kept.length ? `; kept ${kept.map((k) => k.reference).join(', ')}` : ''}` });
+    return { removed, documents, kept };
   }
 
   // ---------- import (website -> CRM) ----------

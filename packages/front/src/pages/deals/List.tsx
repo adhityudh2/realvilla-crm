@@ -1,11 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CoinsIcon, HandshakeIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
+import { CoinsIcon, DownloadIcon, HandshakeIcon, KanbanIcon, ListIcon, PlusIcon } from 'lucide-react';
 import { DataList, type Column } from '@/components/data-list';
+import { SavedViews } from '@/components/saved-views';
 import { FilterBar, FilterChip } from '@/components/filter-bar';
 import { Kanban } from '@/components/kanban';
-import { PageHeader } from '@/components/page-header';
+import { PageHeader, PageMenu } from '@/components/page-header';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { downloadCsv } from '@/lib/csv';
 import { SelectField } from '@/components/select-field';
 import { StatCard, StatGrid } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -13,13 +16,15 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Loading, useToast } from '../../ui';
 import { formatPrice, useDirectory } from '../properties/shared';
-import { DealStageBadge, NewDealModal, dealPrice, useDealStages, useOptionLabel, type DealRow } from './shared';
+import { DealStageBadge, DeadlineCell, NewDealModal, dealPrice, useDealStages, useOptionLabel, type DealRow } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 function Board({ items }: { items: DealRow[] }) {
   const { tx, locale } = useI18n();
@@ -175,23 +180,27 @@ function Commissions() {
 
 export function DealsPage() {
   const { tx, count, pick, locale, formatDate } = useI18n();
-  const { can } = useSession();
+  const { can, flag } = useSession();
+  const toast = useToast();
   const labels = useDealStages();
   const directory = useDirectory();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  useOpenFromUrl(() => setCreating(true), can('deal', 'create'));
   const view = (['board', 'commissions'] as const).find((v) => v === params.get('view')) ?? 'list';
-  const filters = { q: params.get('q') ?? '', stage: params.get('stage') ?? '', responsibleUserId: params.get('agent') ?? '', open: params.get('open') ?? '' };
+  // Running deals by default; closed and fallen-through ones only on request (audit, "Operaciones").
+  const includeClosed = params.get('closed') === '1';
+  const filters = { q: params.get('q') ?? '', stage: params.get('stage') ?? '', responsibleUserId: params.get('agent') ?? '', open: includeClosed ? '' : 'true' };
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next, { replace: true });
   };
-  const active = [view === 'list' && filters.stage, filters.responsibleUserId, filters.open].filter(Boolean).length;
+  const active = [view === 'list' && filters.stage, filters.responsibleUserId, includeClosed].filter(Boolean).length;
   const clearFilters = () => {
     const next = new URLSearchParams(params);
-    for (const k of ['stage', 'agent', 'open', 'q']) next.delete(k);
+    for (const k of ['stage', 'agent', 'closed', 'q']) next.delete(k);
     setParams(next, { replace: true });
   };
   const query = new URLSearchParams();
@@ -206,39 +215,64 @@ export function DealsPage() {
 
   const columns: Column<DealRow>[] = [
     {
-      key: 'deal',
-      header: tx('Deal', 'Operación'),
+      key: 'property',
+      header: tx('Property', 'Inmueble'),
       mobile: 'title',
       cell: (d) => (
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="truncate">{d.title}</span>
+            <span className="font-sans tabular-nums">{d.property?.reference ?? d.title}</span>
             {d.source === 'website' && <Badge variant="outline" className="border-brand/40 bg-accent text-accent-foreground">{tx('Website', 'Web')}</Badge>}
           </div>
-          {d.property && <div className="truncate text-xs font-normal text-muted-foreground">{`${d.property.reference} · ${d.property.title}`}</div>}
+          {d.property?.title && <div className="truncate text-xs font-normal text-muted-foreground">{d.property.title}</div>}
         </div>
       ),
     },
+    { key: 'buyer', header: tx('Buyer', 'Comprador'), mobile: 'line', className: 'text-[13px]', cell: (d) => d.buyerName || <span className="text-muted-foreground">—</span> },
     { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (d) => <DealStageBadge stage={d.stage} /> },
+    { key: 'deadline', header: tx('Next deadline', 'Próximo plazo'), mobile: 'meta', className: 'text-[13px]', cell: (d) => <DeadlineCell d={d} /> },
     {
       key: 'price',
       header: tx('Price', 'Precio'),
       align: 'right',
-      mobile: 'meta',
-      className: 'tabular-nums font-medium',
+      className: 'tabular-nums lining-nums font-medium',
       cell: (d) => (dealPrice(d) !== null ? formatPrice(dealPrice(d), locale) : ''),
     },
-    { key: 'buyer', header: tx('Buyer', 'Comprador'), hideBelow: 'lg', mobile: 'line', className: 'text-[13px]', cell: (d) => d.buyerName },
     {
       key: 'agent',
       header: tx('Agent', 'Agente'),
       hideBelow: 'lg',
-      mobile: 'meta',
       className: 'text-[13px]',
       cell: (d) => d.responsibleName || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span>,
     },
-    { key: 'changed', header: tx('Changed', 'Modificada'), hideBelow: 'xl', className: 'text-[13px] text-muted-foreground', cell: (d) => formatDate(d.updatedAt) },
   ];
+
+  // The server sends the whole filtered list (up to 500), so the file is what the list shows.
+  const canExportAll = can('deal', 'export') && flag('records.bulk_export');
+  const exportAll = () => {
+    downloadCsv(
+      tx('deals', 'operaciones'),
+      [tx('Reference', 'Referencia'), tx('Property', 'Inmueble'), tx('Buyer', 'Comprador'), tx('Owner', 'Propietario'), tx('Stage', 'Etapa'), tx('Price (EUR)', 'Precio (EUR)'), tx('Agent', 'Agente'), tx('Selling agent', 'Agente vendedor'), tx('Source', 'Origen'), tx('Stage since', 'En la etapa desde'), tx('Added', 'Alta')],
+      items.map((d) => {
+        const st = labels.stage(d.stage);
+        return [
+          d.property?.reference ?? '',
+          d.property?.title ?? d.title,
+          d.buyerName,
+          d.ownerName,
+          st ? pick(st.labelEn, st.labelEs) : d.stage,
+          dealPrice(d),
+          d.responsibleName,
+          d.sellingAgentName,
+          d.source === 'website' ? tx('Website', 'Web') : tx('Manual', 'Manual'),
+          formatDate(d.stageChangedAt),
+          formatDate(d.createdAt),
+        ];
+      }),
+      locale,
+    );
+    toast(tx(`${items.length} rows exported`, `${items.length} filas exportadas`));
+  };
 
   return (
     <div className="page wide">
@@ -247,11 +281,14 @@ export function DealsPage() {
         description={view !== 'commissions' && list.data ? count(items.length, ['deal', 'deals'], ['operación', 'operaciones']) : ' '}
         actions={
           <>
-            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'list' ? '' : v)} className="bg-card">
-              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
-              <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon />{tx('Board', 'Tablero')}</ToggleGroupItem>
-              <ToggleGroupItem value="commissions" aria-label={tx('Commissions', 'Comisiones')}><CoinsIcon />{tx('Commissions', 'Comisiones')}</ToggleGroupItem>
-            </ToggleGroup>
+            {canExportAll && view !== 'commissions' && (
+              <PageMenu label={tx('More', 'Más')}>
+                <DropdownMenuItem disabled={!items.length} onSelect={exportAll}>
+                  <DownloadIcon />
+                  {tx('Export these to CSV', 'Exportar estas a CSV')}
+                </DropdownMenuItem>
+              </PageMenu>
+            )}
             {can('deal', 'create') && (
               <Button onClick={() => setCreating(true)}>
                 <PlusIcon />
@@ -261,6 +298,13 @@ export function DealsPage() {
           </>
         }
       />
+
+      <Tabs value={view === 'commissions' ? 'commissions' : 'deals'} onValueChange={(v) => set('view', v === 'commissions' ? 'commissions' : '')} className="mb-3">
+        <TabsList>
+          <TabsTrigger value="deals">{tx('Deals', 'Operaciones')}</TabsTrigger>
+          <TabsTrigger value="commissions">{tx('Commissions', 'Comisiones')}</TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       {view === 'commissions' ? (
         <Commissions />
@@ -272,6 +316,15 @@ export function DealsPage() {
             placeholder={tx('Title, reference or buyer', 'Título, referencia o comprador')}
             active={active}
             onClear={clearFilters}
+            extra={
+              <>
+              <SavedViews page="deals" />
+              <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'list' ? '' : v)} className="bg-card">
+                <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="hidden sm:inline">{tx('List', 'Lista')}</span></ToggleGroupItem>
+                <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon /><span className="hidden sm:inline">{tx('Board', 'Tablero')}</span></ToggleGroupItem>
+              </ToggleGroup>
+              </>
+            }
           >
             {view === 'list' && (
               <SelectField
@@ -292,7 +345,7 @@ export function DealsPage() {
                 ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
               ]}
             />
-            <FilterChip checked={!!filters.open} onChange={(v) => set('open', v ? 'true' : '')}>{tx('In progress only', 'Solo en curso')}</FilterChip>
+            <FilterChip checked={includeClosed} onChange={(v) => set('closed', v ? '1' : '')}>{tx('Include closed and fallen through', 'Incluir cerradas y caídas')}</FilterChip>
           </FilterBar>
 
           <ErrorAlert error={list.error} />

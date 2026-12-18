@@ -37,6 +37,7 @@ import { ImportsService } from './modules/imports/imports.service';
 import { LeadsController, LeadsWebhookController } from './modules/leads/leads.controller';
 import { LeadsService } from './modules/leads/leads.service';
 import { NotificationsController, NotificationsService } from './modules/notifications/notifications.service';
+import { CommentsController, CommentsService } from './modules/comments/comments.service';
 import { MatchingService } from './modules/matching/matching.service';
 import { AutomationsService } from './modules/work/automations.service';
 import { CalendarService } from './modules/work/calendar.service';
@@ -92,6 +93,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     LeadsController,
     ImportsController,
     NotificationsController,
+    CommentsController,
     WorkController,
     DealsController,
     DocumentsController,
@@ -119,6 +121,7 @@ import { WhatsappService } from './modules/whatsapp/whatsapp.service';
     WebsiteSyncService,
     MediaService,
     NotificationsService,
+    CommentsService,
     ContactsService,
     LinksService,
     LeadsService,

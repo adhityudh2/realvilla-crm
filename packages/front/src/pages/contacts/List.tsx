@@ -1,12 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ContactObject } from '@realvilla/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { KanbanIcon, ListIcon, PlusIcon, UsersIcon } from 'lucide-react';
+import { DownloadIcon, KanbanIcon, ListIcon, PlusIcon, UploadIcon, UserRoundPenIcon, UsersIcon, WorkflowIcon } from 'lucide-react';
 import { DataList, Pager, type Column } from '@/components/data-list';
+import { SavedViews } from '@/components/saved-views';
 import { FilterBar, FilterChip } from '@/components/filter-bar';
 import { Kanban } from '@/components/kanban';
-import { PageHeader } from '@/components/page-header';
+import { PageHeader, PageMenu } from '@/components/page-header';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { BulkBar } from '@/components/bulk-bar';
+import { downloadCsv, fetchAllPages } from '@/lib/csv';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SelectField } from '@/components/select-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,8 +21,10 @@ import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
 import { ErrorAlert, Field, Loading, Modal, useToast } from '../../ui';
+import { wallYmd } from '../../lib/zone';
 import { formatPrice, useDirectory } from '../properties/shared';
 import { OBJECTS, StageBadge, useAgentName, useStages, type ContactRow, type DuplicateMatch } from './shared';
+import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 const PAGE_SIZE = 50;
 
@@ -216,12 +223,13 @@ function Board({ object, items }: { object: ContactObject; items: ContactRow[] }
 
 export function ContactsPage({ object }: { object: ContactObject }) {
   const { tx, pick, locale, formatDate } = useI18n();
-  const { can } = useSession();
+  const { can, flag } = useSession();
   const labels = useStages(object);
   const directory = useDirectory();
   const agent = useAgentName();
   const [params, setParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  useOpenFromUrl(() => setCreating(true), can(object, 'create'));
   const view = params.get('view') === 'board' ? 'board' : 'list';
   const filters = {
     q: params.get('q') ?? '',
@@ -257,30 +265,155 @@ export function ContactsPage({ object }: { object: ContactObject }) {
   const pages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1;
   const many = OBJECTS[object].many;
   const one = OBJECTS[object].one;
+  const qc = useQueryClient();
+  const toast = useToast();
 
+  // Ticked rows for bulk actions. A new search, filter or page starts a fresh selection.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const queryKey = query.toString();
+  useEffect(() => setSelected(new Set()), [queryKey]);
+  const rows = list.data?.items ?? [];
+  const picked = rows.filter((r) => selected.has(r.id));
+  const canAssign = can(object, 'assign') || flag('records.reassign');
+  const canExport = can(object, 'export');
+  // The whole list at once is the role's "bulk export" switch; ticked rows only need export.
+  const canExportAll = canExport && flag('records.bulk_export');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const runBulk = async (label: string, run: (r: ContactRow) => Promise<unknown>) => {
+    setBulkBusy(true);
+    let ok = 0;
+    const failed: string[] = [];
+    for (const r of picked) {
+      try {
+        await run(r);
+        ok++;
+      } catch {
+        failed.push(r.name);
+      }
+    }
+    setBulkBusy(false);
+    qc.invalidateQueries({ queryKey: ['contacts', object] });
+    if (failed.length) {
+      toast(
+        tx(`${label}: ${ok} done. Not changed: ${failed.join(', ')}. Open them to see why.`, `${label}: ${ok} hechos. Sin cambiar: ${failed.join(', ')}. Ábrelos para ver por qué.`),
+        true,
+      );
+    } else {
+      toast(tx(`${label}: ${ok} done`, `${label}: ${ok} hechos`));
+      setSelected(new Set());
+    }
+  };
+  const csvRows = (items: ContactRow[]) =>
+    items.map((c) => [
+      c.name,
+      c.phone ?? '',
+      c.email ?? '',
+      labels.stage(c.stage) ? pick(labels.stage(c.stage)!.labelEn, labels.stage(c.stage)!.labelEs) : c.stage,
+      agent(c.responsibleUserId) || '',
+      c.leadSource ? labels.item('lead_sources', c.leadSource) : '',
+      ...(object === 'buyer' ? [c.maxBudget ?? ''] : []),
+      c.nextStep?.title ?? '',
+      c.nextStep?.dueAt ? formatDate(c.nextStep.dueAt, !c.nextStep.dueAllDay) : '',
+      c.createdAt ? formatDate(c.createdAt) : '',
+    ]);
+  const csvHeaders = [
+    tx('Name', 'Nombre'),
+    tx('Phone', 'Teléfono'),
+    'Email',
+    tx('Stage', 'Etapa'),
+    tx('Agent', 'Agente'),
+    tx('Lead source', 'Origen del lead'),
+    ...(object === 'buyer' ? [tx('Budget (EUR)', 'Presupuesto (EUR)')] : []),
+    tx('Next step', 'Próximo paso'),
+    tx('Next step date', 'Fecha del próximo paso'),
+    tx('Added', 'Alta'),
+  ];
+  const fileName = tx(many[0], many[1]).toLowerCase();
+  const exportSelected = () => downloadCsv(fileName, csvHeaders, csvRows(picked), locale);
+  const [exporting, setExporting] = useState(false);
+  // The whole filtered list, a page of 500 at a time, so the file matches what the filters show.
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const all = await fetchAllPages((q) => api.get<{ items: ContactRow[]; total: number }>(`${OBJECTS[object].api}?${q}`), query, 500);
+      downloadCsv(fileName, csvHeaders, csvRows(all), locale);
+      toast(tx(`${all.length} rows exported`, `${all.length} filas exportadas`));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const now = new Date();
+  const isLate = (n: NonNullable<ContactRow['nextStep']>) =>
+    !!n.dueAt && (n.dueAllDay ? wallYmd(new Date(n.dueAt)) < wallYmd(now) : new Date(n.dueAt) < now);
   const columns: Column<ContactRow>[] = [
     {
       key: 'name',
       header: tx('Name', 'Nombre'),
       mobile: 'title',
       cell: (c) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Link to={`${OBJECTS[object].path}/${c.id}`} className="font-semibold text-foreground no-underline hover:underline">{c.name}</Link>
-          {c.ownershipReview && <Badge variant="outline" className="border-warning/40 text-warning">{tx('Registered twice', 'Registrado dos veces')}</Badge>}
-          {c.escalatedAt && !c.contactedAt && <Badge variant="destructive">{tx('Waiting', 'Esperando')}</Badge>}
-          {c.visibility === 'limited' && <span className="w-full text-xs font-normal text-muted-foreground">{tx('A colleague’s client', 'Cliente de un compañero')}</span>}
+        <div className="flex min-w-0 flex-col">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link to={`${OBJECTS[object].path}/${c.id}`} className="font-semibold text-foreground no-underline hover:underline">{c.name}</Link>
+            {c.ownershipReview && <Badge variant="outline" className="border-warning/40 text-warning">{tx('Registered twice', 'Registrado dos veces')}</Badge>}
+            {c.escalatedAt && !c.contactedAt && <Badge variant="destructive">{tx('Waiting', 'Esperando')}</Badge>}
+          </div>
+          {c.visibility === 'limited' ? (
+            <span className="text-xs text-muted-foreground">{tx('A colleague’s client', 'Cliente de un compañero')}</span>
+          ) : (
+            (c.phone || c.email) && <span className="truncate text-xs text-muted-foreground tabular-nums">{[c.phone, c.email].filter(Boolean).join(' · ')}</span>
+          )}
         </div>
       ),
     },
     { key: 'stage', header: tx('Stage', 'Etapa'), mobile: 'badge', cell: (c) => <StageBadge object={object} stage={c.stage} /> },
-    { key: 'contact', header: tx('Contact', 'Contacto'), mobile: 'line', className: 'text-[13px]', cell: (c) => [c.phone, c.email].filter(Boolean).join(' · ') },
+    {
+      key: 'next',
+      header: tx('Next step', 'Próximo paso'),
+      mobile: 'line',
+      cell: (c) =>
+        c.nextStep ? (
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-[13px]">{c.nextStep.title}</span>
+            {c.nextStep.dueAt && (
+              <span className={`text-xs tabular-nums ${isLate(c.nextStep) ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
+                {isLate(c.nextStep) && `${tx('Late', 'Atrasado')} · `}
+                {formatDate(c.nextStep.dueAt, !c.nextStep.dueAllDay)}
+              </span>
+            )}
+          </div>
+        ) : c.visibility === 'limited' ? (
+          ''
+        ) : (
+          <span className="text-xs text-muted-foreground">{tx('No next step', 'Sin próximo paso')}</span>
+        ),
+    },
     ...(object === 'buyer'
-      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
+      ? [{ key: 'budget', header: tx('Budget', 'Presupuesto'), align: 'right' as const, mobile: 'meta' as const, className: 'tabular-nums', cell: (c: ContactRow) => (c.maxBudget ? formatPrice(c.maxBudget, locale) : '') }]
       : []),
-    { key: 'source', header: tx('Source', 'Origen'), hideBelow: 'xl', mobile: 'meta', className: 'text-[13px]', cell: (c) => (c.leadSource ? labels.item('lead_sources', c.leadSource) : '') },
     { key: 'agent', header: tx('Agent', 'Agente'), hideBelow: 'lg', mobile: 'meta', className: 'text-[13px]', cell: (c) => agent(c.responsibleUserId) || <span className="text-muted-foreground">{tx('Unassigned', 'Sin asignar')}</span> },
-    { key: 'added', header: tx('Added', 'Alta'), hideBelow: 'lg', className: 'text-[13px] text-muted-foreground', cell: (c) => (c.createdAt ? formatDate(c.createdAt) : '') },
   ];
+  // Ready-made views as tabs (audit, "Compradores/Propietarios"). Each sets the same three filters.
+  const viewKeys = ['agent', 'needsContact', 'review'] as const;
+  const views = [
+    { key: 'all', label: tx('All', 'Todos'), params: {} as Record<string, string> },
+    { key: 'mine', label: tx('Mine', object === 'buyer' ? 'Mis compradores' : 'Mis propietarios'), params: { agent: 'me' } },
+    { key: 'new', label: tx('Not contacted', 'Sin contactar'), params: { needsContact: 'true' } },
+    { key: 'unassigned', label: tx('Unassigned', 'Sin asignar'), params: { agent: 'none' } },
+    { key: 'review', label: tx('Registered twice', 'Duplicados'), params: { review: 'true' } },
+  ];
+  const currentView = views.find((v) => viewKeys.every((k) => (params.get(k) ?? '') === (v.params[k] ?? '')))?.key ?? '';
+  const pickView = (key: string) => {
+    const v = views.find((x) => x.key === key);
+    if (!v) return;
+    const next = new URLSearchParams(params);
+    for (const k of viewKeys) next.delete(k);
+    for (const [k, val] of Object.entries(v.params)) next.set(k, val);
+    next.delete('page');
+    setParams(next, { replace: true });
+  };
 
   return (
     <div className="page wide">
@@ -289,10 +422,21 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         description={list.data ? tx(`${list.data.total} ${many[0].toLowerCase()}`, `${list.data.total} ${many[1].toLowerCase()}`) : ' '}
         actions={
           <>
-            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
-              <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon />{tx('List', 'Lista')}</ToggleGroupItem>
-              <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon />{tx('Board', 'Tablero')}</ToggleGroupItem>
-            </ToggleGroup>
+            {(flag('settings.manage') || canExportAll) && (
+              <PageMenu label={tx('More', 'Más')}>
+                {canExportAll && (
+                  <DropdownMenuItem disabled={exporting || !list.data?.total} onSelect={() => void exportAll()}>
+                    <DownloadIcon />
+                    {active || filters.q ? tx('Export these to CSV', 'Exportar estos a CSV') : tx('Export all to CSV', 'Exportar todos a CSV')}
+                  </DropdownMenuItem>
+                )}
+                {flag('settings.manage') && (
+                  <DropdownMenuItem asChild>
+                    <Link to="/settings/import"><UploadIcon />{tx('Import a spreadsheet', 'Importar hoja de cálculo')}</Link>
+                  </DropdownMenuItem>
+                )}
+              </PageMenu>
+            )}
             {can(object, 'create') && (
               <Button onClick={() => setCreating(true)}>
                 <PlusIcon />
@@ -303,13 +447,18 @@ export function ContactsPage({ object }: { object: ContactObject }) {
         }
       />
 
+      <Tabs value={currentView} onValueChange={pickView} className="mb-3">
+        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {views.map((v) => <TabsTrigger key={v.key} value={v.key} className="flex-none">{v.label}</TabsTrigger>)}
+        </TabsList>
+      </Tabs>
       <FilterBar
         search={filters.q}
         onSearch={(q) => set('q', q)}
         placeholder={tx('Name, phone or email', 'Nombre, teléfono o email')}
         active={active}
         onClear={clearFilters}
-        extra={
+        sort={
           view === 'list' && (
             <SelectField
               size="default"
@@ -324,6 +473,15 @@ export function ContactsPage({ object }: { object: ContactObject }) {
               ]}
             />
           )
+        }
+        extra={
+          <>
+          <SavedViews page={object === 'buyer' ? 'buyers' : 'owners'} />
+          <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && set('view', v === 'board' ? 'board' : '')} className="bg-card">
+            <ToggleGroupItem value="list" aria-label={tx('List', 'Lista')}><ListIcon /><span className="max-sm:sr-only">{tx('List', 'Lista')}</span></ToggleGroupItem>
+            <ToggleGroupItem value="board" aria-label={tx('Board', 'Tablero')}><KanbanIcon /><span className="max-sm:sr-only">{tx('Board', 'Tablero')}</span></ToggleGroupItem>
+          </ToggleGroup>
+          </>
         }
       >
         {view === 'list' && (
@@ -341,6 +499,7 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           aria-label={tx('Agent', 'Agente')}
           emptyLabel={tx('Every agent', 'Todos los agentes')}
           options={[
+            { value: 'me', label: tx('Mine', 'Míos') },
             { value: 'none', label: tx('Unassigned', 'Sin asignar') },
             ...(directory.data ?? []).map((u, i) => ({ value: u.id, label: `${u.firstName} ${u.lastName}`.trim(), separator: i === 0 })),
           ]}
@@ -387,7 +546,72 @@ export function ContactsPage({ object }: { object: ContactObject }) {
           rowKey={(c) => c.id}
           href={(c) => `${OBJECTS[object].path}/${c.id}`}
           footer={<Pager page={filters.page} pages={pages} onPage={(p) => set('page', String(p))} label={(p, n) => tx(`Page ${p} of ${n}`, `Página ${p} de ${n}`)} />}
+          selection={
+            canAssign || canExport || can(object, 'edit')
+              ? {
+                  selected,
+                  onChange: setSelected,
+                  canSelect: (c) => c.visibility === 'full',
+                  rowLabel: (c) => tx(`Select ${c.name}`, `Seleccionar a ${c.name}`),
+                  allLabel: tx('Select all on this page', 'Seleccionar todos en esta página'),
+                }
+              : undefined
+          }
         />
+      )}
+      {view === 'list' && (
+        <BulkBar
+          count={picked.length}
+          label={tx(`${picked.length} selected`, `${picked.length} seleccionados`)}
+          clearLabel={tx('Clear selection', 'Quitar selección')}
+          onClear={() => setSelected(new Set())}
+        >
+          {canAssign && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={bulkBusy}><UserRoundPenIcon />{tx('Assign', 'Asignar')}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" className="max-h-80 overflow-y-auto">
+                <DropdownMenuLabel>{tx('Responsible agent', 'Agente responsable')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {(directory.data ?? []).map((u) => {
+                  const who = `${u.firstName} ${u.lastName}`.trim();
+                  return (
+                    <DropdownMenuItem
+                      key={u.id}
+                      onSelect={() => void runBulk(tx(`Assigned to ${who}`, `Asignados a ${who}`), (r) => (r.responsibleUserId === u.id ? Promise.resolve() : api.put(`${OBJECTS[object].api}/${r.id}/responsible`, { userId: u.id })))}
+                    >
+                      {who}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {can(object, 'edit') && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" disabled={bulkBusy}><WorkflowIcon />{tx('Stage', 'Etapa')}</Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="center" side="top" className="max-h-80 overflow-y-auto">
+                <DropdownMenuLabel>{tx('Move to', 'Mover a')}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {labels.stages.filter((st) => st.isActive).map((st) => {
+                  const name = pick(st.labelEn, st.labelEs);
+                  return (
+                    <DropdownMenuItem
+                      key={st.key}
+                      onSelect={() => void runBulk(tx(`Moved to ${name}`, `Movidos a ${name}`), (r) => (r.stage === st.key ? Promise.resolve() : api.patch(`${OBJECTS[object].api}/${r.id}`, { stage: st.key })))}
+                    >
+                      {name}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          {canExport && <Button variant="outline" size="sm" onClick={exportSelected}><DownloadIcon />CSV</Button>}
+        </BulkBar>
       )}
       {creating && <NewContactModal object={object} onClose={() => setCreating(false)} />}
     </div>

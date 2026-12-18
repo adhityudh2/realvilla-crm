@@ -152,6 +152,14 @@ async function fillDemo() {
   const elena = await newDeal('manager', 'Elena', pool[4], price(pool[4], 0.85), { responsibleUserId: users.agent2.id });
   if (elena) await tryCall('manager', 'PATCH', `/deals/${elena.id}`, { stage: 'fallen_through', stageReason: 'buyer_withdrew', stageNote: 'Bought elsewhere.' });
   console.log(`  ${Object.keys(dealIds).length} deals`);
+  // A team comment on Ana that mentions her agent.
+  const agentInfo = ((await tryCall('manager', 'GET', '/users/directory')) ?? []).find((u) => u.id === users.agent.id);
+  if (buyerIds.Ana && agentInfo) {
+    await tryCall('manager', 'POST', `/comments/buyer/${buyerIds.Ana}`, {
+      body: `@${agentInfo.firstName} ${agentInfo.lastName} she asked about mortgages, can you put her in touch with Pablo?`,
+      mentions: [users.agent.id],
+    });
+  }
 
   // Phase 7: portal feeds switched on, with two listings chosen for portals. Nothing is sent anywhere:
   // a portal only reads the feed address once the agency gives it to them.
@@ -251,7 +259,17 @@ async function shoot(data) {
   await run('admin', 'settings-agency', '/settings/agency', { full: true });
   await run('agent', 'buyers-as-agent', '/buyers');
   // Phase 3: calendar, tasks, matching and automations.
-  const tab = (label) => async (page) => page.getByRole('button', { name: label, exact: true }).first().click();
+  // Screens use real tabs now; older segmented buttons are still tried as a fallback.
+  const tab = (label) => async (page) => {
+    const asTab = page.getByRole('tab', { name: label, exact: true });
+    if (await asTab.count()) return asTab.first().click();
+    return page.getByRole('button', { name: label, exact: true }).first().click();
+  };
+  // Opens the page's "…" menu and picks one entry.
+  const menu = (item) => async (page) => {
+    await page.getByRole('button', { name: 'Más', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: item }).first().click();
+  };
   await run('agent', 'calendar-week', '/calendar');
   await run('agent', 'calendar-month', '/calendar', { action: tab('Mes') });
   await run('manager', 'calendar-team', '/calendar', {
@@ -263,12 +281,17 @@ async function shoot(data) {
   await run('agent', 'tasks', '/tasks?view=open');
   await run('manager', 'tasks-team', '/tasks?view=open&assignee=all');
   if (data.buyerIds.Ana) {
-    await run('agent', 'buyer-matches', `/buyers/${data.buyerIds.Ana}`, { action: tab('Coincidencias') });
-    await run('agent', 'buyer-tasks-appointments', `/buyers/${data.buyerIds.Ana}`, { action: tab('Tareas y citas') });
+    await run('agent', 'buyer-matches', `/buyers/${data.buyerIds.Ana}?tab=matches`);
+    await run('agent', 'buyer-tasks-appointments', `/buyers/${data.buyerIds.Ana}?tab=activity`, { full: true });
   }
-  if (firstProperty) await run('admin', 'property-buyers', `/properties/${firstProperty.id}`, { action: tab('Compradores') });
+  if (firstProperty) {
+    await run('admin', 'property-buyers', `/properties/${firstProperty.id}?tab=interest`, { full: true });
+    await run('admin', 'property-listing', `/properties/${firstProperty.id}?tab=listing`, { full: true });
+    await run('agent', 'mobile-property', `/properties/${firstProperty.id}`, { mobile: true, full: true });
+  }
   await run('admin', 'settings-automations', '/settings/automations', { full: true });
   // Phase 4: deals, documents, commissions.
+  await run('manager', 'deals-list', '/deals');
   await run('manager', 'deals-board', '/deals?view=board');
   if (data.dealIds.James) await run('agent', 'deal-detail', `/deals/${data.dealIds.James}`, { full: true });
   await run('manager', 'commissions', '/deals?view=commissions');
@@ -277,8 +300,9 @@ async function shoot(data) {
   // Phase 5: marketing studio. The pictures are drawn in the browser, so the library is filled here by saving
   // from the studio itself: one post by the manager (ready at once) and one by an agent while approval is on.
   if (firstProperty) {
-    const studio = (button, save) => async (page) => {
-      await page.getByRole('button', { name: button, exact: true }).first().click();
+    // The studio opens from the property's "…" menu.
+    const marketingTab = (_button, save) => async (page) => {
+      await menu('Crear publicación social')(page);
       await page.locator('.studio-page').first().waitFor({ timeout: 15_000 });
       await page.waitForTimeout(1500);
       if (save) {
@@ -286,15 +310,16 @@ async function shoot(data) {
         await page.locator('[data-sonner-toast]').first().waitFor({ timeout: 30_000 });
       }
     };
-    const marketingTab = (button, save) => async (page) => {
-      await tab('Marketing')(page);
-      await studio(button, save)(page);
+    const brochure = async (page) => {
+      await menu('Crear folleto')(page);
+      await page.locator('.studio-page').first().waitFor({ timeout: 15_000 });
+      await page.waitForTimeout(1500);
     };
     await run('manager', 'studio-post', `/properties/${firstProperty.id}`, { action: marketingTab('Crear', true) });
-    await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: studio('Crear folleto', false) });
+    await run('manager', 'studio-brochure', `/properties/${firstProperty.id}`, { action: brochure });
     await run('manager', 'studio-valuation', `/properties/${firstProperty.id}`, {
       action: async (page) => {
-        await studio('Crear folleto', false)(page);
+        await brochure(page);
         await page.locator('.studio-side .seg button', { hasText: 'Dossier de valoración' }).click();
         await page.waitForTimeout(2000);
       },
@@ -319,12 +344,12 @@ async function shoot(data) {
   await run('admin', 'settings-integrations', '/settings/integrations', { full: true });
   await run('admin', 'settings-document-templates', '/settings/document-templates', { full: true });
   await run('admin', 'document-template-editor', '/settings/document-templates', {
-    action: async (page) => page.locator('table .link-button').first().click(),
+    action: async (page) => page.locator('table tbody tr').first().click(),
   });
   if (firstProperty) {
     await run('agent', 'from-template', `/properties/${firstProperty.id}`, {
       action: async (page) => {
-        await tab('Documentos')(page);
+        await tab('Documentos y legal')(page);
         await page.getByRole('button', { name: 'Crear desde plantilla' }).click();
         await page.locator('.modal select').first().selectOption({ index: 1 });
         await page.locator('.modal textarea').first().waitFor({ timeout: 15_000 });
@@ -342,7 +367,7 @@ async function shoot(data) {
   if (firstProperty) {
     await run('admin', 'whatsapp-alert', `/properties/${firstProperty.id}`, {
       action: async (page) => {
-        await tab('Compradores')(page);
+        await tab('Interesados')(page);
         await page.locator('table input[type=checkbox]').first().waitFor({ timeout: 15_000 });
         const boxes = page.locator('table input[type=checkbox]');
         const n = Math.min(2, await boxes.count());
@@ -361,6 +386,22 @@ async function shoot(data) {
       await page.locator('.modal').first().waitFor({ timeout: 15_000 });
     },
   });
+  // Team comments with @mentions, and the help panel.
+  if (data.buyerIds.Ana) await run('agent', 'buyer-comments', `/buyers/${data.buyerIds.Ana}`, { action: tab('Actividad') });
+  await run('agent', 'help-center', '/deals', {
+    action: async (page) => {
+      await page.locator('[data-sidebar="footer"] [data-sidebar="menu-button"]').first().click();
+      await page.getByRole('menuitem', { name: 'Ayuda y guías' }).click();
+      await page.getByRole('dialog').waitFor({ timeout: 15_000 });
+    },
+  });
+  // Settings on shadcn: grouped navigation, one header pattern per page.
+  await run('admin', 'settings-fields', '/settings/fields', { full: true });
+  await run('admin', 'settings-lists', '/settings/lists', { full: true });
+  await run('admin', 'settings-audit', '/settings/audit');
+  await run('admin', 'settings-import', '/settings/import');
+  await run('admin', 'settings-agency-dark', '/settings/agency', { theme: 'dark' });
+  await run('admin', 'mobile-settings', '/settings/roles', { mobile: true, full: true });
   await browser.close();
   fs.writeFileSync(path.join(outDir, 'shots.json'), JSON.stringify(shots, null, 2));
 }

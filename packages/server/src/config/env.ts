@@ -72,3 +72,16 @@ if (!parsed.success) {
 
 export const env: Env = parsed.data;
 export const isProd = env.NODE_ENV === 'production';
+
+const PRODUCTION_WEBSITE = 'https://realvilla.es';
+/**
+ * The public website that shows this CRM's listings, or null when it has none.
+ * Outside production writes ("off" or "test-only") the listings go to a test dataset that the live
+ * site never reads, so a link to the production address would open the wrong page. Point WEBSITE_URL
+ * at the matching preview site to get links back there.
+ */
+export function websiteBase(): string | null {
+  const url = env.WEBSITE_URL.replace(/\/+$/, '');
+  if (env.SANITY_WRITES !== 'on' && url === PRODUCTION_WEBSITE) return null;
+  return url;
+}

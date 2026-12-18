@@ -1,12 +1,108 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { NOTIFICATION_GROUPS } from '@realvilla/shared';
+import { CameraIcon, LaptopIcon, LogOutIcon, MonitorIcon, MoonIcon, SmartphoneIcon, SunIcon, Trash2Icon } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ME_KEY, useSession } from '../../auth';
+import { SelectField } from '../../components/select-field';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '../../components/ui/field';
+import { Input } from '../../components/ui/input';
+import { Switch } from '../../components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '../../components/ui/toggle-group';
 import { useI18n } from '../../i18n';
+import { useTheme, type ThemeMode } from '../../theme';
 import type { Locale } from '../../types';
-import { ErrorAlert, Field, Modal, useToast } from '../../ui';
+import { Avatar, ErrorAlert, Modal, useToast } from '../../ui';
 import { CalendarCard } from './CalendarCard';
+
+/** Makes a square, small picture from the chosen photo, so uploads stay light and every avatar looks the same. */
+async function squarePhoto(file: File, size = 320): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('bad image'));
+      i.src = url;
+    });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), 'image/jpeg', 0.88));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function PhotoRow() {
+  const { me, refresh } = useSession();
+  const { tx } = useI18n();
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const name = `${me!.user.firstName} ${me!.user.lastName}`.trim();
+  const upload = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append('file', await squarePhoto(file), 'photo.jpg');
+      return api.post('/me/avatar', form);
+    },
+    onSuccess: async () => {
+      await refresh();
+      toast(tx('Photo updated', 'Foto actualizada'));
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.del('/me/avatar'),
+    onSuccess: async () => {
+      await refresh();
+      toast(tx('Photo removed', 'Foto eliminada'));
+    },
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-4">
+      <Avatar name={name} color={me!.user.avatarColor} src={me!.user.avatarUrl} size={72} />
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()} disabled={upload.isPending}>
+            <CameraIcon />
+            {me!.user.avatarUrl ? tx('Change photo', 'Cambiar foto') : tx('Add a photo', 'Añadir foto')}
+          </Button>
+          {me!.user.avatarUrl && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              <Trash2Icon />
+              {tx('Remove', 'Quitar')}
+            </Button>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {tx('Your colleagues see it next to your name. JPG, PNG or WebP; we crop it to a square.', 'Tus compañeros la ven junto a tu nombre. JPG, PNG o WebP; la recortamos en cuadrado.')}
+        </p>
+        <ErrorAlert error={upload.error ?? remove.error} />
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) upload.mutate(f);
+          e.target.value = '';
+        }}
+      />
+    </div>
+  );
+}
 
 function ProfileCard() {
   const { me, refresh } = useSession();
@@ -20,24 +116,121 @@ function ProfileCard() {
       toast(tx('Profile saved', 'Perfil guardado'));
     },
   });
+  const changed =
+    form.firstName !== me!.user.firstName || form.lastName !== me!.user.lastName || form.phone !== me!.user.phone || form.locale !== me!.user.locale;
   return (
-    <form className="card card-pad stack" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
-      <h3>{tx('Profile', 'Perfil')}</h3>
-      <div className="grid2">
-        <Field label={tx('First name', 'Nombre')}><input className="input" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required /></Field>
-        <Field label={tx('Last name', 'Apellidos')}><input className="input" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} /></Field>
-        <Field label={tx('Phone', 'Teléfono')}><input className="input" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
-        <Field label={tx('Language', 'Idioma')}>
-          <select className="input" value={form.locale} onChange={(e) => setForm({ ...form, locale: e.target.value as Locale })}>
-            <option value="es">Español</option>
-            <option value="en">English</option>
-          </select>
-        </Field>
-      </div>
-      <p className="small muted">{tx('Email', 'Correo')}: {me!.user.email}</p>
-      <ErrorAlert error={save.error} />
-      <div><button className="btn primary" disabled={save.isPending}>{tx('Save', 'Guardar')}</button></div>
-    </form>
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx('Your profile', 'Tu perfil')}</CardTitle>
+        <CardDescription>{me!.user.email}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="flex flex-col gap-6" onSubmit={(e) => (e.preventDefault(), save.mutate())}>
+          <PhotoRow />
+          <FieldGroup className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="pf-first">{tx('First name', 'Nombre')}</FieldLabel>
+              <Input id="pf-first" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="pf-last">{tx('Last name', 'Apellidos')}</FieldLabel>
+              <Input id="pf-last" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="pf-phone">{tx('Phone', 'Teléfono')}</FieldLabel>
+              <Input id="pf-phone" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              <FieldDescription>{tx('Used on brochures and in WhatsApp messages you send.', 'Se usa en los folletos y en los WhatsApp que envías.')}</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="pf-locale">{tx('Language', 'Idioma')}</FieldLabel>
+              <SelectField
+                id="pf-locale"
+                value={form.locale}
+                onChange={(v) => setForm({ ...form, locale: v as Locale })}
+                options={[
+                  { value: 'es', label: 'Español' },
+                  { value: 'en', label: 'English' },
+                ]}
+              />
+              <FieldDescription>{tx('Also the language of your notifications.', 'También el idioma de tus notificaciones.')}</FieldDescription>
+            </Field>
+          </FieldGroup>
+          <ErrorAlert error={save.error} />
+          <div>
+            <Button disabled={save.isPending || !changed}>{tx('Save changes', 'Guardar cambios')}</Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AppearanceCard() {
+  const { tx } = useI18n();
+  const { mode, setMode } = useTheme();
+  const options: { value: ThemeMode; icon: typeof SunIcon; label: string }[] = [
+    { value: 'light', icon: SunIcon, label: tx('Light', 'Claro') },
+    { value: 'dark', icon: MoonIcon, label: tx('Dark', 'Oscuro') },
+    { value: 'system', icon: MonitorIcon, label: tx('Like the device', 'Como el dispositivo') },
+  ];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx('Appearance', 'Apariencia')}</CardTitle>
+        <CardDescription>{tx('Saved on this device only.', 'Se guarda solo en este dispositivo.')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ToggleGroup type="single" variant="outline" value={mode} onValueChange={(v) => v && setMode(v as ThemeMode)} aria-label={tx('Theme', 'Tema')}>
+          {options.map((o) => (
+            <ToggleGroupItem key={o.value} value={o.value} className="px-3">
+              <o.icon />
+              {o.label}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </CardContent>
+    </Card>
+  );
+}
+
+function NotificationsCard() {
+  const { me, refresh } = useSession();
+  const { tx, pick } = useI18n();
+  const [muted, setMuted] = useState<string[]>(me!.user.mutedNotifications ?? []);
+  const save = useMutation({
+    mutationFn: (next: string[]) => api.patch('/me', { mutedNotifications: next }),
+    onSuccess: () => refresh(),
+    onError: () => setMuted(me!.user.mutedNotifications ?? []),
+  });
+  const toggle = (key: string, on: boolean) => {
+    const next = on ? muted.filter((k) => k !== key) : [...muted, key];
+    setMuted(next);
+    save.mutate(next);
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx('Notifications', 'Notificaciones')}</CardTitle>
+        <CardDescription>
+          {tx(
+            'Choose what reaches the bell. Problems that need you, such as a calendar that stopped syncing, always arrive.',
+            'Elige qué llega a la campana. Los avisos de problemas, como un calendario que dejó de sincronizar, llegan siempre.',
+          )}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col">
+        {NOTIFICATION_GROUPS.map((g, i) => {
+          const on = !muted.includes(g.key);
+          return (
+            <label key={g.key} htmlFor={`nt-${g.key}`} className={`flex cursor-pointer items-center justify-between gap-4 py-3 ${i ? 'border-t' : ''}`}>
+              <span className="text-sm font-medium">{pick(g.en, g.es)}</span>
+              <Switch id={`nt-${g.key}`} checked={on} onCheckedChange={(v) => toggle(g.key, v)} disabled={save.isPending} />
+            </label>
+          );
+        })}
+        <ErrorAlert error={save.error} />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -55,17 +248,31 @@ function PasswordCard() {
     },
   });
   return (
-    <form className="card card-pad stack" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
-      <h3>{tx('Password', 'Contraseña')}</h3>
-      <div className="grid2">
-        <Field label={tx('Current password', 'Contraseña actual')}><input className="input" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrent(e.target.value)} required /></Field>
-        <Field label={tx('New password', 'Nueva contraseña')} hint={tx('At least 10 characters, with letters and numbers.', 'Al menos 10 caracteres, con letras y números.')}>
-          <input className="input" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNew(e.target.value)} required minLength={10} />
-        </Field>
-      </div>
-      <ErrorAlert error={m.error} />
-      <div><button className="btn" disabled={m.isPending}>{tx('Change password', 'Cambiar contraseña')}</button></div>
-    </form>
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx('Password', 'Contraseña')}</CardTitle>
+        <CardDescription>{tx('Changing it signs you out on your other devices.', 'Al cambiarla se cierra la sesión en tus otros dispositivos.')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), m.mutate())}>
+          <FieldGroup className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="pw-current">{tx('Current password', 'Contraseña actual')}</FieldLabel>
+              <Input id="pw-current" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrent(e.target.value)} required />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="pw-new">{tx('New password', 'Nueva contraseña')}</FieldLabel>
+              <Input id="pw-new" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNew(e.target.value)} required minLength={10} />
+              <FieldDescription>{tx('At least 10 characters, with letters and numbers.', 'Al menos 10 caracteres, con letras y números.')}</FieldDescription>
+            </Field>
+          </FieldGroup>
+          <ErrorAlert error={m.error} />
+          <div>
+            <Button variant="outline" disabled={m.isPending || !currentPassword || newPassword.length < 10}>{tx('Change password', 'Cambiar contraseña')}</Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -97,48 +304,72 @@ function TwoFactorCard() {
   });
   const on = me!.user.totpEnabled;
   return (
-    <div className="card card-pad stack">
-      <div className="row between">
-        <h3>{tx('Two-step sign-in', 'Verificación en dos pasos')}</h3>
-        <span className={`badge ${on ? 'ok' : 'warn'}`}>{on ? tx('On', 'Activada') : tx('Off', 'Desactivada')}</span>
-      </div>
-      <p className="muted">{tx('A 6-digit code from an authenticator app on your phone, asked after your password.', 'Un código de 6 dígitos de una app de autenticación en tu móvil, que se pide después de la contraseña.')}</p>
-      {codes && (
-        <div className="stack tight">
-          <div className="alert info">{tx('Save these recovery codes. Each one works once if you lose your phone. They will not be shown again.', 'Guarda estos códigos de recuperación. Cada uno sirve una vez si pierdes el móvil. No se volverán a mostrar.')}</div>
-          <div className="codes">{codes.map((c) => <span key={c}>{c}</span>)}</div>
-          <div><button className="btn small" onClick={() => setCodes(null)}>{tx('I saved them', 'Ya los he guardado')}</button></div>
-        </div>
-      )}
-      {!on && !setup && <div><button className="btn primary" onClick={() => start.mutate()} disabled={start.isPending}>{tx('Turn on', 'Activar')}</button></div>}
-      <ErrorAlert error={start.error} />
-      {setup && (
-        <form className="stack" onSubmit={(e) => (e.preventDefault(), confirm.mutate())}>
-          <img className="qr" src={setup.qrDataUrl} alt={tx('QR code', 'Código QR')} />
-          <p className="small muted" style={{ textAlign: 'center' }}>{tx('Key', 'Clave')}: <code>{setup.secret}</code></p>
-          <Field label={tx('6-digit code', 'Código de 6 dígitos')}><input className="input" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} required /></Field>
-          <ErrorAlert error={confirm.error} />
-          <div className="row">
-            <button className="btn primary" disabled={confirm.isPending || code.length < 6}>{tx('Confirm', 'Confirmar')}</button>
-            <button type="button" className="btn ghost" onClick={() => setSetup(null)}>{tx('Cancel', 'Cancelar')}</button>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          {tx('Two-step sign-in', 'Verificación en dos pasos')}
+          <Badge variant={on ? 'secondary' : 'outline'} className={on ? 'text-success' : 'text-warning'}>{on ? tx('On', 'Activada') : tx('Off', 'Desactivada')}</Badge>
+        </CardTitle>
+        <CardDescription>{tx('A 6-digit code from an authenticator app on your phone, asked after your password.', 'Un código de 6 dígitos de una app de autenticación en tu móvil, que se pide después de la contraseña.')}</CardDescription>
+        {!on && !setup && (
+          <CardAction>
+            <Button size="sm" onClick={() => start.mutate()} disabled={start.isPending}>{tx('Turn on', 'Activar')}</Button>
+          </CardAction>
+        )}
+        {on && !me!.role.requireTwoFactor && (
+          <CardAction>
+            <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setDisabling(true)}>{tx('Turn off', 'Desactivar')}</Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {on && me!.role.requireTwoFactor && <p className="text-sm text-muted-foreground">{tx('Your role requires it, so it stays on.', 'Tu rol lo exige, así que se mantiene activada.')}</p>}
+        {codes && (
+          <div className="flex flex-col gap-3">
+            <Alert><AlertDescription>{tx('Save these recovery codes. Each one works once if you lose your phone. They will not be shown again.', 'Guarda estos códigos de recuperación. Cada uno sirve una vez si pierdes el móvil. No se volverán a mostrar.')}</AlertDescription></Alert>
+            <div className="codes">{codes.map((c) => <span key={c}>{c}</span>)}</div>
+            <div><Button size="sm" variant="outline" onClick={() => setCodes(null)}>{tx('I saved them', 'Ya los he guardado')}</Button></div>
           </div>
-        </form>
-      )}
-      {on && !me!.role.requireTwoFactor && <div><button className="btn danger" onClick={() => setDisabling(true)}>{tx('Turn off', 'Desactivar')}</button></div>}
-      {on && me!.role.requireTwoFactor && <p className="small muted">{tx('Your role requires it, so it stays on.', 'Tu rol lo exige, así que se mantiene activada.')}</p>}
+        )}
+        <ErrorAlert error={start.error} />
+        {setup && (
+          <form className="flex flex-col items-start gap-4 sm:flex-row" onSubmit={(e) => (e.preventDefault(), confirm.mutate())}>
+            <img className="qr" src={setup.qrDataUrl} alt={tx('QR code', 'Código QR')} />
+            <div className="flex flex-1 flex-col gap-3">
+              <ol className="m-0 list-decimal pl-5 text-sm text-muted-foreground">
+                <li>{tx('Scan the code with Google Authenticator, 1Password or a similar app.', 'Escanea el código con Google Authenticator, 1Password o una app parecida.')}</li>
+                <li>{tx('Type the 6-digit code it shows.', 'Escribe el código de 6 dígitos que aparece.')}</li>
+              </ol>
+              <p className="text-xs text-muted-foreground">{tx('Key', 'Clave')}: <code>{setup.secret}</code></p>
+              <Field>
+                <FieldLabel htmlFor="tf-code">{tx('6-digit code', 'Código de 6 dígitos')}</FieldLabel>
+                <Input id="tf-code" inputMode="numeric" autoComplete="one-time-code" className="max-w-40 tabular-nums" value={code} onChange={(e) => setCode(e.target.value)} required />
+              </Field>
+              <ErrorAlert error={confirm.error} />
+              <div className="flex gap-2">
+                <Button disabled={confirm.isPending || code.length < 6}>{tx('Confirm', 'Confirmar')}</Button>
+                <Button type="button" variant="ghost" onClick={() => setSetup(null)}>{tx('Cancel', 'Cancelar')}</Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </CardContent>
       {disabling && (
         <Modal
           title={tx('Turn off two-step sign-in', 'Desactivar verificación en dos pasos')}
           onClose={() => setDisabling(false)}
-          footer={<button className="btn danger solid" onClick={() => disable.mutate()} disabled={disable.isPending || !password}>{tx('Turn off', 'Desactivar')}</button>}
+          footer={<Button variant="destructive" onClick={() => disable.mutate()} disabled={disable.isPending || !password}>{tx('Turn off', 'Desactivar')}</Button>}
         >
-          <div className="stack">
-            <Field label={tx('Your password', 'Tu contraseña')}><input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus /></Field>
+          <div className="flex flex-col gap-3">
+            <Field>
+              <FieldLabel htmlFor="tf-pw">{tx('Your password', 'Tu contraseña')}</FieldLabel>
+              <Input id="tf-pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+            </Field>
             <ErrorAlert error={disable.error} />
           </div>
         </Modal>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -147,13 +378,14 @@ interface SessionRow { id: string; ip: string; userAgent: string; createdAt: str
 const device = (ua: string) => {
   const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
   const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
-  return [br, os].filter(Boolean).join(' · ') || ua.slice(0, 40) || '—';
+  return { label: [br, os].filter(Boolean).join(' · ') || ua.slice(0, 40) || '—', phone: /iPhone|Android/.test(ua) };
 };
 
 function SessionsCard() {
   const { tx, formatDate } = useI18n();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const [confirmAll, setConfirmAll] = useState(false);
   const q = useQuery({ queryKey: ['sessions'], queryFn: () => api.get<SessionRow[]>('/auth/sessions') });
   const revoke = useMutation({ mutationFn: (id: string) => api.del(`/auth/sessions/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }) });
   const all = useMutation({
@@ -164,41 +396,105 @@ function SessionsCard() {
       navigate('/login');
     },
   });
+  const rows = [...(q.data ?? [])].sort((a, b) => Number(b.current) - Number(a.current));
   return (
-    <div className="card">
-      <div className="card-pad row between" style={{ paddingBottom: 8 }}>
-        <h3>{tx('Where you are signed in', 'Dónde has iniciado sesión')}</h3>
-        <button className="btn small danger" onClick={() => all.mutate()}>{tx('Sign out everywhere', 'Cerrar sesión en todas partes')}</button>
-      </div>
-      <div className="table-wrap">
-        <table className="table">
-          <tbody>
-            {(q.data ?? []).map((s) => (
-              <tr key={s.id}>
-                <td>
-                  <div style={{ fontWeight: 600 }}>{device(s.userAgent)} {s.current && <span className="badge gold">{tx('This device', 'Este dispositivo')}</span>}</div>
-                  <div className="small muted">{s.ip} · {tx('last active', 'última actividad')} {formatDate(s.lastSeenAt, true)}</div>
-                </td>
-                <td style={{ textAlign: 'right' }}>
-                  {!s.current && <button className="btn small" onClick={() => revoke.mutate(s.id)}>{tx('Sign out', 'Cerrar')}</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>{tx('Where you are signed in', 'Dónde has iniciado sesión')}</CardTitle>
+        <CardDescription>{tx('Sign out a device you no longer use or do not recognise.', 'Cierra la sesión de un dispositivo que ya no usas o no reconoces.')}</CardDescription>
+        {rows.length > 1 && (
+          <CardAction>
+            <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmAll(true)}>
+              <LogOutIcon />
+              {tx('Sign out everywhere', 'Cerrar en todas partes')}
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-col">
+        {rows.map((s, i) => {
+          const d = device(s.userAgent);
+          const DeviceIcon = d.phone ? SmartphoneIcon : LaptopIcon;
+          return (
+            <div key={s.id} className={`flex items-center gap-3 py-3 ${i ? 'border-t' : ''}`}>
+              <DeviceIcon className="size-5 shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  {d.label}
+                  {s.current && <Badge variant="secondary">{tx('This device', 'Este dispositivo')}</Badge>}
+                </div>
+                <div className="text-xs text-muted-foreground tabular-nums">
+                  {s.ip || '—'} · {tx('last active', 'última actividad')} {formatDate(s.lastSeenAt, true)}
+                </div>
+              </div>
+              {!s.current && (
+                <Button variant="outline" size="sm" onClick={() => revoke.mutate(s.id)} disabled={revoke.isPending}>
+                  {tx('Sign out', 'Cerrar sesión')}
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </CardContent>
+      {confirmAll && (
+        <Modal
+          title={tx('Sign out everywhere?', '¿Cerrar sesión en todas partes?')}
+          onClose={() => setConfirmAll(false)}
+          footer={
+            <Button variant="destructive" onClick={() => all.mutate()} disabled={all.isPending}>
+              {tx('Sign out everywhere', 'Cerrar en todas partes')}
+            </Button>
+          }
+        >
+          <p className="text-sm">{tx('This device is signed out too, so you will need to sign in again.', 'También se cierra en este dispositivo, así que tendrás que volver a entrar.')}</p>
+        </Modal>
+      )}
+    </Card>
   );
 }
 
+const TABS = [
+  { key: 'profile', en: 'Profile', es: 'Perfil' },
+  { key: 'notifications', en: 'Notifications', es: 'Notificaciones' },
+  { key: 'security', en: 'Security', es: 'Seguridad' },
+  { key: 'calendars', en: 'Calendars', es: 'Calendarios' },
+] as const;
+
 export function ProfilePage() {
+  const { tx } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some((t) => t.key === params.get('tab')) ? params.get('tab')! : 'profile';
   return (
-    <div className="stack">
-      <ProfileCard />
-      <CalendarCard />
-      <TwoFactorCard />
-      <PasswordCard />
-      <SessionsCard />
-    </div>
+    <Tabs
+      value={tab}
+      onValueChange={(v) => {
+        const next = new URLSearchParams(params);
+        if (v === 'profile') next.delete('tab');
+        else next.set('tab', v);
+        setParams(next, { replace: true });
+      }}
+      className="gap-4"
+    >
+      <TabsList>
+        {TABS.map((t) => (
+          <TabsTrigger key={t.key} value={t.key}>{tx(t.en, t.es)}</TabsTrigger>
+        ))}
+      </TabsList>
+      <TabsContent value="profile" className="flex flex-col gap-4">
+        <ProfileCard />
+        <AppearanceCard />
+      </TabsContent>
+      <TabsContent value="notifications" className="flex flex-col gap-4">
+        <NotificationsCard />
+      </TabsContent>
+      <TabsContent value="security" className="flex flex-col gap-4">
+        <TwoFactorCard />
+        <PasswordCard />
+        <SessionsCard />
+      </TabsContent>
+      <TabsContent value="calendars" className="flex flex-col gap-4">
+        <CalendarCard />
+      </TabsContent>
+    </Tabs>
   );
 }

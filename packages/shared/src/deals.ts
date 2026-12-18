@@ -42,6 +42,8 @@ export const DEAL_CASCADE: Record<string, { buyer?: string; owner?: string; prop
   offer_made: { buyer: 'negotiating', owner: 'offer_received' },
   counter_offer: { buyer: 'negotiating', owner: 'offer_received' },
   accepted: { buyer: 'negotiating', owner: 'offer_received' },
+  // A reservation deposit takes the property off the market in Spain, so everyone moves to reserved here, not at arras.
+  reservation: { buyer: 'reserved', owner: 'reserved', property: 'reserved' },
   arras_signed: { buyer: 'reserved', owner: 'reserved', property: 'reserved' },
   completed: { buyer: 'purchased', owner: 'sold', property: 'sold' },
 };

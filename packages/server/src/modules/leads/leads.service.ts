@@ -15,6 +15,7 @@ import {
   normalizeEmail,
   normalizePhone,
   splitName,
+  formatEur,
 } from '@realvilla/shared';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { Brackets, DataSource, EntityManager, In, IsNull } from 'typeorm';
@@ -342,7 +343,7 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
         en: `${created ? 'New lead' : 'Known contact wrote again'}: ${displayName(record)} (${label.en}${ref})`,
         es: `${created ? 'Nuevo lead' : 'Un contacto conocido ha vuelto a escribir'}: ${displayName(record)} (${label.es}${ref})`,
       },
-      body: p.offer ? { en: `Offer of ${p.offer.amount} EUR`, es: `Oferta de ${p.offer.amount} EUR` } : (p.message ?? '').slice(0, 200),
+      body: p.offer ? { en: `Offer of ${formatEur(p.offer.amount, 'en')}`, es: `Oferta de ${formatEur(p.offer.amount)}` } : (p.message ?? '').slice(0, 200),
       objectKey: object,
       recordId: record.id,
     });
@@ -354,7 +355,7 @@ export class LeadsService implements OnApplicationBootstrap, OnApplicationShutdo
     const parts = [FORM_LABEL[p.form].es];
     if (property) parts.push(property.reference);
     else if (p.propertyCode) parts.push(p.propertyCode);
-    if (p.offer) parts.push(`oferta ${p.offer.amount} EUR${p.offer.depositAmount ? `, señal ${p.offer.depositAmount} EUR` : ''}`);
+    if (p.offer) parts.push(`oferta ${formatEur(p.offer.amount)}${p.offer.depositAmount ? `, señal ${formatEur(p.offer.depositAmount)}` : ''}`);
     if (p.address) parts.push(p.address);
     const head = parts.join(' · ');
     const body = [p.message, p.offer?.conditions].filter((x) => x?.trim()).join('\n\n');

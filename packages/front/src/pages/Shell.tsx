@@ -7,14 +7,14 @@ import {
   ChevronsUpDownIcon,
   DownloadIcon,
   LanguagesIcon,
+  LifeBuoyIcon,
   LogOutIcon,
   MoonIcon,
   SettingsIcon,
   UserRoundIcon,
 } from 'lucide-react';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -59,6 +59,9 @@ import type { Locale } from '../types';
 import { Avatar, Icon, Loading, Logo, LogoMark, useToast } from '../ui';
 import { AdvisorHome } from './reports/AdvisorHome';
 import { MyDayPanel } from './work/MyDay';
+import { PageErrorBoundary } from '../components/page-error-boundary';
+import { CommandPalette, SearchButton, type PaletteArea } from '../components/command-palette';
+import { openHelp } from '@/components/help-center';
 
 interface Area {
   to: string;
@@ -68,6 +71,8 @@ interface Area {
   object?: ObjectKey;
   /** Shown to the agency's own staff only, never to outside partners such as the financial advisor. */
   internal?: boolean;
+  /** Pressing G then this key opens the page. */
+  key?: string;
 }
 interface AreaGroup {
   en: string;
@@ -80,35 +85,35 @@ const GROUPS: AreaGroup[] = [
     en: 'Overview',
     es: 'General',
     areas: [
-      { to: '/', icon: 'home', en: 'Home', es: 'Inicio' },
-      { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', internal: true },
+      { to: '/', icon: 'home', en: 'Home', es: 'Inicio', key: 'h' },
+      { to: '/dashboard', icon: 'chart', en: 'Dashboard', es: 'Panel', internal: true, key: 'a' },
     ],
   },
   {
     en: 'Contacts',
     es: 'Contactos',
     areas: [
-      { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', object: 'buyer' },
-      { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', object: 'owner', internal: true },
-      { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', internal: true },
+      { to: '/buyers', icon: 'buyers', en: 'Buyers', es: 'Compradores', object: 'buyer', key: 'b' },
+      { to: '/owners', icon: 'owners', en: 'Owners', es: 'Propietarios', object: 'owner', internal: true, key: 'o' },
+      { to: '/leads', icon: 'leads', en: 'Website leads', es: 'Leads de la web', internal: true, key: 'l' },
     ],
   },
   {
     en: 'Business',
     es: 'Negocio',
     areas: [
-      { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', object: 'property', internal: true },
-      { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', object: 'deal', internal: true },
-      { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', object: 'template', internal: true },
+      { to: '/properties', icon: 'properties', en: 'Properties', es: 'Inmuebles', object: 'property', internal: true, key: 'p' },
+      { to: '/deals', icon: 'deals', en: 'Deals', es: 'Operaciones', object: 'deal', internal: true, key: 'd' },
+      { to: '/marketing', icon: 'marketing', en: 'Marketing', es: 'Marketing', object: 'template', internal: true, key: 'm' },
     ],
   },
   {
     en: 'Work',
     es: 'Trabajo',
     areas: [
-      { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', object: 'event', internal: true },
-      { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', object: 'task', internal: true },
-      { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', object: 'document', internal: true },
+      { to: '/calendar', icon: 'calendar', en: 'Calendar', es: 'Agenda', object: 'event', internal: true, key: 'c' },
+      { to: '/tasks', icon: 'tasks', en: 'Tasks', es: 'Tareas', object: 'task', internal: true, key: 't' },
+      { to: '/documents', icon: 'documents', en: 'Documents', es: 'Documentos', object: 'document', internal: true, key: 'f' },
     ],
   },
 ];
@@ -116,10 +121,19 @@ const GROUPS: AreaGroup[] = [
 const SIDEBAR_KEY = 'rv-sidebar-open';
 
 export function Shell() {
-  const { me } = useSession();
+  const { me, can } = useSession();
   const { tx } = useI18n();
   const location = useLocation();
   const [open, setOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== 'false');
+  const paletteAreas = useMemo<PaletteArea[]>(
+    () =>
+      !me
+        ? []
+        : GROUPS.flatMap((g) => g.areas)
+            .filter((a) => (!a.object || can(a.object, 'view')) && !(a.internal && me.role.isExternal))
+            .map((a) => ({ to: a.to, icon: a.icon, label: tx(a.en, a.es), key: a.key })),
+    [me, can, tx],
+  );
   if (!me) return null;
   // Dates and money follow the agency's own settings (Settings > Agency).
   setAgencyPrefs(me.agency);
@@ -139,18 +153,25 @@ export function Shell() {
           <Link to="/" className="md:hidden" aria-label="REALVILLA">
             <Logo height={13} />
           </Link>
+          <div className="hidden flex-1 md:flex">
+            <SearchButton />
+          </div>
           <div className="ml-auto flex items-center gap-1 md:hidden">
+            <SearchButton compact />
             <NotificationBell />
           </div>
         </header>
+        <CommandPalette areas={paletteAreas} />
         {me.mustSetUpTwoFactor && location.pathname !== '/settings/profile' && (
           <div className="alert warn mx-4 mt-4 md:mx-8">
             {tx('Your role requires two-step sign-in. ', 'Tu rol exige la verificación en dos pasos. ')}
-            <Link to="/settings/profile" className="font-semibold underline">{tx('Turn it on now', 'Actívala ahora')}</Link>
+            <Link to="/settings/profile?tab=security" className="font-semibold underline">{tx('Turn it on now', 'Actívala ahora')}</Link>
           </div>
         )}
         <Suspense fallback={<Loading />}>
-          <Outlet />
+          <PageErrorBoundary>
+            <Outlet />
+          </PageErrorBoundary>
         </Suspense>
       </SidebarInset>
     </SidebarProvider>
@@ -290,7 +311,7 @@ function UserMenu() {
           className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
           tooltip={name}
         >
-          <Avatar name={name} color={me.user.avatarColor} size={32} className="rounded-lg" />
+          <Avatar name={name} color={me.user.avatarColor} src={me.user.avatarUrl} size={32} className="rounded-lg" />
           <div className="grid min-w-0 flex-1 text-left leading-tight">
             <span className="truncate text-[13px] font-semibold">{name}</span>
             <span className="truncate text-xs text-sidebar-muted">{pick(me.role.nameEn, me.role.nameEs)}</span>
@@ -306,7 +327,7 @@ function UserMenu() {
       >
         <DropdownMenuLabel className="p-0 font-normal">
           <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-            <Avatar name={name} color={me.user.avatarColor} size={32} className="rounded-lg" />
+            <Avatar name={name} color={me.user.avatarColor} src={me.user.avatarUrl} size={32} className="rounded-lg" />
             <div className="grid min-w-0 flex-1 leading-tight">
               <span className="truncate font-semibold">{name}</span>
               <span className="truncate text-xs text-muted-foreground">{me.user.email}</span>
@@ -348,6 +369,10 @@ function UserMenu() {
           <DropdownMenuItem onSelect={() => navigate('/settings')}>
             <SettingsIcon />
             {tx('Settings', 'Ajustes')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => openHelp()}>
+            <LifeBuoyIcon />
+            {tx('Help and guides', 'Ayuda y guías')}
           </DropdownMenuItem>
           {install && (
             <DropdownMenuItem
@@ -415,7 +440,7 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
     setOpen(false);
     if (n.objectKey && n.recordId && RECORD_PATHS[n.objectKey]) navigate(RECORD_PATHS[n.objectKey](n.recordId) + (n.type === 'collaboration_requested' ? '?tab=team' : ''));
     else if (n.type.startsWith('lead')) navigate('/leads');
-    else if (n.type === 'calendar') navigate('/settings/profile');
+    else if (n.type === 'calendar') navigate('/settings/profile?tab=calendars');
   };
   const collapsed = sidebar.state === 'collapsed' && !sidebar.isMobile;
   return (
@@ -447,12 +472,27 @@ function NotificationBell({ inSidebar }: { inSidebar?: boolean }) {
       >
         <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
           <span className="font-semibold">{tx('Notifications', 'Notificaciones')}</span>
-          {unread > 0 && (
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => read.mutate(undefined)}>
-              <CheckCheckIcon className="size-3.5" />
-              {tx('Mark all read', 'Marcar todo leído')}
+          <div className="flex items-center gap-1">
+            {unread > 0 && (
+              <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => read.mutate(undefined)}>
+                <CheckCheckIcon className="size-3.5" />
+                {tx('Mark all read', 'Marcar todo leído')}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label={tx('Choose which notifications you get', 'Elegir qué notificaciones recibes')}
+              title={tx('Notification settings', 'Ajustes de notificaciones')}
+              onClick={() => {
+                setOpen(false);
+                navigate('/settings/profile?tab=notifications');
+              }}
+            >
+              <SettingsIcon className="size-3.5" />
             </Button>
-          )}
+          </div>
         </div>
         <div className="max-h-[60dvh] overflow-y-auto">
           {q.data?.items.length ? (
@@ -490,6 +530,7 @@ export function HomePage() {
   const { me, flag } = useSession();
   const { tx } = useI18n();
   const [hideSteps, setHideSteps] = useState(() => localStorage.getItem('rv-hide-getting-started') === '1');
+  const [showAll, setShowAll] = useState(false);
   const done = useQuery({ queryKey: ['getting-started'], queryFn: () => api.get<Record<string, boolean>>('/auth/me/getting-started'), enabled: !!me && !hideSteps && !me.role.isExternal });
   if (!me) return null;
   // Outside partners get their own simple screen (brief: financial advisor, "Simple screen").
@@ -504,67 +545,77 @@ export function HomePage() {
     flag('settings.manage') && { to: '/settings/website', en: 'Bring in the website listings', es: 'Trae los anuncios de la web', den: 'Import every property from the website into the CRM. It only reads.', des: 'Importa todos los inmuebles de la web al CRM. Solo lee.' },
     flag('settings.manage') && { to: '/settings/import', en: 'Import your existing contacts', es: 'Importa tus contactos', den: 'Upload an Excel or CSV file of buyers or owners. Duplicates are checked first.', des: 'Sube un Excel o CSV de compradores o propietarios. Antes se revisan los duplicados.' },
     flag('settings.manage') && { to: '/settings/agency', en: 'Review agency settings', es: 'Revisa los ajustes de la agencia', den: 'Colleague visibility, lead assignment, session length and more.', des: 'Visibilidad entre compañeros, asignación de leads, duración de la sesión y más.' },
-    { to: '/settings/profile', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
-  ].filter(Boolean) as { to: string; en: string; es: string; den: string; des: string }[];
+    { to: '/settings/profile', href: '/settings/profile?tab=security', en: 'Secure your account', es: 'Protege tu cuenta', den: 'Turn on two-step sign-in and check your active sessions.', des: 'Activa la verificación en dos pasos y revisa tus sesiones activas.' },
+  ].filter(Boolean) as { to: string; href?: string; en: string; es: string; den: string; des: string }[];
   const finished = steps.filter((s) => done.data?.[s.to]).length;
   const allDone = !!done.data && finished === steps.length;
+  const todo = steps.filter((s) => !done.data?.[s.to]);
+  const visible = showAll ? steps : todo.slice(0, 3);
+  const hide = () => {
+    localStorage.setItem('rv-hide-getting-started', '1');
+    setHideSteps(true);
+  };
+  // Low priority next to the day's work, so it sits in the side column, small and closable (audit, "Inicio").
+  const gettingStarted = !hideSteps && !allDone && (
+    <section className="card" aria-labelledby="gs-h">
+      <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-1">
+        <h3 id="gs-h">{tx('Getting started', 'Primeros pasos')}</h3>
+        <Button variant="ghost" size="sm" onClick={hide}>{tx('Hide', 'Ocultar')}</Button>
+      </div>
+      {done.data && (
+        <div className="px-4 pb-2">
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={finished}>
+            <div className="h-full bg-[var(--brand)]" style={{ width: `${(finished / steps.length) * 100}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground tabular-nums">{tx(`${finished} of ${steps.length} done`, `${finished} de ${steps.length} hechos`)}</p>
+        </div>
+      )}
+      <ul className="divide-y border-t">
+        {visible.map((s) => {
+          const ok = !!done.data?.[s.to];
+          return (
+            <li key={s.to}>
+              <Link to={s.href ?? s.to} className="flex items-center gap-3 px-4 py-2.5 hover:bg-accent/50" title={tx(s.den, s.des)}>
+                <span className={`grid size-5 shrink-0 place-items-center rounded-full border ${ok ? 'border-transparent bg-emerald-600 text-white' : 'border-border'}`} aria-hidden>
+                  {ok && <CheckIcon className="size-3.5" />}
+                </span>
+                <span className={`min-w-0 flex-1 text-sm font-medium ${ok ? 'text-muted-foreground line-through' : ''}`}>{tx(s.en, s.es)}</span>
+                <span className="sr-only">{ok ? tx('Done', 'Hecho') : tx('To do', 'Pendiente')}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {steps.length > visible.length || showAll ? (
+        <button type="button" className="w-full border-t px-4 py-2 text-left text-sm text-muted-foreground hover:bg-accent/50" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? tx('Show fewer', 'Ver menos') : tx('See all steps', 'Ver todos los pasos')}
+        </button>
+      ) : null}
+    </section>
+  );
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <h1>{greet}, {me.user.firstName}</h1>
-          <p>{tx('Your appointments and tasks for today.', 'Tus citas y tareas de hoy.')}</p>
+          <p>{tx('What needs you first, then your day.', 'Lo que te necesita primero, y después tu día.')}</p>
         </div>
         <Button variant="outline" asChild>
           <Link to="/dashboard">{flag('dashboard.agency') ? tx('Agency dashboard', 'Panel de la agencia') : tx('My figures', 'Mis cifras')}</Link>
         </Button>
       </div>
-      <MyDayPanel />
-      {!hideSteps && !allDone && (
-        <div className="card mt-4">
-          <div className="flex items-center justify-between gap-2 px-5 pt-4 pb-2">
-            <h3>
-              {tx('Getting started', 'Primeros pasos')}{' '}
-              {done.data && <span className="text-sm font-normal text-muted-foreground tabular-nums">{finished}/{steps.length}</span>}
-            </h3>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                localStorage.setItem('rv-hide-getting-started', '1');
-                setHideSteps(true);
-              }}
-            >
-              {tx('Hide', 'Ocultar')}
-            </Button>
-          </div>
-          <ul className="divide-y">
-            {steps.map((s) => {
-              const ok = !!done.data?.[s.to];
-              return (
-                <li key={s.to} className="flex items-center gap-3 px-5 py-3">
-                  <span className={`grid size-5 shrink-0 place-items-center rounded-full border ${ok ? 'border-transparent bg-emerald-600 text-white' : 'border-border'}`} aria-hidden>
-                    {ok && <CheckIcon className="size-3.5" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className={`font-semibold ${ok ? 'text-muted-foreground line-through' : ''}`}>{tx(s.en, s.es)}</div>
-                    {!ok && <div className="text-xs text-muted-foreground">{tx(s.den, s.des)}</div>}
-                  </div>
-                  <span className="sr-only">{ok ? tx('Done', 'Hecho') : tx('To do', 'Pendiente')}</span>
-                  <Button variant={ok ? 'ghost' : 'outline'} size="sm" asChild>
-                    <Link to={s.to}>{ok ? tx('Review', 'Revisar') : tx('Open', 'Abrir')}</Link>
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {flag('settings.manage') && hideSteps && (
-        <Badge variant="outline" className="mt-4 cursor-pointer" onClick={() => (localStorage.removeItem('rv-hide-getting-started'), setHideSteps(false))}>
-          {tx('Show getting started', 'Mostrar primeros pasos')}
-        </Badge>
-      )}
+      <MyDayPanel
+        aside={
+          <>
+            {gettingStarted}
+            {flag('settings.manage') && hideSteps && (
+              <button type="button" className="text-left text-sm text-muted-foreground underline-offset-4 hover:underline" onClick={() => (localStorage.removeItem('rv-hide-getting-started'), setHideSteps(false))}>
+                {tx('Show getting started', 'Mostrar primeros pasos')}
+              </button>
+            )}
+          </>
+        }
+      />
     </div>
   );
 }

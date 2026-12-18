@@ -19,6 +19,7 @@ import {
   scopeOf,
   splitProblem,
   startOfDayInZone,
+  formatEur,
 } from '@realvilla/shared';
 import { DataSource, EntityManager, In, SelectQueryBuilder } from 'typeorm';
 import type { AuthState, RequestMeta } from '../../common/request-context';
@@ -362,7 +363,7 @@ export class DealsService {
       } as Partial<Deal>),
     );
     await tx.getRepository(DealOffer).insert({ dealId: deal.id, party: 'buyer', amount: input.offerAmount, conditions: input.conditions ?? '', offeredAt: new Date(), expiresAt: input.offerExpiresAt ?? null, status: 'open', createdById: actorId });
-    const body = `${property.reference}: ${input.offerAmount} EUR`;
+    const body = `${property.reference}: ${formatEur(input.offerAmount)}`;
     await this.contacts.addActivity(tx, 'deal', deal.id, 'created', actorId, '', { source: input.source });
     for (const [object, id] of [['buyer', buyer.id], ['property', property.id], ...(owner ? [['owner', owner.id]] : [])] as ['buyer' | 'owner' | 'property', string][]) {
       await this.contacts.addActivity(tx, object, id, 'offer', actorId, body, { dealId: deal.id, amount: input.offerAmount });
@@ -560,7 +561,14 @@ export class DealsService {
    * a record already further along, won or lost stays where it is. Returns properties that moved.
    */
   private async cascade(tx: EntityManager, d: Deal, stageKey: string, userId: string | null) {
-    const target = DEAL_CASCADE[stageKey];
+    // Settings can override the built-in rule per stage; a stage with no saved rule uses DEAL_CASCADE.
+    const row = await tx
+      .getRepository(PipelineStage)
+      .createQueryBuilder('s')
+      .innerJoin('s.pipeline', 'p')
+      .where('p.objectKey = :o AND s.key = :k', { o: 'deal', k: stageKey })
+      .getOne();
+    const target = row?.cascade ?? DEAL_CASCADE[stageKey];
     if (!target) return [];
     const moved: string[] = [];
     for (const object of ['buyer', 'owner'] as const) {
@@ -738,7 +746,7 @@ export class DealsService {
         await this.contacts.addActivity(tx, 'deal', id, 'stage_changed', auth.user.id, '', { from: d.stage, to: 'counter_offer' });
       }
       await tx.getRepository(Deal).update({ id }, patch);
-      await this.contacts.addActivity(tx, 'deal', id, 'offer', auth.user.id, `${input.party === 'buyer' ? 'Comprador' : 'Vendedor'}: ${input.amount} EUR`, { party: input.party, amount: input.amount });
+      await this.contacts.addActivity(tx, 'deal', id, 'offer', auth.user.id, `${input.party === 'buyer' ? 'Comprador' : 'Vendedor'}: ${formatEur(input.amount)}`, { party: input.party, amount: input.amount });
     });
     await this.audit.log({ userId: auth.user.id, action: 'deal.offer_added', objectKey: 'deal', recordId: id, summary: `${input.party} ${input.amount}`, meta });
     await this.afterChange(auth, await this.access.findOrFail(id), []);
@@ -754,7 +762,7 @@ export class DealsService {
     await this.db.getRepository(DealOffer).update({ id: offerId }, { status: answer });
     await this.audit.log({ userId: auth.user.id, action: `deal.offer_${answer}`, objectKey: 'deal', recordId: id, summary: `${offer.party} ${offer.amount}`, meta });
     if (answer === 'accepted') return this.update(auth, id, { agreedPrice: offer.amount, stage: d.stage === 'offer_made' || d.stage === 'counter_offer' ? 'accepted' : d.stage }, meta);
-    await this.db.transaction((tx) => this.contacts.addActivity(tx, 'deal', id, 'offer', auth.user.id, `Rechazada: ${offer.amount} EUR`, { offerId, answer }));
+    await this.db.transaction((tx) => this.contacts.addActivity(tx, 'deal', id, 'offer', auth.user.id, `Rechazada: ${formatEur(Number(offer.amount))}`, { offerId, answer }));
     return this.get(auth, id);
   }
 

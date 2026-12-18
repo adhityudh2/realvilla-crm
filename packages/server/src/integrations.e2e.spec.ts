@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { AuditLog, Buyer, Deal, Integration, Owner, OwnerProperty, Property, Role, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { DocumentTemplatesService } from './modules/integrations/document-templates.service';
@@ -54,6 +55,8 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     await app.get(DocumentTemplatesService).seedStarters();
     await signIn('admin', 'super_admin');
     await signIn('agent', 'agent');
@@ -94,6 +97,21 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     // Removing the key switches nothing off by itself, but the integration no longer counts as ready.
     const cleared = await as('admin').put('/api/integrations/esignature', { secrets: { apiKey: '' } }).expect(200);
     expect(cleared.body.configured).toBe(false);
+
+    // A placeholder key never counts, so it can't be switched on (audit B42).
+    const fake = await as('admin').put('/api/integrations/meta', { enabled: true, config: { pageId: '123', instagramAccountId: '456' }, secrets: { pageAccessToken: 'demo-placeholder' } }).expect(400);
+    expect(fake.body.code).toBe('INTEGRATION_INCOMPLETE');
+    // A failed connection test hides the integration's buttons until a test passes.
+    await as('admin').put('/api/integrations/google_calendar', { enabled: true, config: { clientId: 'not-a-google-id' }, secrets: { clientSecret: 'abc123secret' } }).expect(200);
+    expect((await as('agent').get('/api/integrations/available').expect(200)).body.calendars).toContain('google');
+    await as('agent').post('/api/integrations/google_calendar/test').expect(403);
+    const tested = await as('admin').post('/api/integrations/google_calendar/test').expect(201);
+    expect(tested.body.testError).toMatch(/apps\.googleusercontent\.com/);
+    expect((await as('agent').get('/api/integrations/available').expect(200)).body.calendars).not.toContain('google');
+    // New settings clear the old result.
+    const again = await as('admin').put('/api/integrations/google_calendar', { enabled: false, config: { clientId: 'x.apps.googleusercontent.com' } }).expect(200);
+    expect(again.body.testError).toBeNull();
+    expect((await as('admin').post('/api/integrations/portal_feeds/test').expect(201)).body.testError).toBeNull();
   });
 
   it('serves each portal only the listings chosen for it, with the agency key', async () => {
@@ -101,6 +119,12 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     await as('agent').put(`/api/properties/${draft.id}/portals`, { portals: ['idealista'] }).expect(200);
     // An agent cannot choose portals for a colleague's listing.
     await as('agent').put(`/api/properties/${flat.id}/portals`, { portals: ['idealista'] }).expect(403);
+    // A listing without an operation can't go to portals.
+    await db.getRepository(Property).update(draft.id, { operation: null } as any);
+    const noOp = await as('agent').put(`/api/properties/${draft.id}/portals`, { portals: ['idealista', 'kyero'] }).expect(400);
+    expect(noOp.body.code).toBe('OPERATION_REQUIRED');
+    await as('agent').put(`/api/properties/${draft.id}/portals`, { portals: ['idealista'] }).expect(200);
+    await db.getRepository(Property).update(draft.id, { operation: 'sale' } as any);
     const v = await as('agent').get(`/api/properties/${villa.id}`).expect(200);
     expect(v.body.portals).toEqual(['idealista', 'kyero']);
 

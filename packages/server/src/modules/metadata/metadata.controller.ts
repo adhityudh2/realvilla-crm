@@ -19,6 +19,11 @@ const stagesSchema = z
       requiresReason: z.boolean().default(false),
       requiredFields: z.array(z.string().max(60)).max(30).default([]),
       requiredDocuments: z.array(z.string().max(60)).max(30).default([]),
+      cascade: z
+        .object({ buyer: z.string().max(50).optional(), owner: z.string().max(50).optional(), property: z.string().max(50).optional() })
+        .strict()
+        .nullable()
+        .optional(),
       isActive: z.boolean().default(true),
     }),
   )

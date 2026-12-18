@@ -521,7 +521,12 @@ export class PropertiesService {
     const own = await this.ownership(p);
     if (!canDo(ctx, 'property', 'edit', own)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot change this property.' });
     const before = p.portals;
-    p.portals = [...new Set(portals.filter((x) => (PORTAL_KEYS as string[]).includes(x)))];
+    const next = [...new Set(portals.filter((x) => (PORTAL_KEYS as string[]).includes(x)))];
+    // Portals reject a listing that says neither sale nor rent, so ask for it before one is added.
+    if (next.some((x) => !(before ?? []).includes(x)) && !p.operation) {
+      throw new BadRequestException({ code: 'OPERATION_REQUIRED', message: 'Choose the operation (sale or rent) before sending the property to portals.' });
+    }
+    p.portals = next;
     await this.repo.save(p);
     await this.audit.log({ userId: ctx.userId, action: 'property.portals_changed', objectKey: 'property', recordId: id, summary: p.reference, before: { portals: before }, after: { portals: p.portals }, meta });
   }

@@ -51,6 +51,7 @@ import {
   PortalLink,
   RecordShare,
   CollaborationRequest,
+  Task,
   Role,
   User,
   WebsiteSubmission,
@@ -293,6 +294,7 @@ export class ContactsService {
     }
     if (q.stage?.length) qb.andWhere('c.stage IN (:...stage)', { stage: q.stage });
     if (q.responsibleUserId === 'none') qb.andWhere('c.responsible_user_id IS NULL');
+    else if (q.responsibleUserId === 'me') qb.andWhere('c.responsible_user_id = :me');
     else if (q.responsibleUserId) qb.andWhere('c.responsible_user_id = :rid', { rid: q.responsibleUserId });
     if (q.leadSource) qb.andWhere('c.lead_source = :src', { src: q.leadSource });
     if (q.tag) qb.andWhere(`c.tags @> :tag::jsonb`, { tag: JSON.stringify([q.tag]) });
@@ -324,6 +326,17 @@ export class ContactsService {
     if (!rows.length) return [];
     const { groups, groupOf } = await this.schema(object);
     const shares = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: In(rows.map((r) => r.id)) } });
+    // The next open task on each record, so a list shows what happens next and what is late.
+    const next = new Map<string, { title: string; dueAt: Date | null; dueAllDay: boolean }>();
+    const tasks = await this.db
+      .getRepository(Task)
+      .createQueryBuilder('t')
+      .select(['t.recordId', 't.title', 't.dueAt', 't.dueAllDay'])
+      .where('t.object_key = :object AND t.record_id IN (:...ids) AND t.status = :open', { object, ids: rows.map((r) => r.id), open: 'open' })
+      .orderBy('t.due_at', 'ASC', 'NULLS LAST')
+      .addOrderBy('t.created_at', 'ASC')
+      .getMany();
+    for (const t of tasks) if (t.recordId && !next.has(t.recordId)) next.set(t.recordId, { title: t.title, dueAt: t.dueAt, dueAllDay: t.dueAllDay });
     return rows.map((r) => {
       const own: RecordOwnership = {
         responsibleUserId: r.responsibleUserId,
@@ -337,6 +350,7 @@ export class ContactsService {
       delete s.financialNotes;
       delete s.searchCriteria;
       delete s.custom;
+      if (visibility !== 'limited') s.nextStep = next.get(r.id) ?? null;
       return s;
     });
   }

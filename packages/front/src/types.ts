@@ -1,5 +1,6 @@
 import type {
   AgencySettings,
+  SavedView,
   FieldAccess,
   ObjectKey,
   ObjectPermissions,
@@ -23,6 +24,11 @@ export interface User {
   lastLoginAt: string | null;
   deactivatedAt: string | null;
   avatarColor: string;
+  /** The profile photo, or null to show initials. */
+  avatarUrl: string | null;
+  /** Notification groups this person turned off. */
+  mutedNotifications: string[];
+  savedViews?: SavedView[];
   createdAt: string;
 }
 
@@ -99,6 +105,8 @@ export interface Stage {
   requiresReason: boolean;
   requiredFields: string[];
   requiredDocuments: string[];
+  /** Deal stages only: where the buyer, owner and property go. null keeps the built-in rule. */
+  cascade?: { buyer?: string; owner?: string; property?: string } | null;
   isActive: boolean;
 }
 export interface Pipeline {

@@ -82,7 +82,8 @@ export interface WebsiteStatusInfo {
   writes: 'off' | 'test-only' | 'on';
   listener: string;
   webhook: boolean;
-  websiteUrl: string;
+  /** Null where this environment has no public site of its own. */
+  websiteUrl: string | null;
   lastImport: { at: string; found: number; created: number; updated: number; unchanged: number; problems: number } | null;
   published: number;
   errors: number;
@@ -93,6 +94,7 @@ export interface DirectoryUser {
   firstName: string;
   lastName: string;
   avatarColor: string;
+  avatarUrl: string | null;
   roleKey: string;
 }
 
@@ -219,6 +221,43 @@ export function WebsiteBadge({ p }: { p: Pick<PropertyRow, 'websiteState' | 'web
   if (p.websiteState === 'published') return <span className="badge ok">{tx('On the website', 'En la web')}</span>;
   if (p.websiteState === 'draft') return <span className="badge gold">{tx('Website draft', 'Borrador en la web')}</span>;
   return <span className="badge">{tx('Not on the website', 'No está en la web')}</span>;
+}
+
+/**
+ * Status and website in one badge, e.g. "Available · On the website" (audit, "Inmuebles"). A website problem
+ * turns the second half red or amber so it still stands out.
+ */
+export function ListingBadge({ p }: { p: Pick<PropertyRow, 'status' | 'websiteState' | 'websitePendingReview' | 'syncStatus'> }) {
+  const { tx, pick } = useI18n();
+  const { stage } = useLabels();
+  const s = stage(p.status);
+  const color = STAGE_COLOR_HEX[s?.color ?? 'gray'] ?? '#8a8a8a';
+  const web: [string, '' | 'warn' | 'danger'] | null =
+    p.syncStatus === 'error'
+      ? [tx('Website problem', 'Error en la web'), 'danger']
+      : p.syncStatus === 'pending'
+        ? [tx('Sending…', 'Enviando…'), '']
+        : p.syncStatus === 'unsent'
+          ? [tx('Changes not sent', 'Cambios sin enviar'), 'warn']
+          : p.websiteState === 'published' && p.websitePendingReview
+            ? [tx('Live, to review', 'En la web, por revisar'), 'warn']
+            : p.websiteState === 'published'
+              ? [tx('On the website', 'En la web'), '']
+              : p.websiteState === 'draft'
+                ? [tx('Website draft', 'Borrador web'), '']
+                : null;
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap" style={{ background: `${color}1f`, color }}>
+      <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
+      {s ? pick(s.labelEn, s.labelEs) : p.status}
+      {web && (
+        <>
+          <span aria-hidden className="opacity-50">·</span>
+          <span className={web[1] === 'danger' ? 'text-destructive' : web[1] === 'warn' ? 'text-[var(--warning)]' : 'text-foreground/70'}>{web[0]}</span>
+        </>
+      )}
+    </span>
+  );
 }
 
 export function formatPrice(n: number | null | undefined, locale: string) {

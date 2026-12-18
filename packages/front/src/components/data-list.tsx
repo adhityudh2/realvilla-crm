@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -21,6 +22,16 @@ export interface Column<T> {
   mobile?: 'title' | 'badge' | 'line' | 'meta';
 }
 
+/** Ticking rows for bulk actions. Rows that can't be changed by this person can be left out with `canSelect`. */
+export interface Selection<T> {
+  selected: Set<string>;
+  onChange: (next: Set<string>) => void;
+  canSelect?: (row: T) => boolean;
+  /** Read by screen readers for each row's box, e.g. the person's name. */
+  rowLabel: (row: T) => string;
+  allLabel: string;
+}
+
 /**
  * A list of records: a table on a computer, a stack of cards on a phone. Rows with a link open the record when
  * clicked anywhere, not only on the name.
@@ -34,6 +45,7 @@ export function DataList<T>({
   rowClassName,
   footer,
   className,
+  selection,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -44,9 +56,35 @@ export function DataList<T>({
   rowClassName?: (row: T) => string | undefined;
   footer?: ReactNode;
   className?: string;
+  selection?: Selection<T>;
 }) {
   const mobile = useIsMobile();
   const navigate = useNavigate();
+  const selectable = selection ? rows.filter((r) => selection.canSelect?.(r) ?? true) : [];
+  const allOn = !!selection && selectable.length > 0 && selectable.every((r) => selection.selected.has(rowKey(r)));
+  const someOn = !!selection && selectable.some((r) => selection.selected.has(rowKey(r)));
+  const toggle = (r: T, on: boolean) => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    if (on) next.add(rowKey(r));
+    else next.delete(rowKey(r));
+    selection.onChange(next);
+  };
+  const toggleAll = (on: boolean) => {
+    if (!selection) return;
+    const next = new Set(selection.selected);
+    for (const r of selectable) (on ? next.add(rowKey(r)) : next.delete(rowKey(r)));
+    selection.onChange(next);
+  };
+  const box = (r: T) =>
+    selection && (selection.canSelect?.(r) ?? true) ? (
+      <Checkbox
+        checked={selection.selected.has(rowKey(r))}
+        onCheckedChange={(v) => toggle(r, v === true)}
+        aria-label={selection.rowLabel(r)}
+        onClick={(e) => e.stopPropagation()}
+      />
+    ) : null;
   if (mobile) {
     const title = columns.filter((c) => c.mobile === 'title');
     const badge = columns.filter((c) => c.mobile === 'badge');
@@ -81,9 +119,10 @@ export function DataList<T>({
               </>
             );
             return (
-              <li key={rowKey(r)} className={rowClassName?.(r)}>
+              <li key={rowKey(r)} className={cn(selection && 'flex items-start', rowClassName?.(r))}>
+                {selection && <div className="flex w-10 shrink-0 justify-end pt-3.5">{box(r)}</div>}
                 {to ? (
-                  <Link to={to} className="flex gap-2 px-4 py-3 text-inherit no-underline active:bg-muted">
+                  <Link to={to} className={cn('flex min-w-0 flex-1 gap-2 py-3 pr-4 text-inherit no-underline active:bg-muted', selection ? 'pl-3' : 'pl-4')}>
                     {body}
                   </Link>
                 ) : onOpen ? (
@@ -107,6 +146,11 @@ export function DataList<T>({
       <Table>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
+            {selection && (
+              <TableHead className="w-10 pl-4">
+                <Checkbox checked={allOn ? true : someOn ? 'indeterminate' : false} onCheckedChange={(v) => toggleAll(v === true)} aria-label={selection.allLabel} disabled={!selectable.length} />
+              </TableHead>
+            )}
             {columns.map((c) => (
               <TableHead key={c.key} className={cn('h-10 px-3 text-xs font-medium text-muted-foreground first:pl-4 last:pr-4', c.align === 'right' && 'text-right', hide(c), c.className)}>
                 {c.header}
@@ -120,7 +164,7 @@ export function DataList<T>({
             return (
               <TableRow
                 key={rowKey(r)}
-                className={cn((to || onOpen) && 'cursor-pointer', rowClassName?.(r))}
+                className={cn((to || onOpen) && 'cursor-pointer', selection?.selected.has(rowKey(r)) && 'bg-muted/60', rowClassName?.(r))}
                 tabIndex={onOpen ? 0 : undefined}
                 onKeyDown={(e) => onOpen && e.key === 'Enter' && e.target === e.currentTarget && onOpen(r)}
                 onClick={(e) => {
@@ -132,6 +176,7 @@ export function DataList<T>({
                   else navigate(to);
                 }}
               >
+                {selection && <TableCell className="w-10 py-2.5 pl-4">{box(r)}</TableCell>}
                 {columns.map((c) => (
                   <TableCell key={c.key} className={cn('px-3 py-2.5 first:pl-4 last:pr-4', c.align === 'right' && 'text-right tabular-nums', hide(c), c.className)}>
                     {c.cell(r)}

@@ -1,6 +1,6 @@
 import { Controller, Get, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { SUPER_ADMIN_ROLE_KEY } from '@realvilla/shared';
+import { SUPER_ADMIN_ROLE_KEY, notificationGroup } from '@realvilla/shared';
 import { In, IsNull, Repository } from 'typeorm';
 import { Auth, AuthState } from '../../common/request-context';
 import { Notification, Role, User } from '../../entities';
@@ -30,11 +30,14 @@ export class NotificationsService {
   async notify(userIds: (string | null | undefined)[], input: NotifyInput): Promise<string[]> {
     const ids = [...new Set(userIds.filter((x): x is string => !!x))];
     const sent: string[] = [];
-    const locales = new Map(
-      ids.length ? (await this.users.find({ where: { id: In(ids) }, select: { id: true, locale: true } })).map((u) => [u.id, u.locale] as const) : [],
-    );
+    const people = ids.length ? await this.users.find({ where: { id: In(ids) }, select: { id: true, locale: true, mutedNotifications: true } }) : [];
+    const locales = new Map(people.map((u) => [u.id, u.locale] as const));
+    // People can turn off groups of notifications for themselves; a type outside every group always goes.
+    const group = notificationGroup(input.type);
+    const muted = new Set(group ? people.filter((u) => (u.mutedNotifications ?? []).includes(group)).map((u) => u.id) : []);
     const text = (t: Localized | undefined, userId: string) => (t === undefined ? '' : typeof t === 'string' ? t : t[locales.get(userId) === 'en' ? 'en' : 'es']);
     for (const userId of ids) {
+      if (muted.has(userId)) continue;
       const dedupeKey = input.dedupeKey ? `${input.dedupeKey}:${userId}` : null;
       if (dedupeKey && (await this.repo.exist({ where: { dedupeKey } }))) continue;
       await this.repo

@@ -5,6 +5,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { createApp } from './bootstrap-app';
 import { seedDefaults, superAdminRole } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { MailService } from './modules/mail/mail.service';
 import { UsersService } from './modules/users/users.service';
 
@@ -36,6 +37,8 @@ describe('Phase 0 API', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     mail = app.get(MailService);
   });
 

@@ -55,6 +55,7 @@ import type {
   CalendarProvider,
   SocialNetwork,
   SocialPostStatus,
+  SavedView,
 } from '@realvilla/shared';
 
 @Entity('role')
@@ -98,6 +99,12 @@ export class User {
   @Column({ type: 'timestamptz', nullable: true }) lastLoginAt: Date | null;
   @Column({ type: 'timestamptz', nullable: true }) deactivatedAt: Date | null;
   @Column({ default: 'gold' }) avatarColor: string;
+  /** The profile photo, a small square picture; null shows initials on the avatar colour. */
+  @Column({ type: 'varchar', nullable: true }) avatarPath: string | null;
+  /** Notification groups (see NOTIFICATION_GROUPS) this person turned off for themselves. */
+  @Column({ type: 'jsonb', default: [] }) mutedNotifications: string[];
+  /** Filters the person saved on a list, under a name of their own. */
+  @Column({ type: 'jsonb', default: [] }) savedViews: SavedView[];
   @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
@@ -200,7 +207,15 @@ export class PipelineStage {
   @Column({ default: false }) requiresReason: boolean;
   @Column({ type: 'jsonb', default: [] }) requiredFields: string[];
   @Column({ type: 'jsonb', default: [] }) requiredDocuments: string[];
+  /** Deal stages only: where the buyer, owner and property go. NULL means the built-in rule, {} means nothing moves. */
+  @Column({ type: 'jsonb', nullable: true }) cascade: StageCascade | null;
   @Column({ default: true }) isActive: boolean;
+}
+
+export interface StageCascade {
+  buyer?: string;
+  owner?: string;
+  property?: string;
 }
 
 @Entity('option_list')
@@ -900,6 +915,9 @@ export class Integration {
   @Column({ type: 'text', nullable: true }) secretsEnc: string | null;
   @Column({ type: 'timestamptz', nullable: true }) lastRunAt: Date | null;
   @Column({ type: 'text', nullable: true }) lastError: string | null;
+  /** The last connection test; a failed one hides the integration's buttons until it passes. */
+  @Column({ type: 'timestamptz', nullable: true }) testedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) testError: string | null;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
   @Column({ type: 'uuid', nullable: true }) updatedById: string | null;
 }
@@ -1021,7 +1039,22 @@ export class SocialPost {
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
 }
 
+/** A colleague's comment on a record, with the people it @mentions (team conversation, not client history). */
+@Entity('record_comment')
+@Index(['objectKey', 'recordId', 'createdAt'])
+export class RecordComment {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar' }) objectKey: string;
+  @Column('uuid') recordId: string;
+  @Column({ type: 'uuid', nullable: true }) authorId: string | null;
+  @Column({ type: 'text' }) body: string;
+  @Column({ type: 'jsonb', default: [] }) mentions: string[];
+  @CreateDateColumn({ type: 'timestamptz' }) createdAt: Date;
+  @Column({ type: 'timestamptz', nullable: true }) editedAt: Date | null;
+}
+
 export const ENTITIES = [
+  RecordComment,
   SignatureRequest,
   WhatsappMessage,
   Role,

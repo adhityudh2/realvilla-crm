@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { SettingsService } from './modules/settings/settings.service';
 import { MarketingTemplate, Notification, Property, Role, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { MarketingService } from './modules/marketing/marketing.service';
@@ -61,6 +62,8 @@ describe('Phase 5: marketing studio', () => {
     await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
     await db.runMigrations();
     await seedDefaults(db);
+    // The app may have read settings from the old schema while starting up.
+    app.get(SettingsService).forget();
     await app.get(MarketingService).seedTemplates();
     await signIn('admin', 'super_admin');
     await signIn('manager', 'manager');

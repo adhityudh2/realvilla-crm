@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { SUPER_ADMIN_ROLE_KEY } from '@realvilla/shared';
@@ -7,6 +8,7 @@ import type { AuthState, RequestMeta } from '../../common/request-context';
 import { Role, User } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { AuthService } from '../auth/auth.service';
+import { FileStore } from '../files/file-store.service';
 import { MailService } from '../mail/mail.service';
 import { SettingsService } from '../settings/settings.service';
 
@@ -25,8 +27,15 @@ export const publicUser = (u: User) => ({
   lastLoginAt: u.lastLoginAt,
   deactivatedAt: u.deactivatedAt,
   avatarColor: u.avatarColor,
+  avatarUrl: avatarUrl(u),
+  mutedNotifications: u.mutedNotifications ?? [],
+  savedViews: u.savedViews ?? [],
   createdAt: u.createdAt,
 });
+
+/** The photo's address; the file name changes with each new photo, so browsers never show an old one. */
+export const avatarUrl = (u: { id: string; avatarPath?: string | null }) =>
+  u.avatarPath ? `/api/users/${u.id}/avatar/${u.avatarPath.split('/').pop()}` : null;
 
 export interface InviteInput {
   email: string;
@@ -46,6 +55,7 @@ export class UsersService {
     private readonly audit: AuditService,
     private readonly mail: MailService,
     private readonly settings: SettingsService,
+    private readonly files: FileStore,
   ) {}
 
   /**
@@ -114,7 +124,7 @@ export class UsersService {
     const rows = await this.users.find({ where: { status: 'active' }, order: { firstName: 'ASC' }, relations: { role: true } });
     return rows
       .filter((u) => !u.role.isExternal)
-      .map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, avatarColor: u.avatarColor, roleKey: u.role.key }));
+      .map((u) => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, avatarColor: u.avatarColor, avatarUrl: avatarUrl(u), roleKey: u.role.key }));
   }
 
   private async getUser(id: string) {
@@ -217,7 +227,34 @@ export class UsersService {
     return after;
   }
 
-  async updateProfile(auth: AuthState, patch: Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'locale'>>, meta: RequestMeta) {
+  /** Saves a new profile photo (already a small square picture from the browser). */
+  async setAvatar(auth: AuthState, data: Buffer, ext: string, meta: RequestMeta) {
+    const name = `${createHash('sha256').update(data).digest('hex').slice(0, 16)}.${ext}`;
+    const path = `avatars/${auth.user.id}/${name}`;
+    await this.files.write(path, data);
+    await this.users.update({ id: auth.user.id }, { avatarPath: path });
+    await this.audit.log({ userId: auth.user.id, action: 'user.avatar_changed', objectKey: 'user', recordId: auth.user.id, meta });
+    return publicUser(await this.getUser(auth.user.id));
+  }
+
+  async removeAvatar(auth: AuthState, meta: RequestMeta) {
+    await this.users.update({ id: auth.user.id }, { avatarPath: null });
+    await this.audit.log({ userId: auth.user.id, action: 'user.avatar_removed', objectKey: 'user', recordId: auth.user.id, meta });
+    return publicUser(await this.getUser(auth.user.id));
+  }
+
+  /** A colleague's photo; only the current one is served. */
+  async avatar(id: string, file: string) {
+    const user = await this.users.findOne({ where: { id }, select: { id: true, avatarPath: true } });
+    if (!user?.avatarPath || user.avatarPath.split('/').pop() !== file) throw new NotFoundException({ code: 'NOT_FOUND', message: 'No photo.' });
+    return { data: await this.files.read(user.avatarPath), ext: file.split('.').pop() ?? 'jpg' };
+  }
+
+  async updateProfile(
+    auth: AuthState,
+    patch: Partial<Pick<User, 'firstName' | 'lastName' | 'phone' | 'locale' | 'mutedNotifications' | 'savedViews'>>,
+    meta: RequestMeta,
+  ) {
     await this.users.update({ id: auth.user.id }, patch);
     await this.audit.log({ userId: auth.user.id, action: 'user.profile_updated', objectKey: 'user', recordId: auth.user.id, after: patch, meta });
     return publicUser(await this.getUser(auth.user.id));
