@@ -78,27 +78,48 @@ export interface StageDefinition {
   requiredDocuments?: string[];
 }
 
+/**
+ * The fields a record needs before it can move to a stage. Reaching an open or won stage means
+ * the steps before it are done too, so their required fields count as well: a buyer cannot skip
+ * from "New lead" to "Purchased" without the details the stages in between ask for. Lost and
+ * paused stages ask only for their own.
+ */
+export function stageRequiredFields(
+  stages: { key: string; kind: string; isActive: boolean; requiredFields: string[] }[],
+  target: string,
+): string[] {
+  const at = stages.findIndex((x) => x.key === target);
+  if (at < 0) return [];
+  const t = stages[at];
+  if (t.kind !== 'open' && t.kind !== 'won') return [...t.requiredFields];
+  const fields = stages
+    .slice(0, at + 1)
+    .filter((x) => x.key === target || (x.isActive && (x.kind === 'open' || x.kind === 'won')))
+    .flatMap((x) => x.requiredFields);
+  return [...new Set(fields)];
+}
+
 const s = (key: string, en: string, es: string, color: string, kind: StageDefinition['kind'] = 'open', extra: Partial<StageDefinition> = {}): StageDefinition => ({ key, label: { en, es }, color, kind, ...extra });
 
 export const DEFAULT_PIPELINES: Record<'buyer' | 'owner' | 'property' | 'deal', StageDefinition[]> = {
   buyer: [
     s('new_lead', 'New lead', 'Nuevo lead', 'sky'),
     s('pending_qualification', 'Pending qualification', 'Pendiente de cualificar', 'blue'),
-    s('qualified', 'Qualified', 'Cualificado', 'indigo'),
-    s('financially_assessed', 'Financially assessed', 'Evaluado financieramente', 'violet', 'open', { requiredFields: ['maxBudget'] }),
+    s('qualified', 'Qualified', 'Cualificado', 'indigo', 'open', { requiredFields: ['leadSource', 'buyerType'] }),
+    s('financially_assessed', 'Financially assessed', 'Evaluado financieramente', 'violet', 'open', { requiredFields: ['maxBudget', 'needsFinancing'] }),
     s('actively_searching', 'Actively searching', 'Buscando activamente', 'teal'),
     s('negotiating', 'Negotiating', 'Negociando', 'amber'),
-    s('reserved', 'Reserved', 'Reservado', 'orange'),
+    s('reserved', 'Reserved', 'Reservado', 'orange', 'open', { requiredFields: ['privacyAcceptedAt'] }),
     s('purchased', 'Purchased', 'Comprado', 'green', 'won'),
     s('on_hold', 'On hold', 'En pausa', 'gray', 'paused'),
     s('lost', 'Lost', 'Perdido', 'red', 'lost', { requiresReason: true }),
   ],
   owner: [
     s('new_lead', 'New lead', 'Nuevo lead', 'sky'),
-    s('valuation_scheduled', 'Valuation scheduled', 'Valoración programada', 'blue'),
+    s('valuation_scheduled', 'Valuation scheduled', 'Valoración programada', 'blue', 'open', { requiredFields: ['valuationAddress'] }),
     s('valuation_done', 'Valuation done', 'Valoración hecha', 'indigo'),
     s('proposal_sent', 'Proposal sent', 'Propuesta enviada', 'violet'),
-    s('agreement_signed', 'Agreement signed', 'Acuerdo firmado', 'teal'),
+    s('agreement_signed', 'Agreement signed', 'Acuerdo firmado', 'teal', 'open', { requiredFields: ['agreementType', 'feeType', 'feeValue', 'agreementStart'] }),
     s('on_market', 'On the market', 'En el mercado', 'cyan'),
     s('offer_received', 'Offer received', 'Oferta recibida', 'amber'),
     s('reserved', 'Reserved', 'Reservado', 'orange'),

@@ -4,6 +4,7 @@ import { hash, verify } from '@node-rs/argon2';
 import { AccessContext } from '@realvilla/shared';
 import { authenticator } from 'otplib';
 import * as QRCode from 'qrcode';
+import { randomInt } from 'node:crypto';
 import { IsNull, MoreThan, Repository } from 'typeorm';
 import { env } from '../../config/env';
 import { decrypt, encrypt, randomToken, sha256 } from '../../common/crypto';
@@ -19,6 +20,15 @@ export const SESSION_COOKIE = 'rv_session';
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
 const SESSION_MAX_DAYS = 30;
+const EMAIL_CODE_MINUTES = 10;
+const EMAIL_CODE_MAX_TRIES = 5;
+const EMAIL_CODE_RESEND_SECONDS = 30;
+
+/** "yudha@example.com" becomes "yu***@example.com", so the screen says where the code went without showing the whole address. */
+export const maskEmail = (email: string) => {
+  const [name, domain] = email.split('@');
+  return `${name.slice(0, 2)}${'*'.repeat(Math.max(3, name.length - 2))}@${domain}`;
+};
 const TOKEN_TTL_MINUTES: Record<AuthTokenType, number> = {
   invite: 60 * 24 * 7,
   password_reset: 60,
@@ -27,7 +37,7 @@ const TOKEN_TTL_MINUTES: Record<AuthTokenType, number> = {
 
 export type LoginResult =
   | { next: 'done'; sessionToken: string; expiresAt: Date }
-  | { next: 'two_factor'; challengeToken: string }
+  | { next: 'two_factor'; challengeToken: string; method: 'totp' | 'email'; emailHint?: string }
   | { next: 'two_factor_setup'; challengeToken: string };
 
 export const passwordSchemaMessage = 'Use at least 10 characters, with letters and numbers.';
@@ -197,7 +207,14 @@ export class AuthService {
       await this.audit.log({ userId: user.id, action: 'auth.sign_in_failed', summary: email, meta });
       throw invalid();
     }
-    if (user.totpEnabled) return { next: 'two_factor', challengeToken: await this.issueToken(user.id, 'two_factor_challenge') };
+    if (user.totpEnabled) {
+      const challengeToken = await this.issueToken(user.id, 'two_factor_challenge');
+      if (user.twoFactorMethod === 'email') {
+        await this.sendEmailCode(user, true, true);
+        return { next: 'two_factor', challengeToken, method: 'email', emailHint: maskEmail(user.email) };
+      }
+      return { next: 'two_factor', challengeToken, method: 'totp' };
+    }
     if (user.role.requireTwoFactor) {
       return { next: 'two_factor_setup', challengeToken: await this.issueToken(user.id, 'two_factor_challenge') };
     }
@@ -211,10 +228,60 @@ export class AuthService {
     return { user, tokenId: row.id };
   }
 
-  /** Checks an authenticator code, or a one-time recovery code (which is then used up). */
+  // ---------- emailed codes ----------
+
+  private emailCodeHash = (userId: string, code: string) => sha256(`${userId}:${code}`);
+
+  /** Emails a six-digit code that lasts ten minutes. A new code replaces the last one; asking again within 30 seconds is refused. */
+  async sendEmailCode(user: User, signingIn: boolean, afterPassword = false) {
+    // A right password always gets a code; asking again without one waits 30 seconds.
+    if (!afterPassword && user.emailCodeSentAt && Date.now() - new Date(user.emailCodeSentAt).getTime() < EMAIL_CODE_RESEND_SECONDS * 1000) {
+      throw new BadRequestException({ code: 'TOO_SOON', message: 'A code was sent a moment ago. Wait a few seconds before asking for another.' });
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const now = new Date();
+    await this.users.update(
+      { id: user.id },
+      { emailCodeHash: this.emailCodeHash(user.id, code), emailCodeExpiresAt: new Date(now.getTime() + EMAIL_CODE_MINUTES * 60_000), emailCodeSentAt: now, emailCodeAttempts: 0 },
+    );
+    const es = user.locale === 'es';
+    const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
+    const sent = await this.mail.send({
+      to: user.email,
+      subject: es ? `${spaced} es tu código de REALVILLA CRM` : `${spaced} is your REALVILLA CRM code`,
+      text: es
+        ? `Hola ${user.firstName}:\n\nTu código para ${signingIn ? 'entrar en' : 'activar la verificación por correo de'} REALVILLA CRM es:\n\n${spaced}\n\nCaduca en ${EMAIL_CODE_MINUTES} minutos. Si no has sido tú, cambia tu contraseña.`
+        : `Hi ${user.firstName},\n\nYour code to ${signingIn ? 'sign in to' : 'turn on email verification for'} REALVILLA CRM is:\n\n${spaced}\n\nIt expires in ${EMAIL_CODE_MINUTES} minutes. If this was not you, change your password.`,
+      html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1c1917"><p>${es ? 'Hola' : 'Hi'} ${user.firstName.replace(/[<>&]/g, '')},</p><p>${es ? 'Tu código de REALVILLA CRM es:' : 'Your REALVILLA CRM code is:'}</p><p style="font-size:30px;letter-spacing:6px;font-weight:bold">${code}</p><p style="color:#78716c">${es ? `Caduca en ${EMAIL_CODE_MINUTES} minutos. Si no has sido tú, cambia tu contraseña.` : `It expires in ${EMAIL_CODE_MINUTES} minutes. If this was not you, change your password.`}</p></div>`,
+    });
+    if (!sent.ok) throw new BadRequestException({ code: 'EMAIL_FAILED', message: 'The code could not be emailed. Try again in a moment.' });
+  }
+
+  /** Checks an emailed code: right, not expired, and fewer than five wrong tries. Used up once it works. */
+  private async checkEmailCode(user: User, clean: string): Promise<boolean> {
+    if (!user.emailCodeHash || !user.emailCodeExpiresAt || new Date(user.emailCodeExpiresAt).getTime() < Date.now()) return false;
+    if (user.emailCodeAttempts >= EMAIL_CODE_MAX_TRIES) return false;
+    if (/^\d{6}$/.test(clean) && this.emailCodeHash(user.id, clean) === user.emailCodeHash) {
+      await this.users.update({ id: user.id }, { emailCodeHash: null, emailCodeExpiresAt: null, emailCodeAttempts: 0 });
+      return true;
+    }
+    if (/^\d{6}$/.test(clean)) await this.users.update({ id: user.id }, { emailCodeAttempts: user.emailCodeAttempts + 1 });
+    return false;
+  }
+
+  async resendChallengeCode(challengeToken: string) {
+    const { user } = await this.userFromChallenge(challengeToken);
+    if (!user.totpEnabled || user.twoFactorMethod !== 'email') throw new BadRequestException({ code: 'VALIDATION', message: 'This account does not use emailed codes.' });
+    await this.sendEmailCode(user, true);
+    return { emailHint: maskEmail(user.email) };
+  }
+
+  /** Checks an authenticator or emailed code, or a one-time recovery code (which is then used up). */
   private async checkSecondFactor(user: User, code: string): Promise<boolean> {
     const clean = code.replace(/\s|-/g, '');
-    if (user.totpSecretEnc && /^\d{6}$/.test(clean) && authenticator.check(clean, decrypt(user.totpSecretEnc))) return true;
+    if (user.twoFactorMethod === 'email') {
+      if (await this.checkEmailCode(user, clean)) return true;
+    } else if (user.totpSecretEnc && /^\d{6}$/.test(clean) && authenticator.check(clean, decrypt(user.totpSecretEnc))) return true;
     const recoveryHash = sha256(clean.toLowerCase());
     if (user.recoveryCodeHashes.includes(recoveryHash)) {
       await this.users.update(
@@ -251,13 +318,53 @@ export class AuthService {
     if (!user.totpSecretEnc || !authenticator.check(code.replace(/\s/g, ''), decrypt(user.totpSecretEnc))) {
       throw new BadRequestException({ code: 'INVALID_CODE', message: 'The code is not valid. Try the newest code.' });
     }
+    return this.enableTwoFactor(user, 'totp', meta);
+  }
+
+  private async enableTwoFactor(user: User, method: 'totp' | 'email', meta: RequestMeta): Promise<string[]> {
     const recoveryCodes = Array.from({ length: 8 }, () => randomToken(6).toLowerCase().replace(/[^a-z0-9]/g, 'x').slice(0, 8));
     await this.users.update(
       { id: user.id },
-      { totpEnabled: true, recoveryCodeHashes: recoveryCodes.map((c) => sha256(c)) },
+      {
+        totpEnabled: true,
+        twoFactorMethod: method,
+        recoveryCodeHashes: recoveryCodes.map((c) => sha256(c)),
+        ...(method === 'email' ? { totpSecretEnc: null } : {}),
+      },
     );
-    await this.audit.log({ userId: user.id, action: 'auth.two_factor_enabled', objectKey: 'user', recordId: user.id, meta });
+    await this.audit.log({ userId: user.id, action: 'auth.two_factor_enabled', objectKey: 'user', recordId: user.id, summary: method, meta });
     return recoveryCodes;
+  }
+
+  /** Two-factor by email: a code goes to the user's address, and typing it back turns it on. */
+  async startEmailTwoFactor(user: User) {
+    if (user.totpEnabled) throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
+    const fresh = await this.users.findOneByOrFail({ id: user.id });
+    await this.sendEmailCode(fresh, false);
+    return { emailHint: maskEmail(fresh.email) };
+  }
+
+  async confirmEmailTwoFactor(userId: string, code: string, meta: RequestMeta): Promise<string[]> {
+    const user = await this.users.findOneByOrFail({ id: userId });
+    if (user.totpEnabled) throw new BadRequestException({ code: 'ALREADY_ENABLED', message: 'Two-factor sign-in is already on.' });
+    if (!(await this.checkEmailCode(user, code.replace(/\s|-/g, '')))) {
+      throw new BadRequestException({ code: 'INVALID_CODE', message: 'The code is not valid. Use the newest code we emailed you.' });
+    }
+    return this.enableTwoFactor(user, 'email', meta);
+  }
+
+  async startEmailSetupFromChallenge(challengeToken: string) {
+    const { user } = await this.userFromChallenge(challengeToken);
+    return this.startEmailTwoFactor(user);
+  }
+
+  async confirmEmailSetupFromChallenge(challengeToken: string, code: string, meta: RequestMeta) {
+    const { user, tokenId } = await this.userFromChallenge(challengeToken);
+    const recoveryCodes = await this.confirmEmailTwoFactor(user.id, code, meta);
+    await this.tokens.update({ id: tokenId }, { usedAt: new Date() });
+    const fresh = await this.users.findOneByOrFail({ id: user.id });
+    const session = await this.createSession(fresh, meta);
+    return { session, recoveryCodes };
   }
 
   async startTwoFactorSetupFromChallenge(challengeToken: string) {
@@ -279,7 +386,7 @@ export class AuthService {
       throw new ForbiddenException({ code: 'TWO_FACTOR_REQUIRED', message: 'Your role requires two-factor sign-in.' });
     }
     await this.assertPassword(auth.user, password);
-    await this.users.update({ id: auth.user.id }, { totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [] });
+    await this.users.update({ id: auth.user.id }, { totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [], emailCodeHash: null, emailCodeExpiresAt: null });
     await this.audit.log({ userId: auth.user.id, action: 'auth.two_factor_disabled', objectKey: 'user', recordId: auth.user.id, meta });
   }
 

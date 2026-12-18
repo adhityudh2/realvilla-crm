@@ -24,6 +24,7 @@ export const publicUser = (u: User) => ({
   status: u.status,
   roleId: u.roleId,
   totpEnabled: u.totpEnabled,
+  twoFactorMethod: u.twoFactorMethod,
   lastLoginAt: u.lastLoginAt,
   deactivatedAt: u.deactivatedAt,
   avatarColor: u.avatarColor,
@@ -280,7 +281,7 @@ export class UsersService {
   /** For a user who lost their phone: they set up two-factor again at next sign-in. */
   async resetTwoFactor(id: string, actor: User, meta: RequestMeta) {
     await this.getUser(id);
-    await this.users.update({ id }, { totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [] });
+    await this.users.update({ id }, { totpEnabled: false, totpSecretEnc: null, recoveryCodeHashes: [], emailCodeHash: null, emailCodeExpiresAt: null });
     await this.auth.revokeAllSessions(id);
     await this.audit.log({ userId: actor.id, action: 'user.two_factor_reset', objectKey: 'user', recordId: id, meta });
     return { ok: true };
