@@ -900,6 +900,9 @@ export class Integration {
   @Column({ type: 'text', nullable: true }) secretsEnc: string | null;
   @Column({ type: 'timestamptz', nullable: true }) lastRunAt: Date | null;
   @Column({ type: 'text', nullable: true }) lastError: string | null;
+  /** The last connection test; a failed one hides the integration's buttons until it passes. */
+  @Column({ type: 'timestamptz', nullable: true }) testedAt: Date | null;
+  @Column({ type: 'text', nullable: true }) testError: string | null;
   @UpdateDateColumn({ type: 'timestamptz' }) updatedAt: Date;
   @Column({ type: 'uuid', nullable: true }) updatedById: string | null;
 }

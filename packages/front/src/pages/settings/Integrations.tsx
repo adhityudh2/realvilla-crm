@@ -30,7 +30,7 @@ export function IntegrationsPage() {
 }
 
 function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: IntegrationView }) {
-  const { tx, pick } = useI18n();
+  const { tx, pick, formatDate, errorText } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const [form, setForm] = useState<Form>({ config: view.config, secrets: {} });
@@ -51,7 +51,16 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
       toast(tx('New feed addresses made. Give them to each portal.', 'Nuevas direcciones creadas. Dáselas a cada portal.'));
     },
   });
-  const status = view.enabled ? (view.lastError ? 'error' : 'on') : 'off';
+  const test = useMutation({
+    mutationFn: () => api.post<IntegrationView>(`/integrations/${def.key}/test`),
+    onSuccess: async (r) => {
+      qc.setQueryData<IntegrationView[]>(['integrations'], (old) => old?.map((x) => (x.key === r.key ? r : x)));
+      await qc.invalidateQueries({ queryKey: ['integrations-available'] });
+      toast(r.testError ? tx('The test failed. See the message on the card.', 'La prueba ha fallado. Mira el mensaje en la tarjeta.') : tx('Connection works', 'La conexión funciona'), !!r.testError);
+    },
+    onError: (e) => toast(errorText(e), true),
+  });
+  const status = view.enabled ? (view.lastError || view.testError ? 'error' : 'on') : 'off';
   const feeds = (view.info.feeds as { portal: string; url: string }[] | undefined) ?? [];
   return (
     <div className="card card-pad stack" id={def.key}>
@@ -74,6 +83,15 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
         {pick(def.needs.en, def.needs.es)}
       </p>
       {view.lastError && <div className="alert error small">{view.lastError}</div>}
+      {view.testError && (
+        <div className="alert error small">
+          {tx('Connection test failed, so nobody sees its buttons yet: ', 'La prueba de conexión ha fallado, así que nadie ve sus botones todavía: ')}
+          {view.testError}
+        </div>
+      )}
+      {view.testedAt && !view.testError && (
+        <p className="small muted" style={{ margin: 0 }}>{tx('Connection tested', 'Conexión probada')} {formatDate(view.testedAt, true)}</p>
+      )}
       {def.key === 'document_templates' && (
         <p className="small" style={{ margin: 0 }}>
           <a href="/settings/document-templates">{tx('Manage the templates', 'Gestionar las plantillas')}</a>
@@ -158,6 +176,11 @@ function IntegrationCard({ def, view }: { def: IntegrationDefinition; view: Inte
           </div>
           <div className="row">
             <button className="btn primary small" disabled={save.isPending}>{tx('Save', 'Guardar')}</button>
+            {view.configured && (
+              <button type="button" className="btn small" disabled={test.isPending || save.isPending} onClick={() => test.mutate()}>
+                {test.isPending ? tx('Testing…', 'Probando…') : tx('Test connection', 'Probar conexión')}
+              </button>
+            )}
           </div>
         </form>
       )}

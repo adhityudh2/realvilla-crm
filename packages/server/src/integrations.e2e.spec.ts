@@ -94,6 +94,21 @@ describe('Phase 7: integrations settings, portal feeds and document templates', 
     // Removing the key switches nothing off by itself, but the integration no longer counts as ready.
     const cleared = await as('admin').put('/api/integrations/esignature', { secrets: { apiKey: '' } }).expect(200);
     expect(cleared.body.configured).toBe(false);
+
+    // A placeholder key never counts, so it can't be switched on (audit B42).
+    const fake = await as('admin').put('/api/integrations/meta', { enabled: true, config: { pageId: '123', instagramAccountId: '456' }, secrets: { pageAccessToken: 'demo-placeholder' } }).expect(400);
+    expect(fake.body.code).toBe('INTEGRATION_INCOMPLETE');
+    // A failed connection test hides the integration's buttons until a test passes.
+    await as('admin').put('/api/integrations/google_calendar', { enabled: true, config: { clientId: 'not-a-google-id' }, secrets: { clientSecret: 'abc123secret' } }).expect(200);
+    expect((await as('agent').get('/api/integrations/available').expect(200)).body.calendars).toContain('google');
+    await as('agent').post('/api/integrations/google_calendar/test').expect(403);
+    const tested = await as('admin').post('/api/integrations/google_calendar/test').expect(201);
+    expect(tested.body.testError).toMatch(/apps\.googleusercontent\.com/);
+    expect((await as('agent').get('/api/integrations/available').expect(200)).body.calendars).not.toContain('google');
+    // New settings clear the old result.
+    const again = await as('admin').put('/api/integrations/google_calendar', { enabled: false, config: { clientId: 'x.apps.googleusercontent.com' } }).expect(200);
+    expect(again.body.testError).toBeNull();
+    expect((await as('admin').post('/api/integrations/portal_feeds/test').expect(201)).body.testError).toBeNull();
   });
 
   it('serves each portal only the listings chosen for it, with the agency key', async () => {

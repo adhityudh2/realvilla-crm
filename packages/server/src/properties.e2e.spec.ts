@@ -291,4 +291,18 @@ describe('Phase 1: properties and website sync', () => {
     const actions = res.body.map((a: any) => a.action);
     expect(actions).toEqual(expect.arrayContaining(['property.created', 'property.website_published', 'property.website_changed', 'property.website_unpublished']));
   });
+
+  it('removes test listings and the website documents the CRM made for them (audit B43)', async () => {
+    sanity.seed({ _id: 'crm-e2e-old-en', _type: 'property', title: 'Old run', propertyCode: 'E2E-123' }, { _id: 'studio-made', _type: 'property', title: '[TEST] made in Studio', propertyCode: 'RV0999' });
+    const before = (await as('admin').get('/api/properties?q=Dummy').expect(200)).body.items.length;
+    expect(before).toBeGreaterThan(0);
+    await as('agent').post('/api/website/test-data/purge').expect(403);
+    const res = await as('admin').post('/api/website/test-data/purge').expect(200);
+    expect(res.body.removed).toBeGreaterThan(0);
+    expect(sanity.docs.has(`drafts.crm-${testId}-en`)).toBe(false);
+    expect(sanity.docs.has('crm-e2e-old-en')).toBe(false);
+    // Only documents the CRM made are removed.
+    expect(sanity.docs.has('studio-made')).toBe(true);
+    await as('admin').get(`/api/properties/${testId}`).expect(404);
+  });
 });

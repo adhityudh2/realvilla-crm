@@ -40,6 +40,12 @@ export class IntegrationsController {
     return this.integrations.update(auth, key, body, meta);
   }
 
+  @Post(':key/test')
+  @RequireFlags('settings.manage')
+  test(@Auth() auth: AuthState, @Param('key', new ZodPipe(keySchema)) key: IntegrationKey, @Meta() meta: RequestMeta) {
+    return this.integrations.test(auth, key, meta);
+  }
+
   @Post('portal_feeds/new-key')
   @RequireFlags('settings.manage')
   newFeedKey(@Auth() auth: AuthState, @Meta() meta: RequestMeta) {

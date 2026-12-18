@@ -23,7 +23,7 @@ interface ImportSummary {
 }
 
 export function WebsitePage() {
-  const { tx, pick, formatDate } = useI18n();
+  const { tx, pick, formatDate, count } = useI18n();
   const qc = useQueryClient();
   const toast = useToast();
   const status = useWebsiteStatus();
@@ -57,6 +57,14 @@ export function WebsitePage() {
       refreshAll();
       qc.invalidateQueries({ queryKey: ['properties'] });
       qc.invalidateQueries({ queryKey: ['metadata'] });
+    },
+  });
+
+  const purge = useMutation({
+    mutationFn: () => api.post<{ removed: number; documents: number; kept: { reference: string }[] }>('/website/test-data/purge'),
+    onSuccess: () => {
+      refreshAll();
+      qc.invalidateQueries({ queryKey: ['properties'] });
     },
   });
 
@@ -131,6 +139,34 @@ export function WebsitePage() {
         )}
         <ErrorAlert error={importAll.error ?? catalog.error} />
       </div>
+
+      {s.writes !== 'on' && (
+        <div className="card card-pad stack tight">
+          <h2>{tx('Test data', 'Datos de prueba')}</h2>
+          <p className="muted small" style={{ margin: 0 }}>
+            {tx(
+              'Only outside production. Removes listings whose English title starts with [TEST] or whose reference starts with E2E, and the website documents the CRM made for them in the test dataset. Listings that deals or documents still use are kept.',
+              'Solo fuera de producción. Elimina los anuncios cuyo título en inglés empieza por [TEST] o cuya referencia empieza por E2E, y los documentos que el CRM creó para ellos en el dataset de pruebas. Se conservan los que todavía usan operaciones o documentos.',
+            )}
+          </p>
+          <div className="row">
+            <button
+              className="btn danger"
+              disabled={purge.isPending}
+              onClick={() => window.confirm(tx('Remove all test listings? This cannot be undone.', '¿Eliminar todos los anuncios de prueba? No se puede deshacer.')) && purge.mutate()}
+            >
+              {purge.isPending ? tx('Removing…', 'Eliminando…') : tx('Remove test data', 'Purgar datos de prueba')}
+            </button>
+          </div>
+          {purge.data && (
+            <div className="alert ok small">
+              {count(purge.data.removed, ['listing removed', 'listings removed'], ['anuncio eliminado', 'anuncios eliminados'])} · {count(purge.data.documents, ['website document', 'website documents'], ['documento de la web', 'documentos de la web'])}
+              {purge.data.kept.length > 0 && <> · {tx('Kept because in use', 'Conservados por estar en uso')}: {purge.data.kept.map((k) => k.reference).join(', ')}</>}
+            </div>
+          )}
+          <ErrorAlert error={purge.error} />
+        </div>
+      )}
 
       <div className="card card-pad stack">
         <h2>{tx('How listings match', 'Cómo se emparejan los anuncios')}</h2>

@@ -134,6 +134,7 @@ const ERRORS_ES: Record<string, string> = {
   PROVIDER_ERROR: 'El servicio de firma lo ha rechazado.',
   ROLE_NOT_FOUND: 'No se ha encontrado el rol.',
   OPERATION_REQUIRED: 'Elige la operación (venta o alquiler) antes de enviar el inmueble a los portales.',
+  PRODUCTION: 'Los datos de prueba solo se pueden eliminar fuera de producción.',
   VALIDATION: 'Revisa los datos: hay campos vacíos o con un valor no válido.',
   VIEWING_LINKS: 'Una visita necesita un inmueble y al menos un comprador.',
   WEBSITE_ERROR: 'La web ha devuelto un error. Inténtalo de nuevo en un momento.',

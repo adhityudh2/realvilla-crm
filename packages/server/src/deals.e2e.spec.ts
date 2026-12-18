@@ -128,6 +128,9 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     const bad = await as('agent').patch(`/api/deals/${dealId}`, { stage: 'reservation' }).expect(400);
     expect(bad.body.fields).toEqual(expect.arrayContaining(['reservationDeposit', 'reservationDate']));
     const ok = await as('agent').patch(`/api/deals/${dealId}`, { stage: 'reservation', reservationDeposit: 10_000, reservationDate: ymd(0) }).expect(200);
+    // The buyer moves to reserved with the deal (audit B8).
+    const buyerNow = await as('agent').get(`/api/contacts/buyers/${ok.body.buyerId}`).expect(200);
+    expect(buyerNow.body.stage).toBe('reserved');
     const reservation = ok.body.checklist.find((c: any) => c.stage === 'reservation');
     expect(reservation.documents).toEqual([
       { category: 'reservation_contract', present: false },
