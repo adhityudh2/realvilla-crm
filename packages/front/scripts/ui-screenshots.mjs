@@ -194,13 +194,23 @@ async function shoot(data) {
   const browser = await chromium.launch();
   const host = new URL(APP).hostname;
   const shots = [];
-  const run = async (who, name, url, { full = false, action } = {}) => {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+  const run = async (who, name, url, { full = false, action, mobile = false, theme = 'light' } = {}) => {
+    const context = await browser.newContext({
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      deviceScaleFactor: mobile ? 2 : 1,
+      isMobile: mobile,
+      hasTouch: mobile,
+      locale: 'es-ES',
+      timezoneId: 'Europe/Madrid',
+    });
     if (who) {
       const [cname, value] = users[who].cookie.split('=');
       await context.addCookies([{ name: cname, value, domain: host, path: '/' }]);
     }
-    await context.addInitScript(() => localStorage.setItem('rv_locale', 'es'));
+    await context.addInitScript((t) => {
+      localStorage.setItem('rv_locale', 'es');
+      localStorage.setItem('rv-theme', t);
+    }, theme);
     const page = await context.newPage();
     try {
       await page.goto(APP + url, { waitUntil: 'networkidle', timeout: 30_000 });
@@ -218,6 +228,15 @@ async function shoot(data) {
   const firstProperty = data.available[0] ?? data.props[0];
   await run(null, 'login', '/login');
   await run('agent', 'home-agent', '/');
+  // The app shell: profile menu, notifications, folded sidebar, dark mode and the phone layout.
+  await run('agent', 'profile-menu', '/', { action: async (page) => page.locator('[data-sidebar="footer"] [data-sidebar="menu-button"]').first().click() });
+  await run('agent', 'notifications', '/', { action: async (page) => page.getByRole('button', { name: /Notificaciones/ }).last().click() });
+  await run('admin', 'sidebar-folded', '/buyers', { action: async (page) => page.keyboard.press('Control+b') });
+  await run('manager', 'home-dark', '/', { theme: 'dark' });
+  await run('admin', 'buyers-dark', '/buyers', { theme: 'dark' });
+  await run('agent', 'mobile-home', '/', { mobile: true, full: true });
+  await run('agent', 'mobile-menu', '/', { mobile: true, action: async (page) => page.locator('[data-sidebar="trigger"]').first().click() });
+  await run('admin', 'mobile-buyers', '/buyers', { mobile: true, full: true });
   await run('admin', 'properties', '/properties');
   if (firstProperty) await run('admin', 'property-detail', `/properties/${firstProperty.id}`, { full: true });
   await run('admin', 'buyers-list', '/buyers');
@@ -264,7 +283,7 @@ async function shoot(data) {
       await page.waitForTimeout(1500);
       if (save) {
         await page.getByRole('button', { name: 'Guardar en la biblioteca' }).click();
-        await page.locator('.toast').waitFor({ timeout: 30_000 });
+        await page.locator('[data-sonner-toast]').first().waitFor({ timeout: 30_000 });
       }
     };
     const marketingTab = (button, save) => async (page) => {

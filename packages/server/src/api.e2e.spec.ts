@@ -200,6 +200,13 @@ describe('Phase 0 API', () => {
     expect(res.body.colleagueVisibility).toBe('private');
   });
 
+  it('reports which getting-started steps are done', async () => {
+    const res = await http().get('/api/auth/me/getting-started').set('Cookie', adminCookie).expect(200);
+    expect(res.body['/settings/agency']).toBe(true);
+    expect(typeof res.body['/settings/users']).toBe('boolean');
+    expect(typeof res.body['/settings/import']).toBe('boolean');
+  });
+
   it('asks for the second factor at the next sign-in', async () => {
     const login = await http().post('/api/auth/login').set(H).send({ email: 'luis@example.com', password: PASSWORD }).expect(200);
     expect(login.body.next).toBe('two_factor');

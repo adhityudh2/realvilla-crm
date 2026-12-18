@@ -139,8 +139,23 @@ export class DealsService {
     return { groups, customGroupOf: new Map(fields.map((f) => [f.name, f.fieldGroupKey])) };
   }
 
-  private groupAccess(ctx: AccessContext, groups: FieldGroup[], own: RecordOwnership) {
-    return Object.fromEntries(groups.map((g) => [g.key, fieldGroupAccess(ctx, 'deal', g, own)])) as Record<string, FieldAccess>;
+  /**
+   * True for someone who only takes part in the deal (buyer's agent, listing agent, advisor): not its agent,
+   * not a collaborator with edit rights, and without edit rights on every deal.
+   */
+  private participantOnly(ctx: AccessContext, own: RecordOwnership) {
+    if (own.responsibleUserId === ctx.userId) return false;
+    if (scopeOf(ctx, 'deal', 'edit') === 'all') return false;
+    if (own.shares?.some((s) => s.userId === ctx.userId && s.access === 'edit')) return false;
+    return !!own.assignedUserIds?.includes(ctx.userId);
+  }
+
+  private async groupAccessFor(ctx: AccessContext, groups: FieldGroup[], own: RecordOwnership) {
+    const access = Object.fromEntries(groups.map((g) => [g.key, fieldGroupAccess(ctx, 'deal', g, own)])) as Record<string, FieldAccess>;
+    if (!this.participantOnly(ctx, own)) return { access, stage: canDo(ctx, 'deal', 'edit', own) };
+    const allowed = new Set((await this.settings.getAgency()).dealParticipantEdits ?? []);
+    for (const k of Object.keys(access)) if (access[k] === 'edit' && !allowed.has(k)) access[k] = 'read';
+    return { access, stage: allowed.has('stage') && canDo(ctx, 'deal', 'edit', own) };
   }
 
   // ---------- shaping ----------
@@ -205,7 +220,8 @@ export class DealsService {
     const out: Record<string, any>[] = [];
     for (const d of rows) {
       const own = await this.access.ownership(d);
-      out.push({ ...this.shape(ctx, d, this.groupAccess(ctx, groups, own), customGroupOf), ...parties(d) });
+      const { access, stage } = await this.groupAccessFor(ctx, groups, own);
+      out.push({ ...this.shape(ctx, d, access, customGroupOf), ...parties(d), canChangeStage: stage });
     }
     return out;
   }
@@ -243,7 +259,7 @@ export class DealsService {
     const { d, own } = await this.access.authorize(auth, id, 'view');
     const ctx = auth.access;
     const { groups, customGroupOf } = await this.groups();
-    const access = this.groupAccess(ctx, groups, own);
+    const { access, stage: canStage } = await this.groupAccessFor(ctx, groups, own);
     const [offers, stages, docs] = await Promise.all([
       access.offer !== 'none' ? this.db.getRepository(DealOffer).find({ where: { dealId: id }, order: { offeredAt: 'ASC' } }) : [],
       this.stages(),
@@ -270,6 +286,8 @@ export class DealsService {
         delete: canDo(ctx, 'deal', 'delete', own),
         assign: canDo(ctx, 'deal', 'assign', own),
         editCommission: access.commission === 'edit',
+        stage: canStage,
+        offers: access.offer === 'edit',
       },
     };
   }
@@ -404,7 +422,7 @@ export class DealsService {
       if (!p) continue;
       const onWebsite = p.websiteState !== 'none' || WEBSITE_PLACEMENT[p.status]?.mode === 'publish';
       // Same rule as editing the property: live for roles that publish, for review otherwise.
-      if (onWebsite && auth && canSendForReview(auth)) void this.website.schedule(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
+      if (onWebsite && auth && canSendForReview(auth)) await this.website.sendAfterSave(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
     }
   }
 
@@ -412,8 +430,9 @@ export class DealsService {
     const ctx = auth.access;
     const { d, own } = await this.access.authorize(auth, id, 'edit');
     const { groups, customGroupOf } = await this.groups();
-    const access = this.groupAccess(ctx, groups, own);
+    const { access, stage: canStage } = await this.groupAccessFor(ctx, groups, own);
     const blocked: string[] = [];
+    if (input.stage !== undefined && input.stage !== d.stage && !canStage) blocked.push('stage');
     for (const [k, v] of Object.entries(input)) {
       if (v === undefined) continue;
       const g = GROUP_OF.get(k);
@@ -456,6 +475,22 @@ export class DealsService {
       }
       return { saved, moved, changing };
     });
+    const changes = this.fieldChanges(before, result.saved);
+    if (changes.length) {
+      await this.db.transaction((tx) => this.contacts.addActivity(tx, 'deal', id, 'updated', auth.user.id, '', { changes }));
+    }
+    if (d.responsibleUserId && d.responsibleUserId !== auth.user.id && (changes.length || result.changing)) {
+      const who = `${auth.user.firstName} ${auth.user.lastName ?? ''}`.trim();
+      if (changes.length) {
+        await this.notifications.notify([d.responsibleUserId], {
+          type: 'deal_updated',
+          title: { en: `${who} changed ${d.title}`, es: `${who} ha cambiado ${d.title}` },
+          body: { en: `${changes.length} field(s) changed. See the timeline.`, es: `${changes.length} campo(s) cambiados. Míralo en la cronología.` },
+          objectKey: 'deal',
+          recordId: d.id,
+        });
+      }
+    }
     await this.afterChange(auth, result.saved, result.moved);
     await this.audit.log({ userId: auth.user.id, action: result.changing ? 'deal.stage_changed' : 'deal.updated', objectKey: 'deal', recordId: id, summary: result.changing ? `${before.stage} → ${d.stage}` : '', before, after: result.saved, meta });
     if (result.changing && d.responsibleUserId && d.responsibleUserId !== auth.user.id) {
@@ -468,6 +503,28 @@ export class DealsService {
       });
     }
     return this.get(auth, id);
+  }
+
+  /**
+   * Which fields an edit changed, for the timeline. Values are kept for the general fields; for offer and
+   * commission fields only the field is named, because the timeline is read by people who may not see amounts.
+   */
+  private fieldChanges(before: Deal, after: Deal) {
+    const norm = (v: unknown) => (v instanceof Date ? v.toISOString() : v === undefined || v === '' ? null : typeof v === 'object' ? JSON.stringify(v) : v);
+    const out: { field: string; group: string; from?: unknown; to?: unknown }[] = [];
+    for (const [col, group] of GROUP_OF) {
+      const a = norm((before as any)[col]);
+      const b = norm((after as any)[col]);
+      if (String(a) === String(b)) continue;
+      out.push(group === 'general' ? { field: col, group, from: a, to: b } : { field: col, group });
+    }
+    const bc = before.custom ?? {};
+    const ac = after.custom ?? {};
+    for (const k of new Set([...Object.keys(bc), ...Object.keys(ac)])) {
+      if (JSON.stringify(bc[k] ?? null) !== JSON.stringify(ac[k] ?? null)) out.push({ field: `custom.${k}`, group: 'custom' });
+    }
+    if (before.responsibleUserId !== after.responsibleUserId) out.push({ field: 'responsibleUserId', group: 'general', from: before.responsibleUserId, to: after.responsibleUserId });
+    return out;
   }
 
   /** Stage rules: the stage's required fields, and a reason (and what happens to the deposit) when it falls through. */
@@ -703,8 +760,8 @@ export class DealsService {
 
   private async needOffer(auth: AuthState, own: RecordOwnership) {
     const { groups } = await this.groups();
-    const g = groups.find((x) => x.key === 'offer');
-    if (g && fieldGroupAccess(auth.access, 'deal', g, own) !== 'edit') throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot record offers.' });
+    const { access } = await this.groupAccessFor(auth.access, groups, own);
+    if (access.offer && access.offer !== 'edit') throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot record offers.' });
   }
 
   /** The agent confirms the deposit has arrived (brief: the 500 EUR deposit from the website offer). */

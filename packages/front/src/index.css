@@ -1,0 +1,251 @@
+/*
+ * REALVILLA CRM theme: shadcn/ui tokens in the REALVILLA brand (ink, cream and the website's gold).
+ * Fonts: Manrope for everything; Cormorant Garamond only for headings, always in capitals, and never for digits
+ * (the "RV Display" face below leaves 0-9 out, so numbers fall back to Manrope automatically).
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Manrope, self-hosted so the installed app works without Google Fonts. */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Cormorant Garamond without digits (U+0030-0039 left out on purpose). */
+@font-face {
+  font-family: 'RV Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-002F, U+003A-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2122, U+FEFF;
+}
+@font-face {
+  font-family: 'RV Display';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/cormorant-garamond/files/cormorant-garamond-latin-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --radius: 0.625rem;
+  /* REALVILLA brand */
+  --gold: #c8b48a; /* website --color-gold */
+  --gold-letter: #bcaf8b; /* the gold of the wordmark letters */
+  --gold-deep: #a8935f;
+  --ink-brand: #141414;
+  --cream: #faf8f4;
+
+  --background: #faf8f4;
+  --foreground: #141414;
+  --card: #ffffff;
+  --card-foreground: #141414;
+  --popover: #ffffff;
+  --popover-foreground: #141414;
+  --primary: #141414;
+  --primary-foreground: #faf8f4;
+  --secondary: #f1ede4;
+  --secondary-foreground: #141414;
+  --muted: #f3f0e9;
+  --muted-foreground: #6b675f;
+  --accent: #f4eee1;
+  --accent-foreground: #141414;
+  --brand: #c8b48a;
+  --brand-foreground: #141414;
+  --brand-text: #8a7444;
+  --destructive: #b4372f;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fbecea;
+  --success: #2e7d4f;
+  --success-soft: #e8f4ec;
+  --warning: #8d6300;
+  --warning-soft: #fbf3df;
+  --info: #2f6db4;
+  --info-soft: #e9f1fb;
+  --border: #e6e2d9;
+  --input: #ddd8cc;
+  --ring: #c8b48a;
+  --chart-1: #c8b48a;
+  --chart-2: #141414;
+  --chart-3: #8a7a55;
+  --chart-4: #5f8a71;
+  --chart-5: #b47b5a;
+  --sidebar: #141414;
+  --sidebar-foreground: #e9e6df;
+  --sidebar-primary: #c8b48a;
+  --sidebar-primary-foreground: #141414;
+  --sidebar-accent: #262522;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #2b2a27;
+  --sidebar-ring: #c8b48a;
+  --sidebar-muted: #8f8a80;
+}
+
+.dark {
+  --background: #0e0e0d;
+  --foreground: #ede9e1;
+  --card: #171715;
+  --card-foreground: #ede9e1;
+  --popover: #1b1a18;
+  --popover-foreground: #ede9e1;
+  --primary: #c8b48a;
+  --primary-foreground: #141414;
+  --secondary: #25241f;
+  --secondary-foreground: #ede9e1;
+  --muted: #211f1c;
+  --muted-foreground: #a09a8e;
+  --accent: #2a2720;
+  --accent-foreground: #ede9e1;
+  --brand: #c8b48a;
+  --brand-foreground: #141414;
+  --brand-text: #d6c49c;
+  --destructive: #e0675e;
+  --destructive-foreground: #141414;
+  --destructive-soft: #3a1d1a;
+  --success: #6cc28f;
+  --success-soft: #16291e;
+  --warning: #e3b452;
+  --warning-soft: #2e2512;
+  --info: #7fb0ec;
+  --info-soft: #172333;
+  --border: rgb(255 255 255 / 9%);
+  --input: rgb(255 255 255 / 14%);
+  --ring: #c8b48a;
+  --chart-1: #c8b48a;
+  --chart-2: #ede9e1;
+  --chart-3: #8a7a55;
+  --chart-4: #6cc28f;
+  --chart-5: #d49a77;
+  --sidebar: #121211;
+  --sidebar-foreground: #e2ded6;
+  --sidebar-primary: #c8b48a;
+  --sidebar-primary-foreground: #141414;
+  --sidebar-accent: #24231f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #262521;
+  --sidebar-ring: #c8b48a;
+  --sidebar-muted: #8f8a80;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'RV Display', 'Manrope', Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-text: var(--brand-text);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-muted: var(--sidebar-muted);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100dvh;
+  }
+  /* Headings: Cormorant, always uppercase so the thin serif stays readable; digits fall back to Manrope. */
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.15;
+    margin: 0;
+  }
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.3rem; }
+  h3 { font-size: 1.05rem; letter-spacing: 0.05em; }
+  @media (max-width: 640px) {
+    h1 { font-size: 1.4rem; }
+  }
+  p { margin: 0; }
+  /* Numbers: always lining figures, tabular where they line up in columns. */
+  body { font-variant-numeric: lining-nums; }
+  td, .num, .tabular-nums { font-variant-numeric: lining-nums tabular-nums; }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  code { font-family: var(--font-mono); font-size: 12.5px; }
+}
+
+/* Thin, quiet scrollbars. */
+@layer base {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent) transparent; }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+@import './styles.css';

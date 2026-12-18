@@ -41,7 +41,20 @@ export const STAGE_FOR_WEBSITE_STATUS: Record<WebsiteStatus, string> = {
 };
 
 export type WebsiteState = 'none' | 'draft' | 'published';
-export type SyncStatus = 'never' | 'pending' | 'synced' | 'error';
+/**
+ * never: not sent yet. pending: sending now. synced: the website has the latest. error: the website refused it.
+ * blocked: this server does not write this listing to the website (switched off, read-only, or a test server
+ * that only writes [TEST] listings); not a fault. unsent: someone saved changes their role cannot send, so a
+ * person who publishes has to send them.
+ */
+export type SyncStatus = 'never' | 'pending' | 'synced' | 'error' | 'blocked' | 'unsent';
+
+/**
+ * Why a website send did not happen, stored in syncError so the app can say it in the user's language.
+ * Free text (from the website) can follow after a colon.
+ */
+export const SYNC_PROBLEMS = ['WRITES_OFF', 'READ_ONLY', 'TEST_ONLY', 'PHOTO_MISSING', 'REJECTED', 'UNSENT_ROLE'] as const;
+export type SyncProblem = (typeof SYNC_PROBLEMS)[number];
 
 /** One value of a website attribute (Sanity "propertyMeta"). Values are shared by both languages. */
 export interface PropertyAttributeValue {

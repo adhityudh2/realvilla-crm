@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SEARCH_FEATURES, emptySearchCriteria, type BuyerSearchCriteria, type ContactObject, type Importance } from '@realvilla/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -71,7 +72,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
   const q = useQuery({ queryKey: key, queryFn: () => api.get<ContactDetail>(`${conf.api}/${id}`) });
   const [draft, setDraft] = useState<Draft>({});
   const { can } = useSession();
-  const [tab, setTab] = useState('details');
+  const [tab, setTab] = useState(() => params.get('tab') ?? 'details');
   const [stageTarget, setStageTarget] = useState<string | null>(null);
   const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
   const [merging, setMerging] = useState(false);
@@ -118,6 +119,8 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
       setDraft({});
       setSaved(res.record);
       setDuplicates(res.duplicates ?? []);
+      // An older stage error no longer applies once a save goes through (B30).
+      changeStage.reset();
       toast(tx('Saved', 'Guardado'));
     },
   });
@@ -129,14 +132,49 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
     },
   });
   const contacted = useMutation({ mutationFn: () => api.post<ContactDetail>(`${conf.api}/${id}/contacted`), onSuccess: setSaved });
-  const join = useMutation({ mutationFn: () => api.post<ContactDetail>(`${conf.api}/${id}/join`), onSuccess: setSaved });
-  const remove = useMutation({
-    mutationFn: () => api.del(`${conf.api}/${id}`),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['contacts', object] });
-      navigate(conf.path, { replace: true });
+  const join = useMutation({
+    mutationFn: () => api.post<{ status: 'member' | 'pending'; record: ContactDetail }>(`${conf.api}/${id}/join`, {}),
+    onSuccess: (res) => {
+      if (res.record && (res.record as { visibility?: string }).visibility !== 'none') setSaved(res.record);
+      toast(
+        res.status === 'pending'
+          ? tx('Request sent. The client’s agent will answer.', 'Petición enviada. El agente del cliente te responderá.')
+          : tx('You now work on this client too.', 'Ahora también trabajas este cliente.'),
+      );
     },
   });
+  // Delete with a few seconds to undo (audit B23): the row leaves the list at once, and the record is only
+  // deleted when the Undo message closes. Leaving the app before then keeps the record, which is the safe side.
+  const { errorText } = useI18n();
+  const remove = {
+    isPending: false,
+    error: null as unknown,
+    mutate: () => {
+      const listKey = ['contacts', object];
+      qc.setQueriesData<{ items: { id: string }[]; total: number }>({ queryKey: listKey }, (d) =>
+        d && d.items ? { ...d, items: d.items.filter((x) => x.id !== id), total: Math.max(0, d.total - 1) } : d,
+      );
+      setConfirmDelete(false);
+      navigate(conf.path, { replace: true });
+      let undone = false;
+      const timer = window.setTimeout(() => {
+        if (undone) return;
+        api
+          .del(`${conf.api}/${id}`)
+          .catch((e) => toast(errorText(e), true))
+          .finally(() => qc.invalidateQueries({ queryKey: listKey }));
+      }, 8000);
+      toast(tx(`Deleted: ${name}`, `Ficha eliminada: ${name}`), false, {
+        label: tx('Undo', 'Deshacer'),
+        onClick: () => {
+          undone = true;
+          window.clearTimeout(timer);
+          qc.invalidateQueries({ queryKey: listKey });
+          toast(tx('Restored', 'Recuperado'));
+        },
+      });
+    },
+  };
 
   const tabs = TABS[object];
   const fieldsByGroup = useMemo(() => {
@@ -156,7 +194,11 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
     return (
       <div className="page stack">
         <ErrorAlert error={q.error} />
-        <Link to={conf.path}>{tx(`Back to ${conf.many[0].toLowerCase()}`, `Volver a ${conf.many[1].toLowerCase()}`)}</Link>
+        {can(object, 'view') ? (
+          <Link to={conf.path}>{tx(`Back to ${conf.many[0].toLowerCase()}`, `Volver a ${conf.many[1].toLowerCase()}`)}</Link>
+        ) : (
+          <Link to="/">{tx('Back to home', 'Volver al inicio')}</Link>
+        )}
       </div>
     );
   }
@@ -222,6 +264,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
 
   return (
     <div className="page">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="crumbs small"><Link to={conf.path}>{tx(conf.many[0], conf.many[1])}</Link> / {name}</div>
       <div className="contact-head">
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -235,7 +278,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           </div>
           <div className="row" style={{ marginTop: 10 }}>
             <StageBadge object={object} stage={c.stage} />
-            {c.permissions.edit && (
+            {canEdit('general') && (
               <select className="input" style={{ width: 'auto' }} value={c.stage} disabled={changeStage.isPending || dirty} onChange={(e) => pickStage(e.target.value)} aria-label={tx('Change stage', 'Cambiar etapa')}>
                 {stageOptions.map((s) => <option key={s.key} value={s.key}>{pick(s.labelEn, s.labelEs)}</option>)}
               </select>
@@ -271,10 +314,22 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           {c.permissions.resolveReview && <button className="btn small" onClick={() => setReviewing(true)}>{tx('Decide', 'Decidir')}</button>}
         </div>
       )}
+      {(c.collaborationRequests?.length ?? 0) > 0 && current.key !== 'team' && (
+        <div className="alert warn row" style={{ marginBottom: 14 }}>
+          <span style={{ flex: 1 }}>
+            {tx(`${c.collaborationRequests!.length} colleague(s) asked to collaborate on this client.`, `${c.collaborationRequests!.length} compañero(s) piden colaborar en este cliente.`)}
+          </span>
+          <button className="btn small" onClick={() => setTab('team')}>{tx('Answer', 'Responder')}</button>
+        </div>
+      )}
       {c.visibility === 'limited' && (
         <div className="alert info row" style={{ marginBottom: 14 }}>
           <span style={{ flex: 1 }}>{tx('This lead belongs to a colleague. You see the name, stage and agent only.', 'Este lead es de un compañero. Solo ves el nombre, la etapa y el agente.')}</span>
-          <button className="btn small" disabled={join.isPending} onClick={() => join.mutate()}>{tx('Ask to collaborate', 'Pedir colaborar')}</button>
+          {c.myCollaborationRequest ? (
+            <span className="badge">{tx('Request sent, waiting for an answer', 'Petición enviada, esperando respuesta')}</span>
+          ) : c.permissions.requestCollaboration !== false ? (
+            <button className="btn small" disabled={join.isPending} onClick={() => join.mutate()}>{tx('Ask to collaborate', 'Pedir colaborar')}</button>
+          ) : null}
         </div>
       )}
       <ErrorAlert error={join.error || contacted.error} />
@@ -353,8 +408,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
           onClose={() => setConfirmDelete(false)}
           footer={<button className="btn danger solid" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Delete', 'Eliminar')}</button>}
         >
-          <p>{tx(`${name} will be removed from the lists. An administrator can still restore it.`, `${name} desaparecerá de las listas. Un administrador aún puede recuperarla.`)}</p>
-          <ErrorAlert error={remove.error} />
+          <p>{tx(`${name} and their history will be deleted. You have a few seconds to undo it.`, `Se eliminará ${name} con su historial. Tendrás unos segundos para deshacerlo.`)}</p>
         </Modal>
       )}
     </div>

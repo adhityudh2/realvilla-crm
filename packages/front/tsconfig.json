@@ -12,7 +12,8 @@
     "isolatedModules": true,
     "noEmit": true,
     "types": ["vite/client"],
-    "paths": { "@realvilla/shared": ["../shared/src/index.ts"] }
+    "baseUrl": ".",
+    "paths": { "@realvilla/shared": ["../shared/src/index.ts"], "@/*": ["./src/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }

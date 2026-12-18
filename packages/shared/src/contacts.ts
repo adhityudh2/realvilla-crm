@@ -77,6 +77,15 @@ export function normalizePhone(raw: string | null | undefined): string | null {
   return digits.length >= 6 ? s : null;
 }
 
+/** A phone number people can call or message: digits with the usual separators, 6 to 15 digits. */
+export function isValidPhone(raw: string | null | undefined): boolean {
+  if (!raw || !String(raw).trim()) return true;
+  const s = String(raw).trim();
+  if (!/^[+\d\s().\-/]+$/.test(s)) return false;
+  const digits = s.replace(/\D/g, '').replace(/^00/, '');
+  return digits.length >= 6 && digits.length <= 15;
+}
+
 export function normalizeEmail(raw: string | null | undefined): string | null {
   const s = String(raw ?? '').trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : null;
@@ -118,6 +127,8 @@ export const ACTIVITY_TYPES = [
   'offer',
   'owner_report',
   'marketing',
+  'shared',
+  'updated',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 

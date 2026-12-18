@@ -22,6 +22,8 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['error', 'warn', 'log', 'debug']).default('log'),
   /** Folder for uploaded files (photos). Keep it outside any public web folder. */
   STORAGE_DIR: z.string().default('./storage'),
+  /** fs: files on disk in STORAGE_DIR. db: files in Postgres (default on Vercel, whose disk does not last). */
+  STORAGE_DRIVER: z.enum(['fs', 'db']).optional(),
 
   // ---- Website (Sanity) ----
   SANITY_PROJECT_ID: z.string().default('c8xelbhk'),

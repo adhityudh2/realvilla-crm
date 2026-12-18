@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ApiError } from '../../api';
 import { useI18n } from '../../i18n';
 import { useToast } from '../../ui';
-import { useImageSrc } from './shared';
+import { PropertyImage } from './shared';
 
 const newKey = () => Math.random().toString(36).slice(2, 14);
 
@@ -18,10 +18,10 @@ async function uploadImage(file: File): Promise<MediaImage> {
 
 function Thumb({ img, label, onRemove, onCover, isCover, disabled }: { img: MediaImage; label?: string; onRemove?: () => void; onCover?: () => void; isCover?: boolean; disabled?: boolean }) {
   const { tx } = useI18n();
-  const src = useImageSrc()(img, 360);
+
   return (
     <figure className={`media-thumb${isCover ? ' cover' : ''}`}>
-      {src ? <img src={src} alt={label ?? ''} loading="lazy" /> : <div className="media-missing">{tx('No preview', 'Sin vista previa')}</div>}
+      <PropertyImage img={img} width={360} alt={label ?? ''} className="h-full w-full" />
       {!img.assetId && <span className="badge gold media-new">{tx('Not sent yet', 'Aún no enviada')}</span>}
       {!disabled && (
         <div className="media-actions">
@@ -57,7 +57,7 @@ function ItemView({ item, disabled, onRemove, onCover }: { item: MediaItem; disa
 
 /** Cover photo plus the website's gallery groups (photos, YouTube videos and virtual tours). */
 export function MediaEditor({ value, onChange, disabled }: { value: PropertyMedia; onChange: (m: PropertyMedia) => void; disabled: boolean }) {
-  const { tx } = useI18n();
+  const { tx, errorText } = useI18n();
   const toast = useToast();
   const [busy, setBusy] = useState(0);
 
@@ -68,7 +68,7 @@ export function MediaEditor({ value, onChange, disabled }: { value: PropertyMedi
       try {
         done.push(await uploadImage(f));
       } catch (e) {
-        toast(e instanceof ApiError ? `${f.name}: ${e.message}` : tx('Upload failed.', 'No se pudo subir.'), true);
+        toast(e instanceof ApiError ? `${f.name}: ${errorText(e)}` : tx('Upload failed.', 'No se pudo subir.'), true);
       } finally {
         setBusy((n) => n - 1);
       }

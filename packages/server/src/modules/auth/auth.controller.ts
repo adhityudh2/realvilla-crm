@@ -165,4 +165,9 @@ export class AuthController {
   me(@Auth() auth: AuthState) {
     return this.users.describeMe(auth);
   }
+
+  @Get('me/getting-started')
+  gettingStarted(@Auth() auth: AuthState) {
+    return this.users.gettingStarted(auth);
+  }
 }

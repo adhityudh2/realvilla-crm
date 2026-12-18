@@ -73,11 +73,18 @@ export class ContactsController {
 
   /** Is this phone or email already in the CRM? Used while typing a new contact. */
   @Get('duplicates')
-  async duplicates(@Auth() auth: AuthState, @Query('phone') phone?: string, @Query('email') email?: string, @Query('whatsapp') whatsapp?: string) {
+  async duplicates(
+    @Auth() auth: AuthState,
+    @Query('phone') phone?: string,
+    @Query('email') email?: string,
+    @Query('whatsapp') whatsapp?: string,
+    @Query('firstName') firstName?: string,
+    @Query('lastName') lastName?: string,
+  ) {
     if (!canDoAny(auth.access, 'buyer', 'create') && !canDoAny(auth.access, 'owner', 'create') && !canDoAny(auth.access, 'buyer', 'view') && !canDoAny(auth.access, 'owner', 'view')) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot see contacts.' });
     }
-    return this.contacts.findDuplicates(auth.access, { phone, email, whatsapp });
+    return this.contacts.findPossibleDuplicates(auth.access, { phone, email, whatsapp, firstName, lastName });
   }
 
   @Get(':object')
@@ -126,8 +133,23 @@ export class ContactsController {
   /** An agent asks to work on a colleague's lead as a collaborator (when the settings allow it). */
   @Post(':object/:id/join')
   @HttpCode(200)
-  async join(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string, @Meta() meta: RequestMeta) {
-    await this.contacts.joinAsCollaborator(object, auth, id, meta);
+  async join(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string, @Body(new ZodPipe(z.object({ message: z.string().max(500).optional() }).optional())) b: { message?: string } | undefined, @Meta() meta: RequestMeta) {
+    const result = await this.contacts.joinAsCollaborator(object, auth, id, meta, b?.message ?? '');
+    return { ...result, record: await this.contacts.view(object, auth, id) };
+  }
+
+  /** The client's agent or a manager answers a colleague's request to collaborate. */
+  @Post(':object/:id/collaboration-requests/:requestId/decide')
+  @HttpCode(200)
+  async decide(
+    @Obj() object: ContactObject,
+    @Auth() auth: AuthState,
+    @Id() id: string,
+    @Id('requestId') requestId: string,
+    @Body(new ZodPipe(z.object({ approve: z.boolean(), access: z.enum(['view', 'edit']).default('edit') }))) b: { approve: boolean; access: 'view' | 'edit' },
+    @Meta() meta: RequestMeta,
+  ) {
+    await this.contacts.decideCollaboration(object, auth, id, requestId, b.approve, b.access, meta);
     return this.contacts.view(object, auth, id);
   }
 

@@ -1,3 +1,4 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ACTIONS, FIELD_ACCESS, OBJECT_KEYS, PERMISSION_FLAGS, PUBLISH_MODES, SCOPES, SUPER_ADMIN_ROLE_KEY, VISIBILITY_MODES, type Action, type FieldAccess, type ObjectKey, type Scope } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
@@ -94,6 +95,7 @@ function RoleEditor({ role, meta, onDeleted }: { role: Role; meta: Metadata; onD
 
   return (
     <div className="card">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="card-pad stack">
         <div className="row between">
           <h2>{pick(draft.nameEn, draft.nameEs)}</h2>

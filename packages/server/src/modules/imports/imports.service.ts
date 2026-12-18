@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { ContactObject, SUPER_ADMIN_ROLE_KEY, displayName, normalizeEmail, normalizePhone, scopeOf } from '@realvilla/shared';
+import { ContactObject, SUPER_ADMIN_ROLE_KEY, displayName, isValidPhone, normalizeEmail, normalizePhone, scopeOf } from '@realvilla/shared';
 import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
 import { DataSource } from 'typeorm';
@@ -323,6 +323,8 @@ export function convert(f: FieldMetadata, raw: string, lists: OptionList[]): { v
       if (!d) return { error: `“${s}” is not a date` };
       return { value: f.type === 'DATE' ? d : new Date(`${d}T00:00:00Z`) };
     }
+    case 'PHONE':
+      return isValidPhone(s) ? { value: s } : { error: `“${s}” is not a phone number` };
     case 'EMAIL':
       return normalizeEmail(s) ? { value: s } : { error: `“${s}” is not an email address` };
     case 'SELECT':

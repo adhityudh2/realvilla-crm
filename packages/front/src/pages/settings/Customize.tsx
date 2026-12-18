@@ -1,9 +1,11 @@
+import { UnsavedChangesGuard } from '../../components/unsaved-guard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { STAGE_COLORS } from '@realvilla/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
 import type { ListItem, Metadata, OptionList, Stage, Tag } from '../../types';
+import { COLOR_LABELS } from '../../labels';
 import { ErrorAlert, Field, Loading, Modal, STAGE_COLOR_HEX, useToast } from '../../ui';
 
 export const useMetadata = () => useQuery({ queryKey: ['metadata'], queryFn: () => api.get<Metadata>('/metadata') });
@@ -27,9 +29,10 @@ function MoveButtons({ onUp, onDown }: { onUp: () => void; onDown: () => void })
 }
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const { tx } = useI18n();
   return (
     <select className="input compact" value={value} onChange={(e) => onChange(e.target.value)} style={{ width: 110, borderLeft: `6px solid ${STAGE_COLOR_HEX[value]}` }}>
-      {STAGE_COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
+      {STAGE_COLORS.map((c) => <option key={c} value={c}>{COLOR_LABELS[c] ? tx(COLOR_LABELS[c][0], COLOR_LABELS[c][1]) : c}</option>)}
     </select>
   );
 }
@@ -101,6 +104,7 @@ export function PipelinesPage() {
   const dirty = JSON.stringify(stages) !== JSON.stringify(pipeline.stages);
   return (
     <div className="stack">
+      <UnsavedChangesGuard dirty={dirty} />
       <div>
         <h2>{tx('Pipelines', 'Embudos')}</h2>
         <p className="muted">{tx('The stages each record goes through. Removing a stage hides it; records keep their history.', 'Las etapas por las que pasa cada registro. Quitar una etapa la oculta; los registros conservan su historial.')}</p>
@@ -249,6 +253,7 @@ export function ListsPage() {
   const dirty = JSON.stringify(items) !== JSON.stringify(list.items);
   return (
     <div className="stack">
+      <UnsavedChangesGuard dirty={dirty} />
       <div className="row between">
         <div>
           <h2>{tx('Lists', 'Listas')}</h2>
@@ -303,6 +308,7 @@ export function TagsPage() {
   const dirty = JSON.stringify(tags) !== JSON.stringify(meta.data!.tags);
   return (
     <div className="stack">
+      <UnsavedChangesGuard dirty={dirty} />
       <div>
         <h2>{tx('Tags', 'Etiquetas')}</h2>
         <p className="muted">{tx('Labels any record can carry, such as VIP or Investor.', 'Etiquetas que cualquier registro puede llevar, como VIP o Inversor.')}</p>

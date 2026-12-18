@@ -15,11 +15,8 @@ import {
   scopeOf,
   ymdInZone,
 } from '@realvilla/shared';
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { DataSource, EntityManager, In } from 'typeorm';
 import type { AuthState, RequestMeta } from '../../common/request-context';
-import { env } from '../../config/env';
 import { Deal, DocumentVersion, FieldGroup, MediaFile, OptionList, Property, RecordDocument, User } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { ContactsService } from '../contacts/contacts.service';
@@ -225,7 +222,7 @@ export class DocumentsService {
     if (!v) throw new NotFoundException({ code: 'NOT_FOUND', message: 'That version does not exist.' });
     const f = await this.db.getRepository(MediaFile).findOneOrFail({ where: { id: v.fileId } });
     await this.audit.log({ userId: auth.user.id, action: 'document.opened', objectKey: doc.objectKey, recordId: doc.recordId, summary: `${doc.title} (v${v.version})`, meta });
-    return { fileName: v.fileName, mimeType: v.mimeType, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+    return { fileName: v.fileName, mimeType: v.mimeType, data: await this.media.read(f) };
   }
 
   // ---------- writing ----------
@@ -300,7 +297,7 @@ export class DocumentsService {
     const { doc } = await this.authorize(auth, id, 'edit');
     const v = await this.db.getRepository(DocumentVersion).findOneOrFail({ where: { documentId: id, version: doc.currentVersion } });
     const f = await this.db.getRepository(MediaFile).findOneOrFail({ where: { id: v.fileId } });
-    return { doc, version: v.version, fileName: v.fileName, mimeType: v.mimeType, data: await readFile(resolve(env.STORAGE_DIR, f.path)) };
+    return { doc, version: v.version, fileName: v.fileName, mimeType: v.mimeType, data: await this.media.read(f) };
   }
 
   /** Sets a document's status from the e-signature service, with no user behind it. */

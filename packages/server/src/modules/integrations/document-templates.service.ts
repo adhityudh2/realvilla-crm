@@ -23,7 +23,7 @@ export interface TemplateInput {
 type Rec = Record<string, any> | null;
 
 const money = (v: unknown, locale: string) =>
-  typeof v === 'number' ? new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v) : null;
+  typeof v === 'number' ? new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(v) : null;
 const date = (v: unknown, locale: string, timeZone = 'Europe/Madrid') => {
   if (!v) return null;
   const d = new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00Z` : (v as string));

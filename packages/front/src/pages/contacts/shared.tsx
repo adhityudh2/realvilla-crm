@@ -28,7 +28,18 @@ export interface ContactDetail extends ContactRow, Record<string, unknown> {
   custom?: Record<string, unknown>;
   access: Record<string, 'none' | 'read' | 'edit'>;
   shares: { userId: string; access: 'view' | 'edit' }[];
-  permissions: { edit: boolean; delete: boolean; assign: boolean; merge: boolean; resolveReview: boolean };
+  permissions: {
+    edit: boolean;
+    delete: boolean;
+    assign: boolean;
+    share?: boolean;
+    handOver?: boolean;
+    requestCollaboration?: boolean;
+    merge: boolean;
+    resolveReview: boolean;
+  };
+  collaborationRequests?: { id: string; requesterId: string; message: string; createdAt: string }[];
+  myCollaborationRequest?: { id: string; createdAt: string } | null;
 }
 
 export interface DuplicateMatch {
@@ -37,7 +48,7 @@ export interface DuplicateMatch {
   name: string | null;
   stage: string;
   responsibleUserId: string | null;
-  matchedOn: ('phone' | 'email')[];
+  matchedOn: ('phone' | 'email' | 'name')[];
   canOpen: boolean;
   createdAt: string;
 }
@@ -118,6 +129,9 @@ export const ACTIVITY_LABELS: Record<string, [string, string]> = {
   deal: ['Deal', 'Operación'],
   offer: ['Offer', 'Oferta'],
   owner_report: ['Owner report sent', 'Informe al propietario enviado'],
+  marketing: ['Marketing', 'Marketing'],
+  shared: ['Shared with a colleague', 'Compartido con un compañero'],
+  updated: ['Details changed', 'Datos cambiados'],
 };
 
 export const CONSENT_LABELS: Record<string, [string, string]> = {

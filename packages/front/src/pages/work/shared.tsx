@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  DEFAULT_LISTS,
   TASK_PRIORITIES,
   TASK_RECURRENCES,
   VIEWING_EVENT_TYPE,
@@ -9,9 +10,16 @@ import {
   type TaskRecurrence,
   type ViewingOutcome,
   type WorkLinkObject,
+  type ObjectKey,
 } from '@realvilla/shared';
+import { agencyTimeZone } from '../../i18n';
+import { fromWallTime, parseWallInput, wallInput, wallTime, wallYmd } from '@/lib/zone';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
 import { api, ApiError } from '../../api';
 import { useSession } from '../../auth';
 import { useI18n } from '../../i18n';
@@ -143,14 +151,18 @@ export const sameDay = (a: Date, b: Date) => ymd(a) === ymd(b);
 export function useTime() {
   const { locale } = useI18n();
   const loc = locale === 'es' ? 'es-ES' : 'en-GB';
+  // A string is an instant from the server, shown on the agency's clock; a Date is a day of the grid, shown as it is.
+  const zone = (d: string | Date) => (typeof d === 'string' ? { timeZone: agencyTimeZone() } : {});
   return {
-    time: (d: string | Date) => new Intl.DateTimeFormat(loc, { timeStyle: 'short' }).format(new Date(d)),
-    day: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(d)),
-    longDay: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d)),
+    time: (d: string | Date) => new Intl.DateTimeFormat(loc, { timeStyle: 'short', timeZone: agencyTimeZone() }).format(new Date(d)),
+    day: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'short', ...zone(d) }).format(new Date(d)),
+    longDay: (d: string | Date) => new Intl.DateTimeFormat(loc, { weekday: 'long', day: 'numeric', month: 'long', ...zone(d) }).format(new Date(d)),
     month: (d: Date) => new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(d),
     weekday: (d: Date) => new Intl.DateTimeFormat(loc, { weekday: 'short' }).format(d),
   };
 }
+
+const DEFAULT_EVENT_TYPES = DEFAULT_LISTS.find((l) => l.key === 'event_types');
 
 export function useEventTypes() {
   const meta = useMeta();
@@ -161,7 +173,10 @@ export function useEventTypes() {
     items,
     label: (key: string) => {
       const i = list?.items.find((x) => x.key === key);
-      return i ? pick(i.labelEn, i.labelEs) : key;
+      if (i) return pick(i.labelEn, i.labelEs);
+      // Before the agency's own list arrives, the built-in name beats a raw key such as "viewing".
+      const d = DEFAULT_EVENT_TYPES?.items.find((x) => x.key === key);
+      return d ? pick(d.label.en, d.label.es) : key.replace(/_/g, ' ');
     },
   };
 }
@@ -223,10 +238,16 @@ export function RecordPicker({ object, onPick, placeholder }: { object: WorkLink
   );
 }
 
+const PATH_OBJECT: Record<string, ObjectKey> = { owners: 'owner', buyers: 'buyer', properties: 'property', deals: 'deal' };
+
 function Chip({ label, onRemove, to }: { label: string; onRemove?: () => void; to?: string }) {
+  const { can } = useSession();
+  // A record the role cannot open is shown without a link (B32).
+  const object = to ? PATH_OBJECT[to.split('/')[1] ?? ''] : undefined;
+  const open = to && (!object || can(object, 'view'));
   return (
     <span className="badge gold" style={{ gap: 6 }}>
-      {to ? <Link to={to} style={{ color: 'inherit' }}>{label}</Link> : label}
+      {open ? <Link to={to} style={{ color: 'inherit' }}>{label}</Link> : label}
       {onRemove && (
         <button type="button" onClick={onRemove} style={{ border: 0, background: 'none', cursor: 'pointer', color: 'inherit', padding: 0 }} aria-label="✕">
           ✕
@@ -258,8 +279,8 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   const [type, setType] = useState(event?.type ?? defaults?.type ?? '');
   const [title, setTitle] = useState(event?.title ?? '');
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
-  const [start, setStart] = useState(localInput(start0));
-  const [end, setEnd] = useState(localInput(end0));
+  const [start, setStart] = useState(wallInput(start0));
+  const [end, setEnd] = useState(wallInput(end0));
   const [location, setLocation] = useState(event?.location ?? '');
   const [notes, setNotes] = useState(event?.notes ?? '');
   const [userId, setUserId] = useState(event?.userId ?? me!.user.id);
@@ -276,8 +297,8 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   const people = (directory.data ?? []).filter((u) => u.roleKey !== 'financial_advisor' || u.id === userId);
 
   const body = (force: boolean) => {
-    const s = allDay ? fromYmd(start.slice(0, 10)) : new Date(start);
-    const e = allDay ? addDays(fromYmd(end.slice(0, 10)), 1) : new Date(end);
+    const s = allDay ? fromYmd(start.slice(0, 10)) : parseWallInput(start);
+    const e = allDay ? addDays(fromYmd(end.slice(0, 10)), 1) : parseWallInput(end);
     return {
       type,
       title,
@@ -356,10 +377,10 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
                 type="datetime-local"
                 value={start}
                 onChange={(e) => {
-                  const ns = new Date(e.target.value);
-                  const length = new Date(end).getTime() - new Date(start).getTime();
+                  const ns = parseWallInput(e.target.value);
+                  const length = parseWallInput(end).getTime() - parseWallInput(start).getTime();
                   setStart(e.target.value);
-                  if (!Number.isNaN(ns.getTime())) setEnd(localInput(new Date(ns.getTime() + Math.max(length, 15 * 60_000))));
+                  if (!Number.isNaN(ns.getTime())) setEnd(wallInput(new Date(ns.getTime() + Math.max(length, 15 * 60_000))));
                   setClashes(null);
                 }}
               />
@@ -445,10 +466,10 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
   );
 }
 
-function roundedNow() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
-  return d;
+/** The next half hour on the agency's clock, so a new appointment starts at 10:30 and not 10:23. */
+export function roundedNow() {
+  const w = wallTime(new Date());
+  return new Date(fromWallTime({ ...w, min: 0 }).getTime() + (w.min < 30 ? 30 : 60) * 60_000);
 }
 
 // ---------- appointment details ----------
@@ -465,6 +486,7 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
   const q = useQuery({ queryKey: ['calendar', 'event', id], queryFn: () => api.get<CalEvent>(`/calendar/events/${id}`) });
   const [editing, setEditing] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['calendar'] });
     qc.invalidateQueries({ queryKey: ['my-day'] });
@@ -488,7 +510,11 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
           <>
             {e.status === 'scheduled' && <button className="btn danger" onClick={() => status.mutate('cancelled')}>{tx('Cancel appointment', 'Cancelar cita')}</button>}
             {e.status !== 'scheduled' && <button className="btn" onClick={() => status.mutate('scheduled')}>{tx('Reopen', 'Reabrir')}</button>}
-            <button className="btn ghost" onClick={() => confirm(tx('Delete this appointment?', '¿Borrar esta cita?')) && remove.mutate()}>{tx('Delete', 'Borrar')}</button>
+            {confirmDelete ? (
+              <button className="btn danger" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Yes, delete it', 'Sí, borrarla')}</button>
+            ) : (
+              <button className="btn ghost" onClick={() => setConfirmDelete(true)}>{tx('Delete', 'Borrar')}</button>
+            )}
             <span className="spacer" />
             {e.status === 'scheduled' && !viewing && <button className="btn" onClick={() => status.mutate('done')}>{tx('Mark done', 'Marcar hecha')}</button>}
             {viewing && e.status !== 'cancelled' && <button className="btn" onClick={() => setReporting(true)}>{e.reportedAt ? tx('Edit report', 'Editar informe') : tx('Write report', 'Escribir informe')}</button>}
@@ -520,7 +546,7 @@ export function EventDetailModal({ id, onClose }: { id: string; onClose: () => v
             {e.buyers.map((b) => <Chip key={b.id} label={b.name} to={`/buyers/${b.id}`} />)}
           </div>
           {e.notes && <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{e.notes}</p>}
-          {viewing && e.buyers.length > 0 && e.status === 'scheduled' && (
+          {viewing && e.buyers.length > 0 && e.status === 'scheduled' && new Date(e.endAt) > new Date() && (
             <div className="card card-pad stack tight" style={{ boxShadow: 'none' }}>
               <h3>{tx('Confirm with the buyers', 'Confirmar con los compradores')}</h3>
               {e.buyers.map((b) => <ConfirmRow key={b.id} eventId={e.id} buyer={b} />)}
@@ -596,6 +622,10 @@ export function ReportModal({ event, onClose }: { event: CalEvent; onClose: () =
   const save = useMutation({
     mutationFn: () => api.post(`/calendar/events/${event.id}/report`, { entries, notes }),
     onSuccess: () => {
+      // The open appointment shows the report and "Done" at once, not after it is opened again (audit B25).
+      qc.setQueryData<CalEvent>(['calendar', 'event', event.id], (old) =>
+        old ? { ...old, status: 'done', report: entries, reportNotes: notes, reportedAt: new Date().toISOString() } : old,
+      );
       qc.invalidateQueries({ queryKey: ['calendar'] });
       qc.invalidateQueries({ queryKey: ['my-day'] });
       qc.invalidateQueries({ queryKey: ['matches'] });
@@ -666,18 +696,22 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
   const [dueAllDay, setDueAllDay] = useState(task?.dueAllDay ?? true);
-  const [due, setDue] = useState(task?.dueAt ? (task.dueAllDay ? ymd(new Date(task.dueAt)) : localInput(new Date(task.dueAt))) : ymd(new Date()));
+  const [due, setDue] = useState(task?.dueAt ? (task.dueAllDay ? wallYmd(task.dueAt) : wallInput(task.dueAt)) : wallYmd(new Date()));
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'normal');
   const [recurrence, setRecurrence] = useState<TaskRecurrence>(task?.recurrence ?? 'none');
   const [assigneeId, setAssigneeId] = useState(task?.assigneeId ?? me!.user.id);
   const [objectKey, setObjectKey] = useState<WorkLinkObject | null>(task?.objectKey ?? defaults?.objectKey ?? null);
   const [record, setRecord] = useState<PickResult | null>(task?.record ?? defaults?.record ?? null);
   const canDelegate = scope('task', 'assign') === 'all';
+  const canDelete = !!task && scope('task', 'delete') !== 'none';
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  // "About: a buyer" with no buyer picked would save a task about nothing (audit B10).
+  const missingRecord = !!objectKey && !record;
   const people = (directory.data ?? []).filter((u) => u.roleKey !== 'financial_advisor' || u.id === assigneeId);
   const dueValue = () => {
     if (!due) return null;
     if (dueAllDay) return due.slice(0, 10);
-    const d = new Date(due.length === 10 ? `${due}T09:00` : due);
+    const d = parseWallInput(due.length === 10 ? `${due}T09:00` : due);
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   };
   const save = useMutation({
@@ -703,18 +737,36 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
       onClose();
     },
   });
+  const remove = useMutation({
+    mutationFn: () => api.del(`/tasks/${task!.id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tasks'] });
+      qc.invalidateQueries({ queryKey: ['my-day'] });
+      qc.invalidateQueries({ queryKey: ['contact'] });
+      toast(tx('Task deleted', 'Tarea borrada'));
+      onClose();
+    },
+  });
+  const canSave = !!title.trim() && !missingRecord && !save.isPending;
   return (
     <Modal
       title={task ? tx('Edit task', 'Editar tarea') : tx('New task', 'Nueva tarea')}
       onClose={onClose}
       footer={
         <>
+          {canDelete &&
+            (confirmDelete ? (
+              <button className="btn danger solid" disabled={remove.isPending} onClick={() => remove.mutate()}>{tx('Yes, delete it', 'Sí, borrarla')}</button>
+            ) : (
+              <button className="btn ghost danger" onClick={() => setConfirmDelete(true)}>{tx('Delete', 'Borrar')}</button>
+            ))}
+          <span className="spacer" />
           <button className="btn" onClick={onClose}>{tx('Cancel', 'Cancelar')}</button>
-          <button className="btn primary" disabled={!title.trim() || save.isPending} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
+          <button className="btn primary" disabled={!canSave} onClick={() => save.mutate()}>{tx('Save', 'Guardar')}</button>
         </>
       }
     >
-      <form className="stack" onSubmit={(e) => (e.preventDefault(), title.trim() && save.mutate())}>
+      <form className="stack" onSubmit={(e) => (e.preventDefault(), canSave && save.mutate())}>
         <Field label={tx('What needs doing', 'Qué hay que hacer')}>
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} autoFocus />
         </Field>
@@ -768,6 +820,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
                 <option value="deal">{tx('A deal', 'Una operación')}</option>
               </select>
               {objectKey && <RecordPicker object={objectKey} onPick={setRecord} />}
+              {missingRecord && <span className="small muted">{tx('Pick the record, or choose “Nothing in particular”.', 'Elige el registro, o «Nada en concreto».')}</span>}
             </div>
           )}
         </Field>
@@ -775,6 +828,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
           <textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={5000} />
         </Field>
         {save.error && <div className="alert error">{errorText(save.error)}</div>}
+        {remove.error && <div className="alert error">{errorText(remove.error)}</div>}
       </form>
     </Modal>
   );
@@ -782,7 +836,7 @@ export function TaskModal({ task, defaults, onClose }: { task?: TaskItem | null;
 
 /** A list of tasks with a box to tick each one done. */
 export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[]; showRecord?: boolean; empty?: string }) {
-  const { tx, formatDate, errorText } = useI18n();
+  const { tx, formatDay, errorText } = useI18n();
   const { me } = useSession();
   const { time } = useTime();
   const qc = useQueryClient();
@@ -794,53 +848,59 @@ export function TaskList({ items, showRecord = true, empty }: { items: TaskItem[
     qc.invalidateQueries({ queryKey: ['contact'] });
   };
   const toggle = useMutation({
-    mutationFn: (t: TaskItem) => api.post(`/tasks/${t.id}/${t.status === 'done' ? 'reopen' : 'complete'}`),
-    onSuccess: (_d, t) => (refresh(), t.status !== 'done' && toast(tx('Done', 'Hecho'))),
+    mutationFn: ({ t, to }: { t: TaskItem; to: 'complete' | 'reopen' }) => api.post(`/tasks/${t.id}/${to}`),
+    onSuccess: (_d, { t, to }) => {
+      refresh();
+      // Ticking by mistake is easy on a phone, so "Done" comes with a way back.
+      if (to === 'complete') toast(tx(`Done: ${t.title}`, `Hecho: ${t.title}`), false, { label: tx('Undo', 'Deshacer'), onClick: () => toggle.mutate({ t: { ...t, status: 'done' }, to: 'reopen' }) });
+    },
     onError: (e) => toast(errorText(e), true),
   });
-  if (!items.length) return <div className="empty">{empty ?? tx('Nothing here.', 'Nada por aquí.')}</div>;
+  if (!items.length) return <div className="px-4 py-8 text-center text-sm text-muted-foreground">{empty ?? tx('Nothing here.', 'Nada por aquí.')}</div>;
   return (
     <>
-      <table className="table">
-        <tbody>
-          {items.map((t) => (
-            <tr key={t.id}>
-              <td style={{ width: 36 }}>
-                <input type="checkbox" checked={t.status === 'done'} disabled={toggle.isPending} onChange={() => toggle.mutate(t)} aria-label={tx('Done', 'Hecho')} />
-              </td>
-              <td>
-                <a href="#" className="row-link" style={t.status === 'done' ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined} onClick={(e) => (e.preventDefault(), setEditing(t))}>
-                  {t.title}
-                </a>
-                <div className="small muted">
-                  {[
-                    showRecord && t.record ? (t.record.reference ? `${t.record.reference} · ${t.record.name}` : t.record.name) : '',
-                    t.assigneeId !== me?.user.id ? t.assigneeName : '',
-                    t.recurrence !== 'none' ? tx(...RECURRENCE_LABELS[t.recurrence]) : '',
-                    t.automationKey ? tx('Automatic', 'Automática') : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </div>
-              </td>
-              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                {t.priority === 'high' && <span className="badge danger" style={{ marginRight: 6 }}>{tx('High', 'Alta')}</span>}
-                {t.status === 'done' ? (
-                  <span className="small muted">{formatDate(t.completedAt)}</span>
+      <ul className="divide-y">
+        {items.map((t) => {
+          const done = t.status === 'done';
+          const meta = [
+            showRecord && t.record ? (t.record.reference ? `${t.record.reference} · ${t.record.name}` : t.record.name) : '',
+            t.assigneeId !== me?.user.id ? t.assigneeName : '',
+            t.recurrence !== 'none' ? tx(...RECURRENCE_LABELS[t.recurrence]) : '',
+            t.automationKey ? tx('Automatic', 'Automática') : '',
+          ].filter(Boolean);
+          return (
+            <li key={t.id} className="flex items-start gap-3 px-4 py-3">
+              <Checkbox
+                className="mt-0.5 size-5"
+                checked={done}
+                disabled={toggle.isPending}
+                onCheckedChange={() => toggle.mutate({ t, to: done ? 'reopen' : 'complete' })}
+                aria-label={done ? tx('Mark as not done', 'Marcar como pendiente') : tx('Mark as done', 'Marcar como hecha')}
+              />
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing(t)}>
+                <span className={cn('block font-medium', done && 'text-muted-foreground line-through')}>{t.title}</span>
+                {meta.length > 0 && <span className="block truncate text-[13px] text-muted-foreground">{meta.join(' · ')}</span>}
+              </button>
+              <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+                {t.priority === 'high' && !done && <Badge variant="danger">{tx('High', 'Alta')}</Badge>}
+                {done ? (
+                  <span className="text-[13px] text-muted-foreground">{formatDay(t.completedAt)}</span>
                 ) : t.dueAt ? (
-                  <span className={`small${t.overdue ? '' : ' muted'}`} style={t.overdue ? { color: 'var(--danger)', fontWeight: 600 } : undefined}>
-                    {formatDate(t.dueAt)}
+                  <span className={cn('text-[13px] tabular-nums', t.overdue ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                    {formatDay(t.dueAt, t.dueAllDay)}
                     {!t.dueAllDay && ` ${time(t.dueAt)}`}
                   </span>
                 ) : null}
                 {showRecord && t.record && t.objectKey && (
-                  <Link className="btn ghost small" style={{ marginLeft: 6 }} to={`${RECORD_PATH[t.objectKey]}/${t.record.id}`}>{tx('Open', 'Abrir')}</Link>
+                  <Button variant="ghost" size="sm" className="hidden h-7 sm:inline-flex" asChild>
+                    <Link to={`${RECORD_PATH[t.objectKey]}/${t.record.id}`}>{tx('Open', 'Abrir')}</Link>
+                  </Button>
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
       {editing && <TaskModal task={editing} onClose={() => setEditing(null)} />}
     </>
   );

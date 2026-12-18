@@ -1,41 +1,46 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PermissionFlag } from '@realvilla/shared';
-import { StrictMode, type ReactNode } from 'react';
+import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation } from 'react-router-dom';
 import { ApiError } from './api';
 import { SessionProvider, useSession } from './auth';
 import { I18nProvider } from './i18n';
 import { ForgotPasswordPage, InvitePage, LoginPage, ResetPasswordPage } from './pages/Auth';
-import { ContactDetailPage } from './pages/contacts/Detail';
-import { ContactsPage } from './pages/contacts/List';
-import { DealDetailPage } from './pages/deals/Detail';
-import { DealsPage } from './pages/deals/List';
-import { DocumentsPage } from './pages/documents/List';
-import { DashboardPage } from './pages/reports/Dashboard';
-import { LeadsInboxPage } from './pages/leads/Inbox';
-import { MarketingPage } from './pages/marketing/MarketingPage';
-import { PropertyDetailPage } from './pages/properties/Detail';
-import { PropertiesPage } from './pages/properties/List';
-import { AgencyPage } from './pages/settings/Agency';
-import { AuditPage } from './pages/settings/Audit';
-import { CommissionsPage } from './pages/settings/Commissions';
-import { ListsPage, PipelinesPage, TagsPage } from './pages/settings/Customize';
-import { FieldsPage } from './pages/settings/Fields';
-import { ImportPage } from './pages/settings/Import';
-import { SettingsLayout } from './pages/settings/Layout';
-import { ProfilePage } from './pages/settings/Profile';
-import { RolesPage } from './pages/settings/Roles';
-import { UsersPage } from './pages/settings/Users';
-import { WebsitePage } from './pages/settings/Website';
 import { HomePage, Shell } from './pages/Shell';
-import { AutomationsPage } from './pages/settings/Automations';
-import { IntegrationsPage } from './pages/settings/Integrations';
-import { DocumentTemplatesPage } from './pages/settings/DocumentTemplates';
-import { CalendarPage } from './pages/work/Calendar';
-import { TasksPage } from './pages/work/Tasks';
-import './styles.css';
+import './index.css';
+import { ThemeProvider } from './theme';
 import { Loading, Logo, ToastProvider } from './ui';
+
+// Each area loads on first visit, so the first screen stays light.
+const ContactDetailPage = lazy(() => import('./pages/contacts/Detail').then((m) => ({ default: m.ContactDetailPage })));
+const ContactsPage = lazy(() => import('./pages/contacts/List').then((m) => ({ default: m.ContactsPage })));
+const DealDetailPage = lazy(() => import('./pages/deals/Detail').then((m) => ({ default: m.DealDetailPage })));
+const DealsPage = lazy(() => import('./pages/deals/List').then((m) => ({ default: m.DealsPage })));
+const DocumentsPage = lazy(() => import('./pages/documents/List').then((m) => ({ default: m.DocumentsPage })));
+const DashboardPage = lazy(() => import('./pages/reports/Dashboard').then((m) => ({ default: m.DashboardPage })));
+const LeadsInboxPage = lazy(() => import('./pages/leads/Inbox').then((m) => ({ default: m.LeadsInboxPage })));
+const MarketingPage = lazy(() => import('./pages/marketing/MarketingPage').then((m) => ({ default: m.MarketingPage })));
+const PropertyDetailPage = lazy(() => import('./pages/properties/Detail').then((m) => ({ default: m.PropertyDetailPage })));
+const PropertiesPage = lazy(() => import('./pages/properties/List').then((m) => ({ default: m.PropertiesPage })));
+const AgencyPage = lazy(() => import('./pages/settings/Agency').then((m) => ({ default: m.AgencyPage })));
+const AuditPage = lazy(() => import('./pages/settings/Audit').then((m) => ({ default: m.AuditPage })));
+const CommissionsPage = lazy(() => import('./pages/settings/Commissions').then((m) => ({ default: m.CommissionsPage })));
+const ListsPage = lazy(() => import('./pages/settings/Customize').then((m) => ({ default: m.ListsPage })));
+const PipelinesPage = lazy(() => import('./pages/settings/Customize').then((m) => ({ default: m.PipelinesPage })));
+const TagsPage = lazy(() => import('./pages/settings/Customize').then((m) => ({ default: m.TagsPage })));
+const FieldsPage = lazy(() => import('./pages/settings/Fields').then((m) => ({ default: m.FieldsPage })));
+const ImportPage = lazy(() => import('./pages/settings/Import').then((m) => ({ default: m.ImportPage })));
+const SettingsLayout = lazy(() => import('./pages/settings/Layout').then((m) => ({ default: m.SettingsLayout })));
+const ProfilePage = lazy(() => import('./pages/settings/Profile').then((m) => ({ default: m.ProfilePage })));
+const RolesPage = lazy(() => import('./pages/settings/Roles').then((m) => ({ default: m.RolesPage })));
+const UsersPage = lazy(() => import('./pages/settings/Users').then((m) => ({ default: m.UsersPage })));
+const WebsitePage = lazy(() => import('./pages/settings/Website').then((m) => ({ default: m.WebsitePage })));
+const AutomationsPage = lazy(() => import('./pages/settings/Automations').then((m) => ({ default: m.AutomationsPage })));
+const IntegrationsPage = lazy(() => import('./pages/settings/Integrations').then((m) => ({ default: m.IntegrationsPage })));
+const DocumentTemplatesPage = lazy(() => import('./pages/settings/DocumentTemplates').then((m) => ({ default: m.DocumentTemplatesPage })));
+const CalendarPage = lazy(() => import('./pages/work/Calendar').then((m) => ({ default: m.CalendarPage })));
+const TasksPage = lazy(() => import('./pages/work/Tasks').then((m) => ({ default: m.TasksPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -73,6 +78,7 @@ function PublicOnly({ children }: { children: ReactNode }) {
 
 function App() {
   return (
+    <Suspense fallback={<Loading />}>
     <Routes>
       <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -115,21 +121,32 @@ function App() {
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }
 
+// A data router, so pages can hold the user back from losing unsaved changes (useBlocker).
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <SessionProvider>
+        <ToastProvider>
+          <App />
+        </ToastProvider>
+      </SessionProvider>
+    ),
+  },
+]);
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <ThemeProvider>
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <BrowserRouter>
-          <SessionProvider>
-            <ToastProvider>
-              <App />
-            </ToastProvider>
-          </SessionProvider>
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </I18nProvider>
     </QueryClientProvider>
+    </ThemeProvider>
   </StrictMode>,
 );

@@ -95,6 +95,42 @@ export function AgencyPage() {
               <option value="shared">{tx('They share it', 'Lo comparten')}</option>
             </select>
           </Field>
+          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={form.agentsShareOwnClients ?? true} onChange={(e) => set('agentsShareOwnClients', e.target.checked)} />
+            <span>
+              {tx('Agents can share their own clients and hand them to a colleague', 'Los agentes pueden compartir sus propios clientes y pasárselos a un compañero')}
+              <br />
+              <span className="muted">{tx('Without a manager. Managers can always do it.', 'Sin un responsable. Los responsables siempre pueden.')}</span>
+            </span>
+          </label>
+          <label className="row small" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <input type="checkbox" checked={form.collaborationRequests ?? true} onChange={(e) => set('collaborationRequests', e.target.checked)} />
+            <span>
+              {tx('Agents can ask to collaborate on a colleague’s client', 'Los agentes pueden pedir colaborar en el cliente de un compañero')}
+              <br />
+              <span className="muted">{tx('The client’s agent accepts or declines.', 'El agente del cliente acepta o rechaza.')}</span>
+            </span>
+          </label>
+          <div className="small" style={{ gridColumn: '1 / -1' }}>
+            <strong>{tx('On a colleague’s deal, the buyer’s agent and the listing agent can change', 'En la operación de un compañero, el agente del comprador y el captador pueden cambiar')}</strong>
+            <div className="muted">{tx('They can always read the deal, add notes, tasks and documents, and read the buyer. The deal’s agent and managers can change everything.', 'Siempre pueden ver la operación, añadir notas, tareas y documentos, y ver al comprador. El agente de la operación y los responsables pueden cambiarlo todo.')}</div>
+            <div className="row" style={{ gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
+              {([
+                ['stage', 'The stage', 'La etapa'],
+                ['general', 'Title, agents and dates', 'Título, agentes y fechas'],
+                ['offer', 'Offers and prices', 'Ofertas y precios'],
+                ['commission', 'Commission', 'Comisión'],
+              ] as const).map(([k, en, es]) => {
+                const list = form.dealParticipantEdits ?? ['offer'];
+                return (
+                  <label key={k} className="check">
+                    <input type="checkbox" checked={list.includes(k)} onChange={(e) => set('dealParticipantEdits', e.target.checked ? [...list, k] : list.filter((x) => x !== k))} />
+                    {tx(en, es)}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
           <Field label={tx('New website leads go to', 'Los leads nuevos de la web van a')}>
             <select className="input" value={form.leadAssignment} onChange={(e) => set('leadAssignment', e.target.value as AgencySettings['leadAssignment'])}>
               <option value="by_property_agent">{tx('The property’s agent', 'El agente del inmueble')}</option>

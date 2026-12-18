@@ -24,7 +24,8 @@ import { SettingsService } from '../settings/settings.service';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export interface MatchResult {
-  score: number;
+  /** Share of the buyer's criteria the property meets; null when the buyer set none to compare (audit B11). */
+  score: number | null;
   /** Over the buyer's budget, within the stretch percentage. */
   stretch: boolean;
   matched: string[];
@@ -122,7 +123,7 @@ export function scoreMatch(c: BuyerSearchCriteria, p: Candidate, features: Set<S
   }
 
   const total = requiredTotal + extrasTotal;
-  const score = total === 0 ? 100 : Math.round(((requiredMet + extrasMatched.length) / total) * 100);
+  const score = total === 0 ? null : Math.round(((requiredMet + extrasMatched.length) / total) * 100);
   return { score, stretch, matched, missed, extras: { matched: extrasMatched, total: extrasTotal } };
 }
 
@@ -235,7 +236,7 @@ export class MatchingService {
         property: this.propertyCard(p),
       });
     }
-    items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || b.score - a.score || (a.property.price ?? 0) - (b.property.price ?? 0));
+    items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || (b.score ?? -1) - (a.score ?? -1) || (a.property.price ?? 0) - (b.property.price ?? 0));
     return { hasSearch: true, items };
   }
 
@@ -295,7 +296,7 @@ export class MatchingService {
         buyer: { id: b.id, name: displayName(b), stage: b.stage, responsibleUserId: b.responsibleUserId, maxBudget: b.maxBudget },
       });
     }
-    items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || b.score - a.score);
+    items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || (b.score ?? -1) - (a.score ?? -1));
     return { property: this.propertyCard(p), items };
   }
 
@@ -323,7 +324,7 @@ export class MatchingService {
   /** The text sent to the buyer: one line per property with its price and website link. */
   async composeMessage(buyer: Buyer, props: Property[], agent: User | null, locale: 'en' | 'es') {
     const es = locale === 'es';
-    const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n));
+    const money = (n: number | null) => (n == null ? '' : new Intl.NumberFormat(es ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n));
     const lines = props.map((p) => {
       const title = (es ? p.titleEs || p.titleEn : p.titleEn || p.titleEs) || p.reference;
       const url = p.websiteState === 'published' ? `${env.WEBSITE_URL}${websitePath(p.reference, locale)}` : '';

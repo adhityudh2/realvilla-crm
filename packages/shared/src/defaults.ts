@@ -283,6 +283,15 @@ export interface AgencySettings {
   agencyName: string;
   colleagueVisibility: VisibilityMode;
   duplicateOwnership: 'first_registered' | 'admin_decides' | 'shared';
+  /** The agent responsible for a client may share it with colleagues and hand it to one, without a manager. */
+  agentsShareOwnClients: boolean;
+  /** Colleagues may ask to work on a client they cannot open; the client's agent or a manager answers. */
+  collaborationRequests: boolean;
+  /**
+   * What people who only take part in a deal (the buyer's agent, the listing agent, the advisor), and are not
+   * its agent or a collaborator with edit rights, may change: 'stage' and field groups such as 'offer'.
+   */
+  dealParticipantEdits: string[];
   leadAssignment: 'manual' | 'round_robin' | 'by_municipality' | 'by_property_agent';
   /** Municipality key -> user id, used by "by municipality". */
   leadMunicipalityAgents: Record<string, string>;
@@ -315,6 +324,9 @@ export const DEFAULT_AGENCY_SETTINGS: AgencySettings = {
   agencyName: 'REALVILLA',
   colleagueVisibility: 'limited',
   duplicateOwnership: 'first_registered',
+  agentsShareOwnClients: true,
+  collaborationRequests: true,
+  dealParticipantEdits: ['offer'],
   leadAssignment: 'by_property_agent',
   leadMunicipalityAgents: {},
   leadRotationRoleKeys: ['agent'],

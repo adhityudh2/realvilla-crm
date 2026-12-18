@@ -47,6 +47,7 @@ const T = {
     noOffers: 'No offers in this period.',
     noViewings: 'No viewings in this period.',
     price: 'Price changes',
+    priceSet: 'price set at',
     outcomes: { interested: 'interested', second_visit: 'second visit', offer: 'will make an offer', not_interested: 'not interested', no_show: 'did not come' } as Record<string, string>,
     party: { buyer: 'from a buyer', seller: 'your counter-offer' } as Record<string, string>,
     status: { open: 'open', accepted: 'accepted', rejected: 'rejected', superseded: 'replaced by a newer offer' } as Record<string, string>,
@@ -67,6 +68,7 @@ const T = {
     noOffers: 'No hubo ofertas en este periodo.',
     noViewings: 'No hubo visitas en este periodo.',
     price: 'Cambios de precio',
+    priceSet: 'precio fijado en',
     outcomes: { interested: 'interesado', second_visit: 'segunda visita', offer: 'hará una oferta', not_interested: 'no interesado', no_show: 'no se presentó' } as Record<string, string>,
     party: { buyer: 'de un comprador', seller: 'su contraoferta' } as Record<string, string>,
     status: { open: 'abierta', accepted: 'aceptada', rejected: 'rechazada', superseded: 'sustituida por otra' } as Record<string, string>,
@@ -75,8 +77,14 @@ const T = {
 };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const money = (n: number | null | undefined, lang: Lang) => (n == null ? '-' : new Intl.NumberFormat(lang === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n));
+const money = (n: number | null | undefined, lang: Lang) => (n == null ? '-' : new Intl.NumberFormat(lang === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n));
 const day = /^\d{4}-\d{2}-\d{2}$/;
+/** "18 de diciembre de 2026" or "18 December 2026": the report goes to clients, so no ISO dates. */
+const dt = (ymd: string, lang: Lang) =>
+  day.test(ymd) ? new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${ymd}T00:00:00Z`)) : ymd;
+/** A price change as a sentence; a first price has no "before". */
+const priceLine = (c: { date: string; oldPrice: number | null; newPrice: number | null }, lang: Lang) =>
+  c.oldPrice == null ? `${dt(c.date, lang)}: ${T[lang].priceSet} ${money(c.newPrice, lang)}` : `${dt(c.date, lang)}: ${money(c.oldPrice, lang)} → ${money(c.newPrice, lang)}`;
 
 /**
  * The owner report (brief: "Owner report"): views, enquiries, viewings with their feedback, offers and
@@ -124,7 +132,7 @@ export class OwnerReportService {
       properties.push({
         id: p.id,
         reference: p.reference,
-        title: p.titleEn || p.titleEs || p.reference,
+        title: (lang === 'es' ? p.titleEs || p.titleEn : p.titleEn || p.titleEs) || p.reference,
         price: p.price,
         websiteViews: events.filter((e) => e.type === 'listing_view').length,
         contactClicks: events.filter((e) => e.type !== 'listing_view').length,
@@ -171,8 +179,8 @@ export class OwnerReportService {
 
   private render(lang: Lang, name: string, q: OwnerReportQuery, props: PropertyReport[], agencyName: string, agentName: string, showOffers: boolean) {
     const t = T[lang];
-    const subject = t.subject(q.from, q.to);
-    const lines: string[] = [t.hello(name), '', t.intro(q.from, q.to), ''];
+    const subject = t.subject(dt(q.from, lang), dt(q.to, lang));
+    const lines: string[] = [t.hello(name), '', t.intro(dt(q.from, lang), dt(q.to, lang)), ''];
     const parts: string[] = [];
     for (const p of props) {
       const avg = (r: number[]) => (r.length ? (r.reduce((a, b) => a + b, 0) / r.length).toFixed(1) : null);
@@ -181,14 +189,14 @@ export class OwnerReportService {
       lines.push(`- ${t.views}: ${p.websiteViews}`, `- ${t.clicks}: ${p.contactClicks}`, `- ${t.enquiries}: ${p.enquiries}`, `- ${t.viewings}: ${p.viewings.length}${avg(all) ? ` (${t.rating} ${avg(all)}/5)` : ''}`);
       for (const v of p.viewings) {
         const out = Object.entries(v.outcomes).map(([k, n]) => `${n} ${t.outcomes[k] ?? k}`).join(', ');
-        lines.push(`  ${v.date}: ${t.visitors(v.visitors)}${out ? `, ${out}` : ''}`);
+        lines.push(`  ${dt(v.date, lang)}: ${t.visitors(v.visitors)}${out ? `, ${out}` : ''}`);
         for (const c of v.comments) lines.push(`    "${c}"`);
       }
       if (p.offers.length) {
         lines.push(`- ${t.offers}:`);
-        for (const o of p.offers) lines.push(`  ${o.date}: ${money(o.amount, lang)} ${t.party[o.party] ?? ''} (${t.status[o.status] ?? o.status})`);
+        for (const o of p.offers) lines.push(`  ${dt(o.date, lang)}: ${money(o.amount, lang)} ${t.party[o.party] ?? ''} (${t.status[o.status] ?? o.status})`);
       }
-      for (const c of p.priceChanges) lines.push(`- ${t.price}: ${c.date} ${money(c.oldPrice, lang)} → ${money(c.newPrice, lang)}`);
+      for (const c of p.priceChanges) lines.push(`- ${t.price}: ${priceLine(c, lang)}`);
       lines.push('');
 
       const viewings = p.viewings.length
@@ -196,15 +204,15 @@ export class OwnerReportService {
             .map((v) => {
               const out = Object.entries(v.outcomes).map(([k, n]) => `${n} ${esc(t.outcomes[k] ?? k)}`).join(', ');
               const comments = v.comments.map((c) => `<li style="color:#555">&ldquo;${esc(c)}&rdquo;</li>`).join('');
-              return `<li>${esc(v.date)}: ${esc(t.visitors(v.visitors))}${out ? `, ${out}` : ''}${comments ? `<ul>${comments}</ul>` : ''}</li>`;
+              return `<li>${esc(dt(v.date, lang))}: ${esc(t.visitors(v.visitors))}${out ? `, ${out}` : ''}${comments ? `<ul>${comments}</ul>` : ''}</li>`;
             })
             .join('')}</ul>`
         : `<p style="color:#777">${esc(t.noViewings)}</p>`;
       const offers = p.offers.length
-        ? `<ul>${p.offers.map((o) => `<li>${esc(o.date)}: <strong>${esc(money(o.amount, lang))}</strong> ${esc(t.party[o.party] ?? '')} (${esc(t.status[o.status] ?? o.status)})</li>`).join('')}</ul>`
+        ? `<ul>${p.offers.map((o) => `<li>${esc(dt(o.date, lang))}: <strong>${esc(money(o.amount, lang))}</strong> ${esc(t.party[o.party] ?? '')} (${esc(t.status[o.status] ?? o.status)})</li>`).join('')}</ul>`
         : `<p style="color:#777">${esc(t.noOffers)}</p>`;
       const prices = p.priceChanges.length
-        ? `<h3 style="font-size:15px;margin:16px 0 4px">${esc(t.price)}</h3><ul>${p.priceChanges.map((c) => `<li>${esc(c.date)}: ${esc(money(c.oldPrice, lang))} → ${esc(money(c.newPrice, lang))}</li>`).join('')}</ul>`
+        ? `<h3 style="font-size:15px;margin:16px 0 4px">${esc(t.price)}</h3><ul>${p.priceChanges.map((c) => `<li>${esc(priceLine(c, lang))}</li>`).join('')}</ul>`
         : '';
       const stat = (label: string, n: number | string) => `<td style="padding:8px 12px;border:1px solid #e5e5e5"><div style="font-size:22px;font-weight:600">${esc(String(n))}</div><div style="font-size:12px;color:#666">${esc(label)}</div></td>`;
       parts.push(`<section style="margin:24px 0;page-break-inside:avoid">
@@ -220,7 +228,7 @@ ${prices}
     const html = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><title>${esc(subject)}</title></head>
 <body style="font-family:Helvetica,Arial,sans-serif;color:#1a1a1a;max-width:680px;margin:0 auto;padding:24px;line-height:1.45">
 <p style="font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#888;margin:0 0 16px">${esc(agencyName)}</p>
-<p>${esc(t.hello(name))}</p><p>${esc(t.intro(q.from, q.to))}</p><!--note-->
+<p>${esc(t.hello(name))}</p><p>${esc(t.intro(dt(q.from, lang), dt(q.to, lang)))}</p><!--note-->
 ${parts.join('\n')}
 <p>${esc(t.bye)}</p><p>${esc(agentName)}<br>${esc(agencyName)}</p>
 </body></html>`;

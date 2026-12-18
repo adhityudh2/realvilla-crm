@@ -18,9 +18,11 @@ import {
   changePercent,
   commissionBreakdown,
   hasFlag,
+  overdueTaskSql,
   periodRange,
   previousRange,
   scopeOf,
+  startOfDayInZone,
   ymdInZone,
 } from '@realvilla/shared';
 import ExcelJS from 'exceljs';
@@ -252,7 +254,10 @@ export class DashboardService implements OnApplicationBootstrap, OnModuleDestroy
 
     // ----- needs attention
     const hours = agency.uncontactedLeadHours;
-    const overdueTasks = await count(`SELECT COUNT(*) n FROM task t WHERE t.status = 'open' AND t.due_at < now()${mine('t', 'assignee_id')}`);
+    // Same rule as the Tasks page: an all-day task is overdue from the next day, in the agency's zone.
+    const startToday = startOfDayInZone(ymdInZone(new Date(), agency.timeZone), agency.timeZone).toISOString();
+    const overdueSql = (a: string) => overdueTaskSql(a).replace(':startToday', `'${startToday}'::timestamptz`).replace(':now', 'now()');
+    const overdueTasks = await count(`SELECT COUNT(*) n FROM task t WHERE ${overdueSql('t')}${mine('t', 'assignee_id')}`);
     const uncontacted = await count(
       `SELECT COUNT(*) n FROM (
          SELECT b.id FROM buyer b WHERE b.contacted_at IS NULL AND b.stage = 'new_lead' AND b.created_at < now() - interval '${num(hours)} hours'${mine('b')}
@@ -281,7 +286,7 @@ export class DashboardService implements OnApplicationBootstrap, OnModuleDestroy
         `SELECT u.id, u.first_name, u.last_name, u.avatar_color,
            (SELECT COUNT(*) FROM buyer b WHERE b.responsible_user_id = u.id AND ${inDays('b.created_at', range)})
              + (SELECT COUNT(*) FROM owner o WHERE o.responsible_user_id = u.id AND ${inDays('o.created_at', range)}) AS new_leads,
-           (SELECT COUNT(*) FROM task t WHERE t.assignee_id = u.id AND t.status = 'open' AND t.due_at < now()) AS overdue,
+           (SELECT COUNT(*) FROM task t WHERE t.assignee_id = u.id AND ${overdueSql('t')}) AS overdue,
            (SELECT COUNT(*) FROM calendar_event e WHERE e.user_id = u.id AND e.type = 'viewing' AND e.status <> 'cancelled' AND ${inDays('e.start_at', range)}) AS viewings,
            (SELECT COUNT(*) FROM deal_offer o JOIN deal d ON d.id = o.deal_id WHERE d.responsible_user_id = u.id AND ${inDays('o.offered_at', range)}) AS offers,
            (SELECT COUNT(*) FROM deal d WHERE d.responsible_user_id = u.id AND d.stage = 'completed' AND d.deed_date BETWEEN '${range.from}' AND '${range.to}') AS deals
@@ -433,7 +438,7 @@ export class DashboardService implements OnApplicationBootstrap, OnModuleDestroy
   }
 }
 
-const money = (n: number, locale: string) => new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+const money = (n: number, locale: string) => new Intl.NumberFormat(locale === 'es' ? 'es-ES' : 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' as unknown as boolean }).format(n);
 
 /** The plain-text monthly summary. */
 export function summaryText(d: Dashboard, locale: 'en' | 'es', firstName: string, agencyName: string) {

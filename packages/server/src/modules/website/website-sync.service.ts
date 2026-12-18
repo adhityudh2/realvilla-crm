@@ -1,3 +1,4 @@
+import type { SyncProblem } from '@realvilla/shared';
 import {
   BadRequestException,
   Inject,
@@ -20,9 +21,8 @@ import {
   parseReference,
 } from '@realvilla/shared';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { DataSource, In, Repository } from 'typeorm';
+import { FileStore } from '../files/file-store.service';
+import { DataSource, In, Not, Repository } from 'typeorm';
 import { env } from '../../config/env';
 import {
   AppSetting,
@@ -100,6 +100,7 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     @InjectRepository(WebsiteAttribute) private readonly attributes: Repository<WebsiteAttribute>,
     @InjectRepository(MediaFile) private readonly files: Repository<MediaFile>,
     @InjectRepository(AppSetting) private readonly settingsRepo: Repository<AppSetting>,
+    private readonly store: FileStore,
     private readonly propertiesService: PropertiesService,
     private readonly audit: AuditService,
   ) {}
@@ -523,6 +524,29 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
 
   // ---------- CRM -> website ----------
 
+  /**
+   * Sends a saved change to the website and waits for it. On a serverless host the work stops once the answer
+   * is sent, so a send left running in the background never happens (audit B36). Never throws: a failure is
+   * kept on the listing for the app to show.
+   */
+  async sendAfterSave(propertyId: string, mode: PushMode, userId: string | null) {
+    await this.schedule(propertyId, mode, userId);
+  }
+
+  /** A manual send from the Web card: the outcome is kept on the listing and shown there, never a raw error page. */
+  async pushQuietly(propertyId: string, mode: PushMode, userId: string | null) {
+    try {
+      await this.push(propertyId, mode, userId);
+    } catch (e) {
+      this.log.warn(`Push ${propertyId} failed: ${(e as Error).message}`);
+    }
+  }
+
+  /** Changes saved by a role that cannot send them: the listing shows that the website is behind. */
+  async markUnsent(propertyId: string) {
+    await this.properties.update({ id: propertyId, syncStatus: Not('blocked' as const) }, { syncStatus: 'unsent', syncError: 'UNSENT_ROLE' });
+  }
+
   /** Runs pushes for one property one after another, never in parallel. */
   schedule(propertyId: string, mode: PushMode, userId: string | null): Promise<void> {
     const prev = this.queue.get(propertyId) ?? Promise.resolve();
@@ -543,14 +567,13 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     while (this.queue.size) await Promise.all([...this.queue.values()]);
   }
 
-  private writeAllowed(p: Property): string | null {
-    if (env.SANITY_WRITES === 'off') return 'Writing to the website is switched off on this server.';
-    if (!this.sanity.canWrite) return 'The CRM can read the website but has no write access yet.';
+  /** Why this server will not write the listing to the website, or null when it will. */
+  private writeAllowed(p: Property): SyncProblem | null {
+    if (env.SANITY_WRITES === 'off') return 'WRITES_OFF';
+    if (!this.sanity.canWrite) return 'READ_ONLY';
     if (env.SANITY_WRITES === 'test-only') {
       const crmDocs = [p.sanityIdEn, p.sanityIdEs].every((id) => !id || id.startsWith('crm-'));
-      if (!p.titleEn.startsWith(TEST_PREFIX) || !crmDocs) {
-        return `This server only writes test listings to the website (English title starting with “${TEST_PREFIX}”).`;
-      }
+      if (!p.titleEn.startsWith(TEST_PREFIX) || !crmDocs) return 'TEST_ONLY';
     }
     return null;
   }
@@ -565,16 +588,20 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     const p = await this.properties.findOneOrFail({ where: { id: propertyId } });
     const blocked = this.writeAllowed(p);
     if (blocked) {
-      await this.properties.update({ id: p.id }, { syncStatus: 'error', syncError: blocked });
+      // Not a fault: this server is set not to write this listing. Shown as a neutral note, not an error (audit B41).
+      await this.properties.update({ id: p.id }, { syncStatus: 'blocked', syncError: blocked });
       return { skipped: 'blocked', message: blocked };
     }
     await this.properties.update({ id: p.id }, { syncStatus: 'pending' });
     try {
       return await this.pushNow(p, mode, userId);
     } catch (e) {
-      const message = (e as any)?.response?.message ?? (e as Error).message;
-      await this.properties.update({ id: p.id }, { syncStatus: 'error', syncError: String(message).slice(0, 500) });
-      await this.audit.log({ userId, action: 'property.website_error', objectKey: 'property', recordId: p.id, summary: `${p.reference}: ${message}` });
+      const raw = String((e as any)?.response?.message ?? (e as Error).message);
+      const code = (e as any)?.response?.code;
+      // A code the app can explain, never a server path (audit B38).
+      const problem = code === 'PHOTO_MISSING' ? `PHOTO_MISSING:${(e as any).response.fileName ?? ''}` : `REJECTED:${raw.replace(/\/(tmp|var|home|usr)\/\S*/g, '').slice(0, 300)}`;
+      await this.properties.update({ id: p.id }, { syncStatus: 'error', syncError: problem.slice(0, 500) });
+      await this.audit.log({ userId, action: 'property.website_error', objectKey: 'property', recordId: p.id, summary: `${p.reference}: ${raw}` });
       throw e;
     }
   }
@@ -681,10 +708,12 @@ export class WebsiteSyncService implements OnApplicationBootstrap, OnModuleDestr
     const assetFor = new Map<string, string>();
     for (const img of pending) {
       const file = await this.files.findOne({ where: { id: img.fileId! } });
-      if (!file) throw new BadRequestException({ code: 'VALIDATION', message: 'A photo is missing; upload it again.' });
+      if (!file) throw new BadRequestException({ code: 'PHOTO_MISSING', fileName: '', message: 'A photo is missing; upload it again.' });
       let assetId = file.sanityAssetId;
       if (!assetId) {
-        const data = await readFile(join(env.STORAGE_DIR, file.path));
+        const data = await this.store.read(file.path).catch(() => {
+          throw new BadRequestException({ code: 'PHOTO_MISSING', fileName: file.fileName, message: `The photo ${file.fileName} is no longer stored; upload it again.` });
+        });
         assetId = (await this.sanity.uploadImage(data, file.fileName, file.mimeType))._id;
         await this.files.update({ id: file.id }, { sanityAssetId: assetId });
       }

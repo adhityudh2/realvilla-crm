@@ -9,7 +9,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
-import { Buyer, CalendarEvent, Deal, Owner, OwnerProperty, Property, RecordDocument, Role, Task, User } from './entities';
+import { Activity, Buyer, CalendarEvent, Deal, Notification, Owner, OwnerProperty, Property, RecordDocument, Role, Task, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
 import { MailService } from './modules/mail/mail.service';
 import { FakeSanity } from './modules/website/fake-sanity';
@@ -279,5 +279,42 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     const good = { ...s.body, commissions: { ...s.body.commissions, vatPercent: 21, vatLabel: 'IVA' } };
     const saved = await as('admin').put('/api/settings/agency', good).expect(200);
     expect(saved.body.commissions).toMatchObject({ vatPercent: 21, vatLabel: 'IVA' });
+  });
+
+  it('lets the listing agent on a colleague’s deal read it, record offers and read the buyer, but not change it', async () => {
+    const props = db.getRepository(Property);
+    const home = await props.save(props.create({ reference: 'RV0703', titleEs: 'Casa compartida', responsibleUserId: userId.agent, status: 'available', statusChangedAt: new Date(), municipality: 'adeje', propertyType: 'villa', price: 300_000 } as any) as any);
+    const carla = await db.getRepository(Buyer).save(
+      db.getRepository(Buyer).create({ firstName: 'Carla', lastName: 'Test', email: 'carla@example.com', stage: 'actively_searching', stageChangedAt: new Date(), responsibleUserId: userId.agent2, searchCriteria: emptySearchCriteria() }),
+    );
+    const created = await as('agent2').post('/api/deals', { buyerId: carla.id, propertyId: home.id, offerAmount: 280_000 }).expect(201);
+    const id = created.body.id;
+    // The listing agent (agent) takes part in agent2's deal.
+    const seen = await as('agent').get(`/api/deals/${id}`).expect(200);
+    expect(seen.body.fieldAccess.general).toBe('read');
+    expect(seen.body.can).toMatchObject({ edit: true, stage: false, offers: true });
+    const bad = await as('agent').patch(`/api/deals/${id}`, { sellingAgentId: userId.agent }).expect(403);
+    expect(bad.body.code).toBe('FIELD_FORBIDDEN');
+    await as('agent').patch(`/api/deals/${id}`, { stage: 'accepted' }).expect(403);
+    await as('agent').post(`/api/deals/${id}/offers`, { party: 'seller', amount: 295_000 }).expect(201);
+    const list = await as('agent').get('/api/deals').expect(200);
+    expect(list.body.items.find((x: any) => x.id === id).canChangeStage).toBe(false);
+    // The buyer link on the deal opens for the listing agent, read only.
+    const buyer = await as('agent').get(`/api/contacts/buyers/${carla.id}`).expect(200);
+    expect(buyer.body.visibility).toBe('full');
+    expect(buyer.body.email).toBe('carla@example.com');
+    expect(buyer.body.permissions.edit).toBe(false);
+    expect(buyer.body.shares).toEqual([]);
+    // When the agency lets participants change the general fields, the change is on the timeline and agent2 is told.
+    const s = await as('admin').get('/api/settings/agency').expect(200);
+    await as('admin').put('/api/settings/agency', { ...s.body, dealParticipantEdits: ['offer', 'general'] }).expect(200);
+    await as('agent').patch(`/api/deals/${id}`, { title: 'Casa compartida: Carla' }).expect(200);
+    const changes = await db.getRepository(Activity).find({ where: { objectKey: 'deal', recordId: id, type: 'updated' } as any });
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.userId).toBe(userId.agent);
+    expect((changes[0]!.meta as any).changes).toEqual([{ field: 'title', group: 'general', from: created.body.title, to: 'Casa compartida: Carla' }]);
+    const told = await db.getRepository(Notification).findBy({ userId: userId.agent2, type: 'deal_updated' });
+    expect(told).toHaveLength(1);
+    await as('admin').put('/api/settings/agency', s.body).expect(200);
   });
 });

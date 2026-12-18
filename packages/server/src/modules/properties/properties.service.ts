@@ -86,7 +86,7 @@ export interface ListQuery {
   operation?: string;
   minPrice?: number;
   maxPrice?: number;
-  website?: 'published' | 'not_published' | 'error';
+  website?: 'published' | 'not_published' | 'error' | 'unsent';
   sort?: 'updated' | 'reference' | 'price_asc' | 'price_desc';
   page?: number;
   pageSize?: number;
@@ -219,6 +219,7 @@ export class PropertiesService {
     if (q.website === 'published') qb.andWhere(`p.websiteState = 'published'`);
     if (q.website === 'not_published') qb.andWhere(`p.websiteState <> 'published'`);
     if (q.website === 'error') qb.andWhere(`p.syncStatus = 'error'`);
+    if (q.website === 'unsent') qb.andWhere(`p.syncStatus = 'unsent'`);
 
     switch (q.sort) {
       case 'reference':

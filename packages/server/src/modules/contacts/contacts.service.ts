@@ -27,6 +27,7 @@ import {
   fieldGroupAccess,
   fieldGroupAccessOnCreate,
   hasFlag,
+  isValidPhone,
   normalizeEmail,
   normalizePhone,
   recordVisibility,
@@ -49,6 +50,7 @@ import {
   PortalCollection,
   PortalLink,
   RecordShare,
+  CollaborationRequest,
   Role,
   User,
   WebsiteSubmission,
@@ -106,13 +108,25 @@ export interface ContactListQuery {
   pageSize?: number;
 }
 
+/** Lower case, no accents, single spaces: how names are compared. */
+const foldName = (v: unknown) =>
+  typeof v === 'string'
+    ? v
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ')
+    : '';
+
 export interface DuplicateMatch {
   objectKey: ContactObject;
   id: string;
   name: string | null;
   stage: string;
   responsibleUserId: string | null;
-  matchedOn: ('phone' | 'email')[];
+  /** name = same first and last name only: maybe the same person, maybe not. */
+  matchedOn: ('phone' | 'email' | 'name')[];
   /** The user can open this record. */
   canOpen: boolean;
   createdAt: Date;
@@ -163,12 +177,32 @@ export class ContactsService {
   }
 
   async ownership(object: ContactObject, r: ContactRecord): Promise<RecordOwnership> {
-    const shares = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: r.id } });
+    const [shares, viewers] = await Promise.all([this.teamShares(object, r.id), this.dealViewers(object, r.id)]);
+    const shared = new Set(shares.map((s) => s.userId));
     return {
       responsibleUserId: r.responsibleUserId,
-      shares: shares.map((s) => ({ userId: s.userId, access: s.access })),
+      // Agents working on a deal with this client may read the client, even when it is a colleague's.
+      shares: [...shares, ...viewers.filter((u) => u !== r.responsibleUserId && !shared.has(u)).map((userId) => ({ userId, access: 'view' as const }))],
       assignedUserIds: object === 'buyer' && (r as Buyer).advisorUserId ? [(r as Buyer).advisorUserId!] : [],
     };
+  }
+
+  /** The colleagues the record is explicitly shared with (what the Team tab shows and edits). */
+  private async teamShares(object: ContactObject, id: string) {
+    const rows = await this.db.getRepository(RecordShare).find({ where: { objectKey: object, recordId: id } });
+    return rows.map((s) => ({ userId: s.userId, access: s.access }));
+  }
+
+  /** Users on a deal with this buyer or owner: its agent, the buyer's agent and the listing agent. */
+  private async dealViewers(object: ContactObject, id: string): Promise<string[]> {
+    const col = object === 'buyer' ? 'buyer_id' : 'owner_id';
+    const rows: { u: string | null }[] = await this.db.query(
+      `SELECT d.responsible_user_id AS u FROM deal d WHERE d.${col} = $1
+       UNION SELECT d.selling_agent_id FROM deal d WHERE d.${col} = $1
+       UNION SELECT p.responsible_user_id FROM deal d JOIN property p ON p.id = d.property_id WHERE d.${col} = $1`,
+      [id],
+    );
+    return rows.map((x) => x.u).filter((u): u is string => !!u);
   }
 
   private groupAccess(ctx: AccessContext, object: ContactObject, groups: FieldGroup[], own: RecordOwnership) {
@@ -319,17 +353,29 @@ export class ContactsService {
     if (object === 'buyer' && out.searchCriteria !== undefined) out.searchCriteria = { ...emptySearchCriteria(), ...(out.searchCriteria ?? {}) };
     const full = visibility === 'full';
     const admin = isAdmin(ctx) || hasFlag(ctx, 'records.reassign');
+    const agency = await this.settings.getAgency();
+    const team = this.teamRights(ctx, object, r, own, agency);
+    const requests = this.db.getRepository(CollaborationRequest);
+    const pending = team.share
+      ? await requests.find({ where: { objectKey: object, recordId: id, status: 'pending' }, order: { createdAt: 'ASC' } })
+      : [];
+    const mine = full ? null : await requests.findOne({ where: { objectKey: object, recordId: id, requesterId: ctx.userId, status: 'pending' } });
     return {
       ...out,
       access,
-      shares: full ? own.shares ?? [] : [],
+      shares: full ? await this.teamShares(object, id) : [],
       permissions: {
         edit: canDo(ctx, object, 'edit', own),
         delete: canDo(ctx, object, 'delete', own),
         assign: canDo(ctx, object, 'assign', own) || hasFlag(ctx, 'records.reassign'),
+        share: team.share,
+        handOver: team.handOver,
+        requestCollaboration: !full && agency.collaborationRequests && r.responsibleUserId !== ctx.userId,
         merge: this.canMerge(ctx, object),
         resolveReview: admin,
       },
+      collaborationRequests: pending.map((p) => ({ id: p.id, requesterId: p.requesterId, message: p.message, createdAt: p.createdAt })),
+      myCollaborationRequest: mine ? { id: mine.id, createdAt: mine.createdAt } : null,
     };
   }
 
@@ -389,6 +435,49 @@ export class ContactsService {
     return out;
   }
 
+  /**
+   * Buyers and owners with the same first and last name (case and accents ignored). A weaker hint than a
+   * shared phone or email: two people can share a name, so it warns and never decides ownership by itself.
+   */
+  async findNameMatches(ctx: AccessContext | null, input: { firstName?: unknown; lastName?: unknown }, exclude?: { objectKey: ContactObject; id: string }): Promise<DuplicateMatch[]> {
+    const first = foldName(input.firstName);
+    const last = foldName(input.lastName);
+    if (!first || !last) return [];
+    const fold = (col: string) => `translate(lower(trim(${col})), 'áàâäéèêëíìîïóòôöúùûüñç', 'aaaaeeeeiiiioooouuuunc')`;
+    const out: DuplicateMatch[] = [];
+    for (const object of ['buyer', 'owner'] as ContactObject[]) {
+      const qb = this.repo(object)
+        .createQueryBuilder('c')
+        .where(`${fold('c.first_name')} = :first`, { first })
+        .andWhere(`${fold('c.last_name')} = :last`, { last });
+      if (exclude?.objectKey === object) qb.andWhere('c.id <> :ex', { ex: exclude.id });
+      const rows = await qb.orderBy('c.created_at', 'ASC').take(10).getMany();
+      for (const r of rows) {
+        let canOpen = true;
+        let name: string | null = displayName(r);
+        if (ctx) {
+          const vis = recordVisibility(ctx, object, await this.ownership(object, r));
+          canOpen = vis !== 'none';
+          if (vis === 'none') name = null;
+        }
+        out.push({ objectKey: object, id: r.id, name, stage: r.stage, responsibleUserId: r.responsibleUserId, matchedOn: ['name'], canOpen, createdAt: r.createdAt });
+      }
+    }
+    return out;
+  }
+
+  /** Phone or email matches first, then same-name matches that are not already among them. */
+  async findPossibleDuplicates(ctx: AccessContext | null, input: Record<string, unknown>, exclude?: { objectKey: ContactObject; id: string }) {
+    const strong = await this.findDuplicates(ctx, input, exclude);
+    const named = await this.findNameMatches(ctx, input, exclude);
+    for (const n of named) {
+      const hit = strong.find((m) => m.objectKey === n.objectKey && m.id === n.id);
+      if (hit) hit.matchedOn.push('name');
+      else strong.push(n);
+    }
+    return strong;
+  }
+
   // ---------- writing ----------
 
   async validate(object: ContactObject, input: ContactInput, fields: FieldMetadata[]) {
@@ -410,6 +499,9 @@ export class ContactsService {
         if (!Array.isArray(value) || value.some((v) => !allowed.has(String(v)))) {
           throw new BadRequestException({ code: 'VALIDATION', message: `Invalid choices for ${f.labelEn}.`, field: f.name });
         }
+      }
+      if (f.type === 'PHONE' && !isValidPhone(String(value))) {
+        throw new BadRequestException({ code: 'INVALID_PHONE', message: `“${value}” is not a phone number. Use digits, with the country code if it is not Spanish.`, field: f.name });
       }
       if (f.type === 'EMAIL' && !normalizeEmail(String(value))) {
         throw new BadRequestException({ code: 'VALIDATION', message: `“${value}” is not a valid email address.`, field: f.name });
@@ -523,8 +615,10 @@ export class ContactsService {
     }
 
     // Duplicate check and the lead ownership rule (brief: "Duplicates and lead ownership").
-    const matches = await this.findDuplicates(ctx, input);
-    const sameObjectOthers = matches.filter((m) => m.objectKey === object && m.responsibleUserId && m.responsibleUserId !== responsibleUserId);
+    const matches = await this.findPossibleDuplicates(ctx, input as Record<string, unknown>);
+    // Ownership rules follow a shared phone or email; a shared name alone only warns.
+    const strong = matches.filter((m) => m.matchedOn.some((x) => x !== 'name'));
+    const sameObjectOthers = strong.filter((m) => m.objectKey === object && m.responsibleUserId && m.responsibleUserId !== responsibleUserId);
     const agency = await this.settings.getAgency();
     let review = false;
     if (sameObjectOthers.length) {
@@ -542,7 +636,16 @@ export class ContactsService {
       if (agency.duplicateOwnership === 'admin_decides' && !override) review = true;
     }
     if (matches.length && !opts.allowDuplicate) {
-      throw new ConflictException({ code: 'DUPLICATE', message: 'Someone with this phone or email is already in the CRM.', matches });
+      throw new ConflictException({
+        code: 'DUPLICATE',
+        message: strong.length ? 'Someone with this phone or email is already in the CRM.' : 'Someone with this name is already in the CRM.',
+        matches,
+      });
+    }
+    // Added anyway while a colleague has a client with the same name: list it under "Registered twice" so a
+    // manager can check whether it is the same person.
+    if (!review && matches.some((m) => m.objectKey === object && m.matchedOn.includes('name') && m.responsibleUserId && m.responsibleUserId !== responsibleUserId)) {
+      review = true;
     }
 
     const stages = await this.stages(object);
@@ -627,19 +730,41 @@ export class ContactsService {
     return { record: saved, changed: Object.keys(changed.after), duplicates };
   }
 
+  /**
+   * Who may change the team on a record. Managers do it through the assign permission; the client's own
+   * agent may share it and hand it on when the agency allows it (Settings > Agency).
+   */
+  teamRights(ctx: AccessContext, object: ContactObject, r: ContactRecord, own: RecordOwnership, agency: { agentsShareOwnClients: boolean }) {
+    const manage = canDo(ctx, object, 'assign', own) || hasFlag(ctx, 'records.reassign');
+    const isOwner = !!r.responsibleUserId && r.responsibleUserId === ctx.userId && canDo(ctx, object, 'edit', own);
+    return { share: manage || (isOwner && agency.agentsShareOwnClients), handOver: manage || (isOwner && agency.agentsShareOwnClients) };
+  }
+
   async reassign(object: ContactObject, auth: AuthState, id: string, userId: string, meta: RequestMeta) {
     const ctx = auth.access;
     const r = await this.findOrFail(object, id);
     const own = await this.ownership(object, r);
-    if (!canDo(ctx, object, 'assign', own) && !hasFlag(ctx, 'records.reassign')) {
+    if (!this.teamRights(ctx, object, r, own, await this.settings.getAgency()).handOver) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot reassign this record.' });
     }
     await this.activeUser(userId);
     const before = r.responsibleUserId;
     if (before === userId) return r;
     r.responsibleUserId = userId;
+    // An agent handing on their own client stays on it as a collaborator, so the history and notes they wrote stay theirs to see.
+    const keepAsCollaborator = before === ctx.userId && !canDo(ctx, object, 'assign', own) && !hasFlag(ctx, 'records.reassign');
     await this.db.transaction(async (tx) => {
       await this.repo(object, tx).save(r);
+      await tx.getRepository(RecordShare).delete({ objectKey: object, recordId: id, userId });
+      if (keepAsCollaborator) {
+        await tx
+          .getRepository(RecordShare)
+          .createQueryBuilder()
+          .insert()
+          .values({ objectKey: object, recordId: id, userId: ctx.userId, access: 'edit', createdById: ctx.userId })
+          .orUpdate(['access'], ['object_key', 'record_id', 'user_id'])
+          .execute();
+      }
       await this.addActivity(tx, object, id, 'assigned', ctx.userId, '', { from: before, to: userId });
     });
     await this.audit.log({ userId: ctx.userId, action: `${object}.reassigned`, objectKey: object, recordId: id, summary: displayName(r), before: { responsibleUserId: before }, after: { responsibleUserId: userId }, meta });
@@ -653,44 +778,121 @@ export class ContactsService {
     const ctx = auth.access;
     const r = await this.findOrFail(object, id);
     const own = await this.ownership(object, r);
-    if (!canDo(ctx, object, 'assign', own) && !canDo(ctx, object, 'edit', own) && !hasFlag(ctx, 'records.reassign')) {
+    if (!this.teamRights(ctx, object, r, own, await this.settings.getAgency()).share) {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot change who works on this record.' });
     }
     const unique = [...new Map(input.filter((s) => s.userId !== r.responsibleUserId).map((s) => [s.userId, s])).values()];
+    const previous = await this.teamShares(object, id);
     for (const s of unique) await this.activeUser(s.userId);
     await this.db.transaction(async (tx) => {
       const repo = tx.getRepository(RecordShare);
       await repo.delete({ objectKey: object, recordId: id });
       if (unique.length) await repo.insert(unique.map((s) => ({ objectKey: object, recordId: id, userId: s.userId, access: s.access, createdById: ctx.userId })));
     });
-    await this.audit.log({ userId: ctx.userId, action: `${object}.team_changed`, objectKey: object, recordId: id, summary: displayName(r), before: own.shares, after: unique, meta });
+    await this.audit.log({ userId: ctx.userId, action: `${object}.team_changed`, objectKey: object, recordId: id, summary: displayName(r), before: previous, after: unique, meta });
+    const added = unique.filter((s) => s.userId !== ctx.userId && !previous.some((o) => o.userId === s.userId));
+    if (added.length) {
+      await this.notifications.notify(
+        added.map((s) => s.userId),
+        { type: 'record_shared', title: { en: `${displayName(r)} was shared with you`, es: `Te han compartido ${displayName(r)}` }, objectKey: object, recordId: id },
+      );
+    }
     return unique;
   }
 
-  /** "Shared ownership" rule: the agent joins an existing client as a collaborator. */
-  async joinAsCollaborator(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta) {
+  /**
+   * A colleague asks to work on a client. With the "shared" duplicate rule they join at once; otherwise the
+   * request waits for the client's agent (or a manager when nobody looks after the client) to answer.
+   */
+  async joinAsCollaborator(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta, message = '') {
+    const ctx = auth.access;
     const agency = await this.settings.getAgency();
-    if (agency.duplicateOwnership !== 'shared') throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Clients are not shared between agents in this agency.' });
-    if (!canDoAny(auth.access, object, 'create')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot add these records.' });
     const r = await this.findOrFail(object, id);
-    if (r.responsibleUserId === auth.user.id) return r;
-    await this.db
-      .getRepository(RecordShare)
-      .createQueryBuilder()
-      .insert()
-      .values({ objectKey: object, recordId: id, userId: auth.user.id, access: 'edit', createdById: auth.user.id })
-      .orIgnore()
-      .execute();
-    await this.audit.log({ userId: auth.user.id, action: `${object}.collaborator_joined`, objectKey: object, recordId: id, summary: displayName(r), meta });
-    if (r.responsibleUserId) {
-      await this.notifications.notify([r.responsibleUserId], {
-        type: 'collaborator_joined',
-        title: { en: `${auth.user.firstName} also works with ${displayName(r)}`, es: `${auth.user.firstName} también trabaja con ${displayName(r)}` },
-        objectKey: object,
-        recordId: id,
-      });
+    if (r.responsibleUserId === auth.user.id) return { status: 'member' as const };
+    const own = await this.ownership(object, r);
+    if (recordVisibility(ctx, object, own) === 'full') return { status: 'member' as const };
+    if (agency.duplicateOwnership === 'shared' && canDoAny(ctx, object, 'create')) {
+      await this.db
+        .getRepository(RecordShare)
+        .createQueryBuilder()
+        .insert()
+        .values({ objectKey: object, recordId: id, userId: auth.user.id, access: 'edit', createdById: auth.user.id })
+        .orIgnore()
+        .execute();
+      await this.audit.log({ userId: auth.user.id, action: `${object}.collaborator_joined`, objectKey: object, recordId: id, summary: displayName(r), meta });
+      if (r.responsibleUserId) {
+        await this.notifications.notify([r.responsibleUserId], {
+          type: 'collaborator_joined',
+          title: { en: `${auth.user.firstName} also works with ${displayName(r)}`, es: `${auth.user.firstName} también trabaja con ${displayName(r)}` },
+          objectKey: object,
+          recordId: id,
+        });
+      }
+      return { status: 'member' as const };
     }
-    return r;
+    if (!agency.collaborationRequests) {
+      throw new ForbiddenException({ code: 'COLLABORATION_OFF', message: 'This agency does not take collaboration requests. Ask a manager.' });
+    }
+    if (!canDoAny(ctx, object, 'view') && !canDoAny(ctx, object, 'create')) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot work with these records.' });
+    }
+    const repo = this.db.getRepository(CollaborationRequest);
+    const existing = await repo.findOne({ where: { objectKey: object, recordId: id, requesterId: auth.user.id, status: 'pending' } });
+    if (existing) return { status: 'pending' as const, requestId: existing.id };
+    const saved = await repo.save(repo.create({ objectKey: object, recordId: id, requesterId: auth.user.id, message: message.slice(0, 500) }));
+    await this.audit.log({ userId: auth.user.id, action: `${object}.collaboration_requested`, objectKey: object, recordId: id, summary: displayName(r), meta });
+    const deciders = r.responsibleUserId
+      ? [r.responsibleUserId]
+      : await this.notifications.usersWithRoles(['manager', SUPER_ADMIN_ROLE_KEY]);
+    const who = `${auth.user.firstName} ${auth.user.lastName ?? ''}`.trim();
+    await this.notifications.notify(deciders, {
+      type: 'collaboration_requested',
+      title: { en: `${who} asks to work with ${displayName(r)}`, es: `${who} pide colaborar con ${displayName(r)}` },
+      body: { en: 'Open the Team tab to accept or decline.', es: 'Abre la pestaña Equipo para aceptar o rechazar.' },
+      objectKey: object,
+      recordId: id,
+    });
+    return { status: 'pending' as const, requestId: saved.id };
+  }
+
+  /** The client's agent or a manager accepts (with view or edit access) or declines a request. */
+  async decideCollaboration(object: ContactObject, auth: AuthState, id: string, requestId: string, approve: boolean, access: 'view' | 'edit', meta: RequestMeta) {
+    const ctx = auth.access;
+    const repo = this.db.getRepository(CollaborationRequest);
+    const req = await repo.findOne({ where: { id: requestId, objectKey: object, recordId: id } });
+    if (!req) throw new NotFoundException({ code: 'NOT_FOUND', message: 'This request no longer exists.' });
+    if (req.status !== 'pending') throw new ConflictException({ code: 'ALREADY_DECIDED', message: 'Someone has already answered this request.' });
+    const r = await this.findOrFail(object, id);
+    const own = await this.ownership(object, r);
+    if (!this.teamRights(ctx, object, r, own, await this.settings.getAgency()).share) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Only the client’s agent or a manager can answer.' });
+    }
+    await this.db.transaction(async (tx) => {
+      await tx.getRepository(CollaborationRequest).update(req.id, { status: approve ? 'approved' : 'declined', access: approve ? access : null, decidedById: ctx.userId, decidedAt: new Date() });
+      if (approve) {
+        await tx
+          .getRepository(RecordShare)
+          .createQueryBuilder()
+          .insert()
+          .values({ objectKey: object, recordId: id, userId: req.requesterId, access, createdById: ctx.userId })
+          .orUpdate(['access'], ['object_key', 'record_id', 'user_id'])
+          .execute();
+        await this.addActivity(tx, object, id, 'shared', ctx.userId, '', { userId: req.requesterId, access });
+      }
+    });
+    await this.audit.log({
+      userId: ctx.userId,
+      action: `${object}.collaboration_${approve ? 'approved' : 'declined'}`,
+      objectKey: object,
+      recordId: id,
+      summary: displayName(r),
+      after: { requesterId: req.requesterId, access: approve ? access : null },
+      meta,
+    });
+    await this.notifications.notify([req.requesterId], approve
+      ? { type: 'collaboration_approved', title: { en: `You can now work with ${displayName(r)}`, es: `Ya puedes colaborar con ${displayName(r)}` }, objectKey: object, recordId: id }
+      : { type: 'collaboration_declined', title: { en: `Your request for ${displayName(r)} was declined`, es: `Han rechazado tu petición para ${displayName(r)}` }, objectKey: object, recordId: id });
+    return { status: approve ? 'approved' : 'declined' };
   }
 
   async setAdvisor(auth: AuthState, id: string, userId: string | null, meta: RequestMeta) {
