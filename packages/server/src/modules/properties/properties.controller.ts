@@ -1,3 +1,4 @@
+import { MatchingService } from '../matching/matching.service';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { WEBSITE_PLACEMENT } from '@realvilla/shared';
 import { z } from 'zod';
@@ -116,13 +117,14 @@ const listSchema = z.object({
   pageSize: z.coerce.number().int().optional(),
 });
 
-const reassignSchema = z.object({ userId: z.string().uuid() });
+const reassignSchema = z.object({ userId: z.string().uuid(), confirmDifferent: z.boolean().optional() });
 const sharesSchema = z.object({ shares: z.array(z.object({ userId: z.string().uuid(), access: z.enum(['view', 'edit']) })).max(30) });
 
 @Controller('properties')
 export class PropertiesController {
   constructor(
     private readonly properties: PropertiesService,
+    private readonly matching: MatchingService,
     private readonly website: WebsiteSyncService,
   ) {}
 
@@ -132,8 +134,10 @@ export class PropertiesController {
   }
 
   @Post()
-  async create(@Auth() auth: AuthState, @Body(new ZodPipe(propertySchema)) body: PropertyInput, @Meta() meta: RequestMeta) {
-    const p = await this.properties.create(auth, body, meta);
+  async create(@Auth() auth: AuthState, @Body(new ZodPipe(propertySchema.extend({ ownerId: z.string().uuid().optional() }))) body: PropertyInput & { ownerId?: string }, @Meta() meta: RequestMeta) {
+    const { ownerId, ...input } = body;
+    const p = await this.properties.create(auth, input, meta, ownerId);
+    if (p.status === 'available') await this.matching.propertyStatusChanged(p.id);
     // A new listing created straight into a public status goes to the website.
     if (WEBSITE_PLACEMENT[p.status]?.mode === 'publish') await this.website.sendAfterSave(p.id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
     return this.properties.get(auth, p.id);
@@ -170,6 +174,7 @@ export class PropertiesController {
 
   private async saveAndSync(auth: AuthState, id: string, body: PropertyInput, meta: RequestMeta, restoredFrom?: string) {
     const { property, changed } = await this.properties.update(auth, id, body, meta, restoredFrom);
+    if (changed.includes('status')) await this.matching.propertyStatusChanged(id);
     // Listings already on the website follow every change: live for roles that publish, as a draft otherwise.
     const onWebsite = property.websiteState !== 'none' || WEBSITE_PLACEMENT[property.status]?.mode === 'publish';
     if (changed.length && onWebsite && canSendForReview(auth)) {
@@ -184,7 +189,7 @@ export class PropertiesController {
   @Post(':id/reassign')
   @HttpCode(200)
   async reassign(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(reassignSchema)) body: z.infer<typeof reassignSchema>, @Meta() meta: RequestMeta) {
-    await this.properties.reassign(auth, id, body.userId, meta);
+    await this.properties.reassign(auth, id, body.userId, meta, body.confirmDifferent);
     return this.properties.get(auth, id);
   }
 
@@ -212,8 +217,10 @@ export class PropertiesController {
   async publish(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Meta() meta: RequestMeta) {
     if (!canPublishLive(auth)) throw new ForbiddenException({ code: 'PUBLISH_FORBIDDEN', message: 'Your role sends listings for review instead.' });
     const p = await this.properties.findOrFail(id);
-    if (WEBSITE_PLACEMENT[p.status]?.mode !== 'publish') await this.properties.update(auth, id, { status: 'available' }, meta);
-    else await this.ensureCanEdit(auth, id);
+    if (WEBSITE_PLACEMENT[p.status]?.mode !== 'publish') {
+      await this.properties.update(auth, id, { status: 'available' }, meta);
+      await this.matching.propertyStatusChanged(id);
+    } else await this.ensureCanEdit(auth, id);
     await this.website.pushQuietly(id, 'live', auth.user.id);
     return this.properties.get(auth, id);
   }
@@ -235,7 +242,8 @@ export class PropertiesController {
   @HttpCode(200)
   async unpublish(@Auth() auth: AuthState, @Param('id', ParseUUIDPipe) id: string, @Meta() meta: RequestMeta) {
     if (!canPublishLive(auth)) throw new ForbiddenException({ code: 'PUBLISH_FORBIDDEN', message: 'Your role cannot take listings off the website.' });
-    await this.properties.update(auth, id, { status: 'withdrawn' }, meta);
+    const { changed } = await this.properties.update(auth, id, { status: 'withdrawn' }, meta);
+    if (changed.includes('status')) await this.matching.propertyStatusChanged(id);
     await this.website.pushQuietly(id, 'live', auth.user.id);
     return this.properties.get(auth, id);
   }

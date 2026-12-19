@@ -1,3 +1,4 @@
+import { MatchingService } from '../matching/matching.service';
 import { requireOwnerProperty } from '../contacts/owner-property';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -33,6 +34,7 @@ import {
   FieldMetadata,
   Owner,
   OwnerProperty,
+  RecordShare,
   PipelineStage,
   Property,
   Task,
@@ -113,6 +115,7 @@ export class DealsService {
   constructor(
     @InjectDataSource() private readonly db: DataSource,
     private readonly access: DealAccessService,
+    private readonly matching: MatchingService,
     private readonly contacts: ContactsService,
     private readonly tasks: TasksService,
     private readonly settings: SettingsService,
@@ -232,19 +235,22 @@ export class DealsService {
   private async parties(rows: Deal[]) {
     const ids = (pick: (d: Deal) => string | null) => [...new Set(rows.map(pick).filter((x): x is string => !!x))];
     const [buyers, owners, props, users] = await Promise.all([
-      ids((d) => d.buyerId).length ? this.db.getRepository(Buyer).find({ where: { id: In(ids((d) => d.buyerId)) }, select: { id: true, firstName: true, lastName: true } }) : [],
-      ids((d) => d.ownerId).length ? this.db.getRepository(Owner).find({ where: { id: In(ids((d) => d.ownerId)) }, select: { id: true, firstName: true, lastName: true } }) : [],
+      ids((d) => d.buyerId).length ? this.db.getRepository(Buyer).find({ where: { id: In(ids((d) => d.buyerId)) }, select: { id: true, firstName: true, lastName: true, responsibleUserId: true, advisorUserId: true } }) : [],
+      ids((d) => d.ownerId).length ? this.db.getRepository(Owner).find({ where: { id: In(ids((d) => d.ownerId)) }, select: { id: true, firstName: true, lastName: true, responsibleUserId: true } }) : [],
       ids((d) => d.propertyId).length
         ? this.db.getRepository(Property).find({ where: { id: In(ids((d) => d.propertyId)) }, select: { id: true, reference: true, titleEs: true, titleEn: true, price: true, status: true, responsibleUserId: true } })
         : [],
       this.db.getRepository(User).find({ select: { id: true, firstName: true, lastName: true } }),
     ]);
+    const buyerById = new Map(buyers.map((b) => [b.id, b]));
+    const ownerAgents = new Map(owners.map((o) => [o.id, o.responsibleUserId]));
     const b = new Map(buyers.map((x) => [x.id, displayName(x)]));
     const o = new Map(owners.map((x) => [x.id, displayName(x)]));
     const p = new Map(props.map((x) => [x.id, x]));
     const u = new Map(users.map((x) => [x.id, displayName(x)]));
     return (d: Deal) => {
       const prop = p.get(d.propertyId);
+      const advisorId = buyerById.get(d.buyerId)?.advisorUserId ?? null;
       return {
         buyerName: b.get(d.buyerId) ?? '',
         ownerName: d.ownerId ? (o.get(d.ownerId) ?? '') : '',
@@ -252,6 +258,10 @@ export class DealsService {
         responsibleName: d.responsibleUserId ? (u.get(d.responsibleUserId) ?? '') : '',
         sellingAgentName: d.sellingAgentId ? (u.get(d.sellingAgentId) ?? '') : '',
         listingAgentId: prop?.responsibleUserId ?? null,
+        ownerAgentId: d.ownerId ? ownerAgents.get(d.ownerId) ?? null : null,
+        buyerAgentId: buyerById.get(d.buyerId)?.responsibleUserId ?? null,
+        advisorId,
+        advisorName: advisorId ? u.get(advisorId) : undefined,
         listingAgentName: prop?.responsibleUserId ? (u.get(prop.responsibleUserId) ?? '') : '',
       };
     };
@@ -281,6 +291,8 @@ export class DealsService {
     return {
       ...this.shape(ctx, d, access, customGroupOf),
       ...(await this.parties([d]))(d),
+      collaborators: (await this.db.getRepository(RecordShare).findBy({ objectKey: 'deal', recordId: id })).map((r) => r.userId),
+      canManageTeam: canDo(ctx, 'deal', 'assign', own) && !auth.role.isExternal,
       offers,
       checklist,
       can: {
@@ -308,7 +320,7 @@ export class DealsService {
     const splits: CommissionSplit[] = (template?.lines ?? []).map((l) => ({
       role: l.role,
       percent: l.percent,
-      userId: l.role === 'listing' ? listingAgentId : l.role === 'selling' ? (sellingAgentId ?? listingAgentId) : null,
+      userId: l.role === 'listing' ? listingAgentId : l.role === 'owner' ? owner?.responsibleUserId ?? null : l.role === 'selling' ? (sellingAgentId ?? listingAgentId) : null,
     }));
     return {
       sellerFeeType,
@@ -374,6 +386,15 @@ export class DealsService {
     return { deal, moved };
   }
 
+  private async checkAgents(ids: (string | null | undefined)[]) {
+    const selected = [...new Set(ids.filter((id): id is string => !!id))];
+    if (!selected.length) return;
+    const users = await this.db.getRepository(User).find({ where: { id: In(selected), status: 'active' }, relations: { role: true } });
+    if (users.length !== selected.length || users.some((u) => u.role.isExternal || !['assigned', 'all'].includes(u.role.objects.deal?.view ?? 'none'))) {
+      throw new BadRequestException({ code: 'VALIDATION', message: 'Choose active colleagues with deal access.' });
+    }
+  }
+
   async create(auth: AuthState, input: NewDealInput, meta: RequestMeta) {
     const ctx = auth.access;
     if (!canDoAny(ctx, 'deal', 'create')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot start deals.' });
@@ -381,15 +402,22 @@ export class DealsService {
     await this.contacts.authorize('buyer', auth, input.buyerId, 'view');
     const property = await this.db.getRepository(Property).findOne({ where: { id: input.propertyId } });
     if (!property) throw new BadRequestException({ code: 'VALIDATION', message: 'Choose a property.' });
+    const shares = await this.db.getRepository(RecordShare).findBy({ objectKey: 'property', recordId: property.id });
+    if (!canDo(ctx, 'property', 'view', { responsibleUserId: property.responsibleUserId, shares })) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Property access required.' });
     if (input.ownerId) await this.contacts.authorize('owner', auth, input.ownerId, 'view');
     if (!(Number(input.offerAmount) > 0)) throw new BadRequestException({ code: 'REQUIRED_FIELDS', message: 'Give the offer amount.', fields: ['offerAmount'] });
     const { groups } = await this.groups();
     const offerGroup = groups.find((g) => g.key === 'offer');
     if (offerGroup && fieldGroupAccessOnCreate(ctx, 'deal', offerGroup) !== 'edit') throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot record offers.' });
     let responsibleUserId = input.responsibleUserId ?? null;
-    if (responsibleUserId && responsibleUserId !== auth.user.id && scopeOf(ctx, 'deal', 'assign') === 'none') responsibleUserId = auth.user.id;
-    // An agent who starts a deal is responsible for it unless the listing agent is.
-    if (!responsibleUserId && scopeOf(ctx, 'deal', 'assign') === 'none') responsibleUserId = auth.user.id;
+    if (scopeOf(ctx, 'deal', 'assign') === 'none' || auth.role.isExternal) {
+      if (input.sellingAgentId || (responsibleUserId && responsibleUserId !== auth.user.id)) {
+        throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot assign deal agents.' });
+      }
+      responsibleUserId = auth.user.id;
+    } else {
+      await this.checkAgents([responsibleUserId, input.sellingAgentId as string | undefined]);
+    }
     const { deal, moved } = await this.db.transaction((tx) =>
       this.insert(
         tx,
@@ -409,8 +437,52 @@ export class DealsService {
       ),
     );
     await this.afterChange(auth, deal, moved);
+    await this.notifyTeam(deal, auth.user.id);
     await this.audit.log({ userId: auth.user.id, action: 'deal.created', objectKey: 'deal', recordId: deal.id, summary: deal.title, after: deal, meta });
     return this.get(auth, deal.id);
+  }
+
+  private async teamIds(deal: Deal) {
+    const own = await this.access.ownership(deal);
+    const ids = [own.responsibleUserId, ...(own.assignedUserIds ?? []), ...(own.shares ?? []).map((s) => s.userId)].filter((id): id is string => !!id);
+    if (!ids.length) return [];
+    const [people, agency] = await Promise.all([
+      this.db.getRepository(User).find({ where: { id: In(ids), status: 'active' }, relations: { role: true } }),
+      this.settings.getAgency(),
+    ]);
+    return people.filter((u) => canDo({
+      userId: u.id, role: u.role, agencyVisibility: agency.colleagueVisibility,
+    }, 'deal', 'view', own)).map((u) => u.id);
+  }
+
+  private async notifyTeam(deal: Deal, actorId: string | null) {
+    const stage = (await this.stages()).find((s) => s.key === deal.stage);
+    const property = await this.db.getRepository(Property).findOneBy({ id: deal.propertyId });
+    const ref = property?.reference ?? '';
+    await this.notifications.notify((await this.teamIds(deal)).filter((id) => id !== actorId), {
+      type: 'deal_stage', objectKey: 'deal', recordId: deal.id,
+      title: { en: ref + ' · ' + (stage?.labelEn ?? deal.stage), es: ref + ' · ' + (stage?.labelEs ?? deal.stage) },
+    });
+  }
+
+  async setCollaborators(auth: AuthState, id: string, ids: string[], meta: RequestMeta) {
+    const { own } = await this.access.authorize(auth, id, 'view');
+    if (auth.role.isExternal || !canDo(auth.access, 'deal', 'assign', own)) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot manage this team.' });
+    const next = [...new Set(ids)];
+    await this.checkAgents(next);
+    const before = await this.db.transaction(async (tx) => {
+      await tx.getRepository(Deal).findOneOrFail({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      const repo = tx.getRepository(RecordShare);
+      const previous = await repo.findBy({ objectKey: 'deal', recordId: id });
+      for (const s of previous) if (!next.includes(s.userId)) await repo.delete(s.id);
+      for (const userId of next) if (!previous.some((s) => s.userId === userId)) {
+        await repo.insert({ objectKey: 'deal', recordId: id, userId, access: 'view', createdById: auth.user.id });
+      }
+      return previous.map((s) => s.userId);
+    });
+    await this.audit.log({ userId: auth.user.id, action: 'deal.team_changed', objectKey: 'deal', recordId: id, before: { collaborators: before }, after: { collaborators: next }, meta });
+    await this.notifications.notify(next.filter((u) => !before.includes(u)), { type: 'record_shared', title: { en: 'A deal was shared with you', es: 'Han compartido una operación contigo' }, objectKey: 'deal', recordId: id });
+    return this.get(auth, id);
   }
 
   /** After a deal changes: deadline tasks, the notary appointment and the website for moved properties. */
@@ -420,9 +492,11 @@ export class DealsService {
     } catch (e) {
       this.log.warn(`Deadlines for deal ${deal.id}: ${(e as Error).message}`);
     }
+    if (!auth) await this.notifyTeam(deal, null);
     for (const id of movedProperties) {
       const p = await this.db.getRepository(Property).findOne({ where: { id } });
       if (!p) continue;
+      await this.matching.propertyStatusChanged(id, await this.teamIds(deal));
       const onWebsite = p.websiteState !== 'none' || WEBSITE_PLACEMENT[p.status]?.mode === 'publish';
       // Same rule as editing the property: live for roles that publish, for review otherwise.
       if (onWebsite && auth && canSendForReview(auth)) await this.website.sendAfterSave(id, canPublishLive(auth) ? 'live' : 'review', auth.user.id);
@@ -446,9 +520,11 @@ export class DealsService {
       if (!g || access[g] !== 'edit') blocked.push(k);
     }
     if (blocked.length) throw new ForbiddenException({ code: 'FIELD_FORBIDDEN', message: 'Your role cannot change some of these fields.', fields: blocked });
-    if (input.responsibleUserId !== undefined && input.responsibleUserId !== d.responsibleUserId && !canDo(ctx, 'deal', 'assign', own)) {
-      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot give the deal to someone else.' });
+    const changedAgents = (['responsibleUserId', 'sellingAgentId'] as const).filter((key) => input[key] !== undefined && input[key] !== d[key]);
+    if (changedAgents.length && (auth.role.isExternal || !canDo(ctx, 'deal', 'assign', own))) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot assign deal agents.' });
     }
+    await this.checkAgents(changedAgents.map((key) => input[key] as string | null));
     if (input.splits) {
       const problem = splitProblem(input.splits);
       if (problem) throw new BadRequestException({ code: 'VALIDATION', message: problem, fields: ['splits'] });
@@ -496,15 +572,7 @@ export class DealsService {
     }
     await this.afterChange(auth, result.saved, result.moved);
     await this.audit.log({ userId: auth.user.id, action: result.changing ? 'deal.stage_changed' : 'deal.updated', objectKey: 'deal', recordId: id, summary: result.changing ? `${before.stage} → ${d.stage}` : '', before, after: result.saved, meta });
-    if (result.changing && d.responsibleUserId && d.responsibleUserId !== auth.user.id) {
-      const stage = stages.find((s) => s.key === d.stage);
-      await this.notifications.notify([d.responsibleUserId], {
-        type: 'deal_stage',
-        title: { en: `${d.title}: ${stage?.labelEn ?? d.stage}`, es: `${d.title}: ${stage?.labelEs ?? d.stage}` },
-        objectKey: 'deal',
-        recordId: d.id,
-      });
-    }
+    if (result.changing) await this.notifyTeam(result.saved, auth.user.id);
     return this.get(auth, id);
   }
 
@@ -751,7 +819,9 @@ export class DealsService {
       await this.contacts.addActivity(tx, 'deal', id, 'offer', auth.user.id, `${input.party === 'buyer' ? 'Comprador' : 'Vendedor'}: ${formatEur(input.amount)}`, { party: input.party, amount: input.amount });
     });
     await this.audit.log({ userId: auth.user.id, action: 'deal.offer_added', objectKey: 'deal', recordId: id, summary: `${input.party} ${input.amount}`, meta });
-    await this.afterChange(auth, await this.access.findOrFail(id), []);
+    const saved = await this.access.findOrFail(id);
+    await this.afterChange(auth, saved, []);
+    if (saved.stage !== d.stage) await this.notifyTeam(saved, auth.user.id);
     return this.get(auth, id);
   }
 
@@ -795,9 +865,13 @@ export class DealsService {
   }
 
   async timeline(auth: AuthState, id: string) {
-    await this.access.authorize(auth, id, 'view');
+    const { own } = await this.access.authorize(auth, id, 'view');
+    const { access } = await this.groupAccessFor(auth.access, (await this.groups()).groups, own);
     return this.db.query(`SELECT * FROM activity WHERE object_key = 'deal' AND record_id = $1 ORDER BY occurred_at DESC LIMIT 300`, [id]).then((rows: any[]) =>
-      rows.map((r) => ({ id: r.id, objectKey: r.object_key, recordId: r.record_id, type: r.type, occurredAt: r.occurred_at, userId: r.user_id, body: r.body, meta: r.meta })),
+      rows.filter((r) => r.type !== 'offer' || access.offer !== 'none').map((r) => {
+        const meta = r.meta?.changes ? { ...r.meta, changes: r.meta.changes.filter((c: { group: string }) => access[c.group] !== 'none') } : r.meta;
+        return { id: r.id, objectKey: r.object_key, recordId: r.record_id, type: r.type, occurredAt: r.occurred_at, userId: r.user_id, body: r.body, meta };
+      }),
     );
   }
 

@@ -11,6 +11,7 @@ import { PropertiesService } from '../properties/properties.service';
 export interface LinkLabel {
   id: string;
   name: string;
+  responsibleUserId?: string | null;
   /** Property reference, when it is a property. */
   reference?: string;
 }
@@ -43,18 +44,18 @@ export class WorkLinksService {
   async labels(ids: { buyer?: string[]; owner?: string[]; property?: string[]; deal?: string[] }) {
     const uniq = (a?: string[]) => [...new Set((a ?? []).filter(Boolean))];
     const [buyers, owners, props, deals] = await Promise.all([
-      uniq(ids.buyer).length ? this.db.getRepository(Buyer).find({ where: { id: In(uniq(ids.buyer)) }, select: { id: true, firstName: true, lastName: true } }) : [],
-      uniq(ids.owner).length ? this.db.getRepository(Owner).find({ where: { id: In(uniq(ids.owner)) }, select: { id: true, firstName: true, lastName: true } }) : [],
+      uniq(ids.buyer).length ? this.db.getRepository(Buyer).find({ where: { id: In(uniq(ids.buyer)) }, select: { id: true, firstName: true, lastName: true, responsibleUserId: true } }) : [],
+      uniq(ids.owner).length ? this.db.getRepository(Owner).find({ where: { id: In(uniq(ids.owner)) }, select: { id: true, firstName: true, lastName: true, responsibleUserId: true } }) : [],
       uniq(ids.property).length
-        ? this.db.getRepository(Property).find({ where: { id: In(uniq(ids.property)) }, select: { id: true, reference: true, titleEs: true, titleEn: true, streetAddress: true, municipality: true } })
+        ? this.db.getRepository(Property).find({ where: { id: In(uniq(ids.property)) }, select: { id: true, reference: true, titleEs: true, titleEn: true, streetAddress: true, municipality: true, responsibleUserId: true } })
         : [],
       uniq(ids.deal).length ? this.db.getRepository(Deal).find({ where: { id: In(uniq(ids.deal)) }, select: { id: true, title: true } }) : [],
     ]);
     return {
-      buyer: new Map<string, LinkLabel>(buyers.map((b) => [b.id, { id: b.id, name: displayName(b) }])),
-      owner: new Map<string, LinkLabel>(owners.map((o) => [o.id, { id: o.id, name: displayName(o) }])),
+      buyer: new Map<string, LinkLabel>(buyers.map((b) => [b.id, { id: b.id, name: displayName(b), responsibleUserId: b.responsibleUserId }])),
+      owner: new Map<string, LinkLabel>(owners.map((o) => [o.id, { id: o.id, name: displayName(o), responsibleUserId: o.responsibleUserId }])),
       property: new Map<string, LinkLabel & { address: string; municipality: string | null }>(
-        props.map((p) => [p.id, { id: p.id, name: p.titleEs || p.titleEn || p.reference, reference: p.reference, address: p.streetAddress ?? '', municipality: p.municipality }]),
+        props.map((p) => [p.id, { id: p.id, responsibleUserId: p.responsibleUserId, name: p.titleEs || p.titleEn || p.reference, reference: p.reference, address: p.streetAddress ?? '', municipality: p.municipality }]),
       ),
       deal: new Map<string, LinkLabel>(deals.map((d) => [d.id, { id: d.id, name: d.title }])),
     };

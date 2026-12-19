@@ -294,7 +294,9 @@ export class CalendarService {
     }
     const saved = await this.db.getRepository(CalendarEvent).save({ ...before, ...data });
     await this.audit.log({ userId: auth.user.id, action: 'event.updated', objectKey: 'event', recordId: id, before, after: saved, meta });
-    if (moved) await this.tellPeople(auth, saved, 'moved');
+    const participantsChanged = before.userId !== saved.userId || JSON.stringify(before.attendeeUserIds) !== JSON.stringify(saved.attendeeUserIds);
+    const linksChanged = before.propertyId !== saved.propertyId || before.ownerId !== saved.ownerId || JSON.stringify(before.buyerIds) !== JSON.stringify(saved.buyerIds);
+    if (moved || participantsChanged || linksChanged) await this.tellPeople(auth, saved, moved ? 'moved' : 'updated');
     this.synced(before, saved);
     return (await this.present([saved]))[0];
   }
@@ -317,6 +319,7 @@ export class CalendarService {
     const e = await this.authorize(auth, id, 'delete');
     await this.db.getRepository(CalendarEvent).delete({ id });
     await this.audit.log({ userId: auth.user.id, action: 'event.deleted', objectKey: 'event', recordId: id, before: e, meta });
+    if (e.status === 'scheduled') await this.tellPeople(auth, e, 'cancelled');
     this.synced(e);
   }
 
@@ -408,13 +411,35 @@ export class CalendarService {
   }
 
   /** Lets colleagues know when someone else puts, moves or cancels an appointment in their calendar. */
-  private async tellPeople(auth: AuthState, e: CalendarEvent, what: 'created' | 'moved' | 'cancelled') {
+  private async tellPeople(auth: AuthState, e: CalendarEvent, what: 'created' | 'updated' | 'moved' | 'cancelled') {
     const others = [e.userId, ...e.attendeeUserIds].filter((u) => u !== auth.user.id);
-    if (!others.length) return;
     const agency = await this.settings.getAgency();
     const fmt = (l: string) => new Intl.DateTimeFormat(l, { timeZone: agency.timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(e.startAt);
+    // Related agents are observers, not attendees. Do not attach an event link, client,
+    // address, notes or a user-supplied title to a notification outside the calendar.
+    const prop = e.propertyId ? await this.db.getRepository(Property).findOneBy({ id: e.propertyId }) : null;
+    const agents = prop ? await this.matching.listingAgents(prop, e.ownerId) : [];
+    if (e.ownerId && !prop) {
+      const owner = await this.db.getRepository(Owner).findOneBy({ id: e.ownerId });
+      if (owner?.responsibleUserId) agents.push(owner.responsibleUserId);
+    }
+    if (e.buyerIds.length) {
+      const buyers = await this.db.getRepository(Buyer).find({ where: { id: In(e.buyerIds) }, select: { responsibleUserId: true } });
+      for (const buyer of buyers) if (buyer.responsibleUserId) agents.push(buyer.responsibleUserId);
+    }
+    const ref = prop ? prop.reference + ' · ' : '';
+    const action = { created: ['New appointment', 'Nueva cita'], updated: ['Appointment updated', 'Cita actualizada'], moved: ['Appointment moved', 'Cita cambiada'], cancelled: ['Appointment cancelled', 'Cita cancelada'] }[what];
+    const observers = agents.filter((uid) => uid !== auth.user.id && !others.includes(uid));
+    const recipients = prop ? [...await this.matching.propertyViewers(prop, observers)] : observers;
+    await this.notifications.notify(recipients, {
+      type: 'event_' + what,
+      title: { en: ref + action[0], es: ref + action[1] },
+      body: { en: fmt('en-GB'), es: fmt('es-ES') },
+    });
+    if (!others.length) return;
     const label = e.title || (e.type === VIEWING_EVENT_TYPE ? 'Visita' : 'Cita');
     const title = {
+      updated: { en: `Appointment updated: ${label}`, es: `Cita actualizada: ${label}` },
       created: { en: `New appointment: ${label}`, es: `Nueva cita: ${label}` },
       moved: { en: `Appointment moved: ${label}`, es: `Cita cambiada: ${label}` },
       cancelled: { en: `Appointment cancelled: ${label}`, es: `Cita cancelada: ${label}` },

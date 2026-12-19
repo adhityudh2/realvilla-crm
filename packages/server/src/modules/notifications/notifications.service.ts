@@ -81,7 +81,8 @@ export class NotificationsService {
       this.repo.find({ where: { userId }, order: { createdAt: 'DESC' }, take: 50 }),
       this.repo.count({ where: { userId, readAt: IsNull() } }),
     ]);
-    return { items, unread };
+    // Internal deduplication keys can include ids outside the recipient's scope.
+    return { items: items.map(({ dedupeKey: _key, ...item }) => item), unread };
   }
 
   async markRead(userId: string, ids?: string[]) {

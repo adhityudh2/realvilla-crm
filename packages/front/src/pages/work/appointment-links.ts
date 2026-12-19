@@ -23,9 +23,10 @@ export function useAppointmentLinks(initial: Pair, editing: boolean) {
   const { property, owner } = pair;
   const owners = usePropertyOwners(property?.id);
   const properties = useOwnerProperties(owner?.id);
-  const linkedOwners = owners.data?.flatMap((o) => o.canOpen && o.canLink && o.name ? [{ id: o.ownerId, name: o.name }] : []) ?? [];
+  const linkedOwners = owners.data?.flatMap((o) => o.canOpen && o.canLink && o.name ? [{ id: o.ownerId, name: o.name, responsibleUserId: o.agentId }] : []) ?? [];
   const linkedProperties = properties.data?.flatMap((p) => p.canOpen ? [{
     id: p.propertyId,
+    responsibleUserId: p.agentId,
     name: p.title || p.reference,
     reference: p.reference,
     description: [p.price != null ? formatPrice(p.price, locale) : '', labels.item('municipalities', p.municipality)].filter(Boolean).join(' · '),
@@ -57,12 +58,15 @@ export function useAppointmentLinks(initial: Pair, editing: boolean) {
   };
   return {
     property, owner, change, mismatch,
+    ownerAgents: (owners.data ?? []).filter((o) => !owner || owner.id === o.ownerId).map((o) => o.agentId),
     blocked: !!fill || (mismatch && !unchanged),
     propertyChoices: owner ? linkedProperties : undefined,
     ownerChoices: property ? linkedOwners : undefined,
     propertyHint: owner ? hint(properties.isPending, properties.isError, linkedProperties.length, !!property,
       tx('No linked properties available. Clear the owner to search all properties.', 'No hay inmuebles vinculados disponibles. Quita el propietario para buscar todos.')) : undefined,
     ownerHint: property ? hint(owners.isPending, owners.isError, linkedOwners.length, !!owner,
-      tx('No linked owners available. You can leave this blank or link an owner on the property.', 'No hay propietarios vinculados disponibles. Puedes dejarlo vacío o vincular uno en el inmueble.')) : undefined,
+      owners.data?.length
+        ? tx('Linked owners are restricted. You can leave this blank.', 'Los propietarios vinculados son de acceso restringido. Puedes dejarlo vacío.')
+        : tx('No linked owners available. You can leave this blank or link an owner on the property.', 'No hay propietarios vinculados disponibles. Puedes dejarlo vacío o vincular uno en el inmueble.')) : undefined,
   };
 }

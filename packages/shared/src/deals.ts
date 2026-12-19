@@ -60,7 +60,7 @@ export const FEE_TYPES = ['percentage', 'fixed'] as const;
 export type FeeType = (typeof FEE_TYPES)[number];
 
 /** Who a share of the commission goes to. "agency" is what the agency keeps. */
-export const SPLIT_ROLES = ['agency', 'listing', 'selling', 'other'] as const;
+export const SPLIT_ROLES = ['agency', 'listing', 'owner', 'selling', 'other'] as const;
 export type SplitRole = (typeof SPLIT_ROLES)[number];
 
 export interface CommissionSplit {

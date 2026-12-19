@@ -9,6 +9,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
 import { configureApp } from './bootstrap-app';
 import { seedDefaults } from './database/seed';
+import { MatchingService } from './modules/matching/matching.service';
 import { SettingsService } from './modules/settings/settings.service';
 import { Activity, Buyer, CalendarEvent, Deal, Notification, Owner, OwnerProperty, Property, RecordDocument, Role, Task, User } from './entities';
 import { AuthService } from './modules/auth/auth.service';
@@ -353,5 +354,105 @@ describe('Phase 4: deals, offers, documents, commissions and owner reports', () 
     // Back to the built-in rule.
     const reset = await as('admin').put(`/api/pipelines/${pipe.id}/stages`, body((s) => (s.key === 'offer_made' ? { ...s, cascade: null } : s))).expect(200);
     expect(reset.body.find((s: any) => s.key === 'offer_made').cascade).toBeNull();
+  });
+
+  it('keeps owner and property assignments aligned unless a manager confirms an exception', async () => {
+    const created = await as('admin').post('/api/properties', { ownerId: olga.id, titleEn: 'Same agent' }).expect(201);
+    expect(created.body.responsibleUserId).toBe(userId.agent);
+    const propertyId = created.body.id;
+    expect(await db.getRepository(OwnerProperty).existsBy({ propertyId, ownerId: olga.id })).toBe(true);
+    const path = `/api/properties/${propertyId}/reassign`;
+    await as('manager').post(path, { userId: userId.agent2 }).expect(409);
+    await as('manager').post(path, { userId: userId.agent2, confirmDifferent: true }).expect(200);
+    await as('agent').put(`/api/contacts/owners/${olga.id}/responsible`, { userId: userId.agent2, confirmDifferent: true }).expect(403);
+    const another = await as('agent2').post('/api/properties', { titleEn: 'Align during link' }).expect(201);
+    const link = { propertyId: another.body.id, role: 'owner', sharePercent: null };
+    const url = `/api/contacts/owners/${olga.id}/properties`;
+    await as('agent').post(url, { ...link, decision: 'keep' }).expect(403);
+    await as('manager').post(url, link).expect(409);
+    await as('manager').post(url, { ...link, decision: 'align' }).expect(201);
+    expect((await db.getRepository(Property).findOneByOrFail({ id: link.propertyId })).responsibleUserId).toBe(userId.agent);
+  });
+
+  it('coordinates A/B/C/D without leaking restricted buyers, inviting observers or sharing other agents’ splits', async () => {
+    await signIn('sellerC', 'agent');
+    await signIn('sellerD', 'agent');
+    const house = await db.getRepository(Property).save(db.getRepository(Property).create({
+      reference: 'RV0833', titleEn: 'Cross-team', responsibleUserId: userId.agent, status: 'available', statusChangedAt: new Date(),
+      municipality: 'adeje', propertyType: 'villa', price: 300000,
+    }));
+    const owner = await db.getRepository(Owner).save(db.getRepository(Owner).create({
+      firstName: 'PrivateOwner', responsibleUserId: userId.agent2, stage: 'on_market', stageChangedAt: new Date(),
+    }));
+    const linkUrl = `/api/contacts/owners/${owner.id}/properties`;
+    await as('manager').post(linkUrl, { propertyId: house.id, role: 'owner', sharePercent: null, decision: 'keep' }).expect(201);
+    const createBuyer = async (agent: string) => db.getRepository(Buyer).save(db.getRepository(Buyer).create({
+      firstName: 'Private' + agent, stage: 'actively_searching', stageChangedAt: new Date(), responsibleUserId: userId[agent],
+      maxBudget: 313579, searchCriteria: emptySearchCriteria(),
+    }));
+    const c = await createBuyer('sellerC');
+    const d = await createBuyer('sellerD');
+    await app.get(MatchingService).alertNewListing(house.id, 'available', 'cross-test');
+    for (const agent of ['agent', 'agent2']) {
+      const alerts = await db.getRepository(Notification).findBy({ userId: userId[agent], recordId: house.id, type: 'match_new_listing' });
+      expect(alerts.length).toBeGreaterThanOrEqual(2);
+      expect(JSON.stringify(alerts)).not.toContain(c.firstName);
+    }
+    await as('sellerC').patch('/api/contacts/buyers/' + c.id, { maxBudget: 313580 }).expect(200);
+    const inbox = (await as('agent').get('/api/notifications').expect(200)).body.items;
+    expect(inbox.some((n: any) => n.recordId === house.id && n.type === 'match_new_listing')).toBe(true);
+    for (const field of [c.id, c.firstName, '313580', 'dedupeKey']) expect(JSON.stringify(inbox)).not.toContain(field);
+    const matches = '/api/matching/properties/' + house.id;
+    const result = (await as('agent').get(matches).expect(200)).body;
+    expect(result.otherAgents).toEqual(expect.arrayContaining([{ agentId: userId.sellerC, count: 1 }, { agentId: userId.sellerD, count: 1 }]));
+    for (const secret of [c.id, d.id, 'Privateseller', '313579']) expect(JSON.stringify(result)).not.toContain(secret);
+    await as('sellerD').post(matches + '/request', { agentId: userId.sellerC }).expect(403);
+    await as('agent').post(matches + '/request', { agentId: userId.sellerC }).expect(201);
+    expect((await as('agent').get(matches)).body.items.some((m: any) => m.buyer.id === c.id)).toBe(false);
+    const buyerUrl = '/api/contacts/buyers/' + c.id;
+    const requests = (await as('sellerC').get(buyerUrl)).body.collaborationRequests;
+    expect(requests).toHaveLength(1);
+    await as('sellerC').post(buyerUrl + '/collaboration-requests/' + requests[0].id + '/decide', { approve: false }).expect(200);
+    const denied = await db.getRepository(Notification).findOneByOrFail({ userId: userId.agent, type: 'collaboration_declined' });
+    expect(denied.recordId).toBeNull();
+    expect(JSON.stringify(denied)).not.toContain(c.firstName);
+    const start = Date.now() + 3 * DAY;
+    const event = await as('sellerC').post('/api/calendar/events', {
+      type: 'viewing', title: 'Secret buyer meeting', startAt: new Date(start).toISOString(), endAt: new Date(start + 3600000).toISOString(),
+      propertyId: house.id, buyerIds: [c.id],
+    }).expect(201);
+    expect(event.body.attendeeUserIds).toEqual([]);
+    for (const agent of ['agent', 'agent2']) {
+      await as(agent).get('/api/calendar/events/' + event.body.id).expect(403);
+      const notices = await db.getRepository(Notification).findBy({ userId: userId[agent], type: 'event_created' });
+      const notice = notices.find((n) => n.title.includes(house.reference));
+      expect(notice).toBeDefined();
+      expect(JSON.stringify(notice)).not.toContain('Secret buyer');
+    }
+    const settings = app.get(SettingsService);
+    const previous = await settings.getAgency();
+    await settings.setAgency({ ...previous, commissions: { ...previous.commissions, defaultTemplateKey: 'cross', splitTemplates: [
+      { key: 'cross', label: 'Cross team', lines: [{ role: 'agency', percent: 50 }, { role: 'owner', percent: 10 }, { role: 'listing', percent: 20 }, { role: 'selling', percent: 20 }] },
+    ] } }, userId.admin);
+    await as('sellerC').post('/api/deals', { buyerId: c.id, propertyId: house.id, offerAmount: 280000, sellingAgentId: userId.sellerD }).expect(403);
+    const deal = (await as('sellerC').post('/api/deals', { buyerId: c.id, propertyId: house.id, offerAmount: 280000 }).expect(201)).body;
+    expect(deal).toMatchObject({ listingAgentId: userId.agent, ownerAgentId: userId.agent2, buyerAgentId: userId.sellerC, responsibleUserId: userId.sellerC });
+    const path = '/api/deals/' + deal.id;
+    const b = (await as('agent2').get(path).expect(200)).body;
+    expect(b.can.edit).toBe(false);
+    expect(b.splits).toEqual([{ role: 'owner', userId: userId.agent2, percent: 10 }]);
+    await as('agent2').patch(path, { stage: 'accepted' }).expect(403);
+    await as('sellerD').get(path).expect(403);
+    await as('sellerC').post(path + '/collaborators', { ids: [userId.sellerD] }).expect(403);
+    await as('sellerC').patch(path, { stage: 'reservation', reservationDate: ymd(0), reservationDeposit: 5000 }).expect(200);
+    const notices = await db.getRepository(Notification).findBy({ userId: userId.sellerD, recordId: house.id });
+    expect(notices.some((n) => n.title.includes('RV0833') && n.dedupeKey?.startsWith('unavailable:'))).toBe(true);
+    expect(JSON.stringify(notices)).not.toContain(c.firstName);
+    await as('sellerD').get(path).expect(403);
+    await as('admin').post(path + '/collaborators', { ids: [userId.sellerD] }).expect(201);
+    expect((await as('sellerD').get(path).expect(200)).body.can.edit).toBe(false);
+    await as('admin').post(path + '/collaborators', { ids: [] }).expect(201);
+    await as('sellerD').get(path).expect(403);
+    await settings.setAgency(previous, userId.admin);
   });
 });

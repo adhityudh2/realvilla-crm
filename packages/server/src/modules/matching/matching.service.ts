@@ -8,13 +8,15 @@ import {
   SEARCH_FEATURES,
   SearchFeature,
   canDo,
+  canDoAny,
+  scopeOf,
   displayName,
   emptySearchCriteria,
 } from '@realvilla/shared';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { listingUrl, noLinkReason } from '../../config/env';
 import type { AuthState, RequestMeta } from '../../common/request-context';
-import { Buyer, BuyerPropertyMatch, Property, User, WebsiteAttribute } from '../../entities';
+import { Buyer, BuyerPropertyMatch, Owner, OwnerProperty, Property, User, WebsiteAttribute } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { ContactsService } from '../contacts/contacts.service';
 import { MailService } from '../mail/mail.service';
@@ -239,7 +241,7 @@ export class MatchingService {
     const states = await this.states([buyer.id]);
     const items: any[] = [];
     for (const p of props) {
-      if (!canDo(auth.access, 'property', 'view', await this.properties.ownership(p))) continue;
+      if (scopeOf(auth.access, 'property', 'view') !== 'all' && !canDo(auth.access, 'property', 'view', await this.properties.ownership(p))) continue;
       const res = scoreMatch(criteria, p, await this.featuresOf(p), agency.stretchPricePercent, buyer.maxBudget, (await this.attributeCatalog()).types);
       if (!res) continue;
       const state = states.get(`${buyer.id}:${p.id}`);
@@ -294,7 +296,15 @@ export class MatchingService {
       .createQueryBuilder('b')
       .where('b.stage IN (:...open)', { open: open.length ? open : ['__none__'] })
       .andWhere('(b.search_criteria IS NOT NULL OR b.max_budget IS NOT NULL)');
-    if (auth) this.contacts.applyScope(qb, 'buyer', auth.access, 'b');
+    if (auth && !canDoAny(auth.access, 'buyer', 'view')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Buyer access required.' });
+    const team = auth && !auth.role.isExternal ? await this.listingAgents(p) : [];
+    const coordinate = !!auth && team.includes(auth.user.id);
+    // Only the listing team gets an aggregate of matches outside its normal buyer scope.
+    const inScope = coordinate && auth
+      ? new Set((await this.contacts.applyScope(qb.clone(), 'buyer', auth.access, 'b').select('b.id').getMany()).map((b: Buyer) => b.id))
+      : null;
+    if (auth && !coordinate) this.contacts.applyScope(qb, 'buyer', auth.access, 'b');
+    const others = new Map<string, number>();
     const buyers = await qb.getMany();
     const features = await this.featuresOf(p);
     const { types } = await this.attributeCatalog();
@@ -305,6 +315,10 @@ export class MatchingService {
       if (!res) continue;
       const state = states.get(`${b.id}:${p.id}`);
       if (state?.state === 'rejected') continue;
+      if (inScope && !inScope.has(b.id)) {
+        if (b.responsibleUserId) others.set(b.responsibleUserId, (others.get(b.responsibleUserId) ?? 0) + 1);
+        continue;
+      }
       items.push({
         ...res,
         state: state?.state ?? null,
@@ -313,14 +327,128 @@ export class MatchingService {
       });
     }
     items.sort((a, b) => Number(a.stretch) - Number(b.stretch) || (b.score ?? -1) - (a.score ?? -1));
-    return { property: this.propertyCard(p), items };
+    return {
+      property: this.propertyCard(p), items,
+      otherAgents: [...others].map(([agentId, count]) => ({ agentId, count })),
+      canRequest: coordinate && p.status === 'available' && agency.collaborationRequests,
+    };
+  }
+
+  async listingAgents(p: Pick<Property, 'id' | 'responsibleUserId'>, ownerId?: string | null): Promise<string[]> {
+    const links = await this.db.getRepository(OwnerProperty).findBy({ propertyId: p.id, ...(ownerId ? { ownerId } : {}) });
+    const owners = links.length ? await this.db.getRepository(Owner).find({ where: { id: In(links.map((l) => l.ownerId)) }, select: { responsibleUserId: true } }) : [];
+    return [...new Set([p.responsibleUserId, ...owners.map((o) => o.responsibleUserId)].filter((id): id is string => !!id))];
+  }
+
+  async requestMatches(auth: AuthState, propertyId: string, agentId: string, meta: RequestMeta) {
+    const visible = await this.forProperty(auth, propertyId);
+    if (!visible.canRequest || !visible.otherAgents.some((g) => g.agentId === agentId)) {
+      throw new ForbiddenException({ code: 'FORBIDDEN', message: 'No collaboration available.' });
+    }
+    const known = new Set(visible.items.map((m) => m.buyer.id));
+    const all = await this.forProperty(null, propertyId);
+    // The requester never receives a restricted buyer id, name, budget or request id.
+    for (const { buyer } of all.items) {
+      if (buyer.responsibleUserId !== agentId || known.has(buyer.id)) continue;
+      await this.contacts.joinAsCollaborator('buyer', auth, buyer.id, meta, all.property.reference, true);
+    }
+    return { requested: true };
+  }
+
+  async buyerChanged(auth: AuthState, id: string) {
+    // A failed alert must not turn a committed buyer save into a retry.
+    try {
+      if ((await this.settings.getAgency()).automations.newListingAlert.enabled) await this.alertBuyerMatches(auth, id);
+    } catch (e) {
+      this.log.warn(`Buyer match alerts for ${id}: ${(e as Error).message}`);
+    }
+  }
+
+  private async alertBuyerMatches(auth: AuthState, id: string) {
+    const buyer = await this.db.getRepository(Buyer).findOneBy({ id });
+    if (!buyer?.responsibleUserId || !hasSearch(buyer) || !(await this.openBuyerStages()).includes(buyer.stage)) return;
+    const result = await this.forBuyer(auth, id);
+    for (const { property: p, score } of result.items) {
+      if (score == null) continue;
+      const listing = await this.listingAgents(p);
+      const viewers = await this.propertyViewers(p, [...listing, buyer.responsibleUserId]);
+      await this.notifyListing(p, listing.filter((u) => viewers.has(u) && u !== buyer.responsibleUserId), buyer.responsibleUserId, 1, 'buyer-' + id);
+      if (!viewers.has(buyer.responsibleUserId)) continue;
+      await this.notifications.notify([buyer.responsibleUserId], {
+        type: 'match_new_listing', objectKey: 'property', recordId: p.id,
+        title: { en: p.reference + ' matches your buyer', es: p.reference + ' coincide con tu comprador' },
+        dedupeKey: 'buyer-match:' + id + ':' + p.id,
+      });
+    }
+  }
+
+  async propertyViewers(p: Pick<Property, 'id' | 'responsibleUserId'>, ids: string[]) {
+    if (!ids.length) return new Set<string>();
+    const [users, own, settings] = await Promise.all([
+      this.db.getRepository(User).find({ where: { id: In([...new Set(ids)]), status: 'active' }, relations: { role: true } }),
+      this.properties.ownership(p),
+      this.settings.getAgency(),
+    ]);
+    return new Set(users.filter((u) => !u.role.isExternal && canDo({
+      userId: u.id, role: u.role, agencyVisibility: settings.colleagueVisibility,
+    }, 'property', 'view', own)).map((u) => u.id));
+  }
+
+  private async notifyListing(p: Pick<Property, 'id' | 'reference'>, agents: string[], buyerAgent: string, count: number, key: string) {
+    if (!agents.length) return;
+    const agent = await this.db.getRepository(User).findOneBy({ id: buyerAgent });
+    if (!agent) return;
+    const name = [agent.firstName, agent.lastName].filter(Boolean).join(' ');
+    await this.notifications.notify(agents, {
+      type: 'match_new_listing', objectKey: 'property', recordId: p.id,
+      title: { en: p.reference + ' · Matching buyers: ' + count, es: p.reference + ' · Compradores compatibles: ' + count },
+      body: { en: 'Buyer agent: ' + name, es: 'Agente del comprador: ' + name },
+      dedupeKey: 'listing-team:' + p.id + ':' + buyerAgent + ':' + key,
+    });
+  }
+
+  async propertyStatusChanged(id: string, exclude: string[] = []) {
+    try {
+      await this.alertStatus(id, exclude);
+    } catch (e) {
+      this.log.warn(`Property match alerts for ${id}: ${(e as Error).message}`);
+    }
+  }
+
+  private async alertStatus(id: string, exclude: string[]) {
+    const p = await this.db.getRepository(Property).findOneBy({ id });
+    if (!p) return;
+    if (p.status === 'available') {
+      if ((await this.settings.getAgency()).automations.newListingAlert.enabled) await this.alertNewListing(id, 'available', p.statusChangedAt!.toISOString());
+      return;
+    }
+    if (!['reserved', 'withdrawn', 'sold'].includes(p.status)) return;
+    const listing = await this.listingAgents(p);
+    const related = (await this.forProperty(null, id)).items.filter((m) => m.score != null).map((m) => m.buyer.responsibleUserId);
+    const recipients = await this.propertyViewers(p, [...listing, ...related].filter((u) => u && !exclude.includes(u)));
+    await this.notifications.notify([...recipients], {
+      type: 'match_new_listing', objectKey: 'property', recordId: id,
+      title: { en: p.reference + ' is no longer available', es: p.reference + ' ya no está disponible' },
+      dedupeKey: 'unavailable:' + id + ':' + p.statusChangedAt?.toISOString(),
+    });
   }
 
   // ---------- marking ----------
 
+  private async visibleProperties(auth: AuthState, ids: string[]) {
+    const props = await this.db.getRepository(Property).findBy({ id: In(ids) });
+    if (props.length !== new Set(ids).size) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Property not found.' });
+    for (const p of props) {
+      if (!canDo(auth.access, 'property', 'view', await this.properties.ownership(p))) {
+        throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Property access required.' });
+      }
+    }
+    return props;
+  }
+
   async mark(auth: AuthState, buyerId: string, propertyId: string, state: MatchState | null, meta: RequestMeta) {
     await this.contacts.authorize('buyer', auth, buyerId, 'edit');
-    if (!(await this.db.getRepository(Property).exist({ where: { id: propertyId } }))) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Property not found.' });
+    await this.visibleProperties(auth, [propertyId]);
     if (state === null) {
       await this.db.getRepository(BuyerPropertyMatch).delete({ buyerId, propertyId });
     } else {
@@ -363,7 +491,7 @@ export class MatchingService {
   async preview(auth: AuthState, buyerId: string, propertyIds: string[], locale?: 'en' | 'es') {
     const { r } = await this.contacts.authorize('buyer', auth, buyerId, 'view');
     const buyer = r as Buyer;
-    const props = await this.db.getRepository(Property).find({ where: { id: In(propertyIds) } });
+    const props = await this.visibleProperties(auth, propertyIds);
     if (!props.length) throw new BadRequestException({ code: 'VALIDATION', message: 'Choose at least one property.' });
     const order = new Map(propertyIds.map((id, i) => [id, i]));
     props.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
@@ -380,7 +508,7 @@ export class MatchingService {
   async send(auth: AuthState, buyerId: string, input: { propertyIds: string[]; channel: 'email' | 'whatsapp'; locale?: 'en' | 'es'; text?: string }, meta: RequestMeta) {
     const { r } = await this.contacts.authorize('buyer', auth, buyerId, 'edit');
     const buyer = r as Buyer;
-    const props = await this.db.getRepository(Property).find({ where: { id: In(input.propertyIds) } });
+    const props = await this.visibleProperties(auth, input.propertyIds);
     if (!props.length) throw new BadRequestException({ code: 'VALIDATION', message: 'Choose at least one property.' });
     const order = new Map(input.propertyIds.map((id, i) => [id, i]));
     props.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
@@ -424,7 +552,12 @@ export class MatchingService {
     }
     let sent = 0;
     const ref = res.property.reference;
+    const listing = await this.listingAgents(res.property);
+    const viewers = await this.propertyViewers(res.property, [...listing, ...byAgent.keys()]);
+    const listingAgent = res.property.responsibleUserId ? await this.db.getRepository(User).findOneBy({ id: res.property.responsibleUserId }) : null;
     for (const [agent, names] of byAgent) {
+      await this.notifyListing(res.property, listing.filter((u) => viewers.has(u) && u !== agent), agent, names.length, changeKey);
+      if (!viewers.has(agent)) continue;
       const list = names.slice(0, 5).join(', ') + (names.length > 5 ? '…' : '');
       const got = await this.notifications.notify([agent], {
         type: 'match_new_listing',
@@ -432,7 +565,7 @@ export class MatchingService {
           reason === 'available'
             ? { en: `${ref} is available and matches ${names.length} of your buyers`, es: `${ref} está disponible y encaja con ${names.length} de tus compradores` }
             : { en: `${ref} dropped its price and matches ${names.length} of your buyers`, es: `${ref} ha bajado de precio y encaja con ${names.length} de tus compradores` },
-        body: { en: list, es: list },
+        body: listingAgent ? { en: list + ' · Listing agent: ' + displayName(listingAgent), es: list + ' · Captador: ' + displayName(listingAgent) } : { en: list, es: list },
         objectKey: 'property',
         recordId: propertyId,
         dedupeKey: `newlisting:${propertyId}:${reason}:${changeKey}`,

@@ -2,7 +2,7 @@ import { stageOptions, statusOption } from '@/components/status-options';
 import { userOption } from '@/components/record-select';
 import { nextSort, parseSortParam, sortParam } from '@/components/sort';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Building2Icon, DownloadIcon, LayoutGridIcon, ListIcon, PlusIcon } from 'lucide-react';
@@ -26,7 +26,8 @@ import { useOpenFromUrl } from '../../hooks/use-open-from-url';
 
 const PAGE_SIZE = 24;
 
-function NewPropertyModal({ onClose }: { onClose: () => void }) {
+export function NewPropertyModal({ onClose, owner }: { onClose: () => void; owner?: { id: string; name: string } }) {
+  const qc = useQueryClient();
   const { tx } = useI18n();
   const navigate = useNavigate();
   const opts = useOptions();
@@ -34,13 +35,18 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
   const m = useMutation({
     mutationFn: () =>
       api.post<{ id: string }>('/properties', {
+        ownerId: owner?.id,
         titleEn: form.titleEn || undefined,
         titleEs: form.titleEs || undefined,
         propertyType: form.propertyType || undefined,
         municipality: form.municipality || undefined,
         price: form.price ? Number(form.price) : undefined,
       }),
-    onSuccess: (p) => navigate(`/properties/${p.id}`),
+    onSuccess: (p) => {
+      if (owner) void qc.invalidateQueries({ queryKey: ['contact', 'owner', owner.id] });
+      void qc.invalidateQueries({ queryKey: ['properties'] });
+      navigate(`/properties/${p.id}`);
+    },
   });
   return (
     <Modal
@@ -52,6 +58,7 @@ function NewPropertyModal({ onClose }: { onClose: () => void }) {
         <p className="muted small" style={{ margin: 0 }}>
           {tx('The property starts as a draft with the next RV reference. Nothing goes to the website until you publish it.', 'El inmueble empieza como borrador con la siguiente referencia RV. No se envía nada a la web hasta que lo publiques.')}
         </p>
+        {owner && <div className="alert info">{owner.name} · {tx('The property will use this owner’s responsible agent.', 'El inmueble tendrá el agente de este propietario.')}</div>}
         <Field label={tx('Title (English)', 'Título (inglés)')}><input className="input" value={form.titleEn} onChange={(e) => setForm({ ...form, titleEn: e.target.value })} autoFocus /></Field>
         <Field label={tx('Title (Spanish)', 'Título (español)')}><input className="input" value={form.titleEs} onChange={(e) => setForm({ ...form, titleEs: e.target.value })} /></Field>
         <div className="grid2">

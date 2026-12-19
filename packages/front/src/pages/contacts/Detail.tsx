@@ -413,7 +413,7 @@ export function ContactDetailPage({ object }: { object: ContactObject }) {
               {(can('task', 'view') || can('event', 'view')) && (
                 <div className="card card-pad stack">
                   <RecordTasks objectKey={object} recordId={c.id} recordName={name} compact />
-                  <RecordEvents objectKey={object} recordId={c.id} defaults={object === 'buyer' ? { buyers: [{ id: c.id, name }] } : { owner: { id: c.id, name }, type: 'valuation' }} />
+                  <RecordEvents objectKey={object} recordId={c.id} defaults={object === 'buyer' ? { buyers: [{ id: c.id, name, responsibleUserId: c.responsibleUserId }] } : { owner: { id: c.id, name, responsibleUserId: c.responsibleUserId }, type: 'valuation' }} />
                 </div>
               )}
             </div>

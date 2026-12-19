@@ -1,3 +1,4 @@
+import { TeamMembers, type TeamRole } from '@/components/team-members';
 import { useAppointmentLinks } from './appointment-links';
 import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -302,6 +303,15 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
     links.change(field, record);
     setClashes(null);
   };
+  const agentOf = (r: PickResult | null) => r?.responsibleUserId ?? (r?.row?.responsibleUserId as string | undefined);
+  const roles: TeamRole[] = [
+    [userId, tx('Organizer', 'Organizador')],
+    [agentOf(property), tx('Listing agent', 'Captador')],
+    [agentOf(owner), tx('Owner agent', 'Agente del propietario')],
+    ...links.ownerAgents.map((id): TeamRole => [id, tx('Owner agent', 'Agente del propietario')]),
+    ...buyers.map((b): TeamRole => [agentOf(b), tx('Buyer agent', 'Agente del comprador')]),
+    ...attendees.map((id): TeamRole => [id, tx('Attendee', 'Asistente')]),
+  ];
   const viewing = type === VIEWING_EVENT_TYPE;
   const missingLinks = viewing && (!property || !buyers.length);
   const error = save.error instanceof ApiError && save.error.code === 'CLASH' ? null : save.error;
@@ -384,6 +394,12 @@ export function EventModal({ event, defaults, onClose, onSaved }: { event?: CalE
             <RecordPicker object="buyer" placeholder={buyers.length ? tx('Add another buyer', 'Añadir otro comprador') : undefined} exclude={buyers.map((b) => b.id)} onPick={(b) => !buyers.some((x) => x.id === b.id) && setBuyers([...buyers, b])} />
           </div>
         </Field>
+        {(property || owner || buyers.length > 0) && (
+          <div className="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
+            <TeamMembers roles={roles} />
+            <p className="m-0 text-xs text-muted-foreground">{tx('Related agents are notified. Add attendees below to include them on the calendar.', 'Se avisa a los agentes relacionados. Añade asistentes abajo para incluir la cita en sus agendas.')}</p>
+          </div>
+        )}
         {missingLinks && <div className="alert info">{tx('A viewing needs a property and at least one buyer.', 'Una visita necesita un inmueble y al menos un comprador.')}</div>}
 
         <div className="grid2">

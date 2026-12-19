@@ -1,9 +1,11 @@
+import { confirmDifferentAgents, checkAgentChange, type AgentDecision } from './owner-property';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
   OwnerPropertyRole,
   PortalLinkStatus,
   canDo,
+  hasFlag,
   detectPortal,
   displayName,
   recordVisibility,
@@ -59,7 +61,7 @@ export class LinksService {
         sharePercent: l.sharePercent,
         reference: p.reference,
         canOpen: visible,
-        ...(visible ? { title: p.titleEs || p.titleEn, status: p.status, price: p.price, municipality: p.municipality } : {}),
+        ...(visible ? { agentId: p.responsibleUserId, title: p.titleEs || p.titleEn, status: p.status, price: p.price, municipality: p.municipality } : {}),
       });
     }
     return out;
@@ -85,12 +87,13 @@ export class LinksService {
         stage: vis === 'none' ? null : o.stage,
         canOpen: vis !== 'none',
         canLink: vis === 'full',
+        agentId: auth.role.isExternal ? null : o.responsibleUserId,
       });
     }
     return out;
   }
 
-  async linkProperty(auth: AuthState, ownerId: string, input: { propertyId: string; role: OwnerPropertyRole; sharePercent: number | null }, meta: RequestMeta) {
+  async linkProperty(auth: AuthState, ownerId: string, input: { decision?: AgentDecision; propertyId: string; role: OwnerPropertyRole; sharePercent: number | null }, meta: RequestMeta) {
     const { r } = await this.contacts.authorize('owner', auth, ownerId, 'edit');
     const p = await this.db.getRepository(Property).findOne({ where: { id: input.propertyId } });
     if (!p) throw new NotFoundException({ code: 'NOT_FOUND', message: 'Property not found.' });
@@ -99,11 +102,24 @@ export class LinksService {
     if (await repo.exist({ where: { ownerId, propertyId: p.id } })) throw new ConflictException({ code: 'ALREADY_LINKED', message: 'This owner is already linked to the property.' });
     await this.checkShares(p.id, input.sharePercent, null);
     const row = await this.db.transaction(async (tx) => {
+      const owner = await tx.getRepository(Owner).findOneOrFail({ where: { id: ownerId }, lock: { mode: 'pessimistic_write' } });
+      const property = await tx.getRepository(Property).findOneOrFail({ where: { id: p.id }, lock: { mode: 'pessimistic_write' } });
+      if (owner.responsibleUserId !== property.responsibleUserId) {
+        const canAlign = !!owner.responsibleUserId && (hasFlag(auth.access, 'records.reassign') || canDo(auth.access, 'property', 'assign', property));
+        confirmDifferentAgents(auth, !!input.decision, canAlign);
+        if (input.decision === 'align') {
+          if (!canAlign || !owner.responsibleUserId) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You cannot reassign this property.' });
+          await this.contacts.activeUser(owner.responsibleUserId);
+          await checkAgentChange(tx, auth, 'property', property.id, owner.responsibleUserId);
+          await tx.getRepository(Property).update(property.id, { responsibleUserId: owner.responsibleUserId });
+          await tx.getRepository(RecordShare).delete({ objectKey: 'property', recordId: property.id, userId: owner.responsibleUserId });
+        }
+      }
       const saved = await tx.getRepository(OwnerProperty).save(tx.getRepository(OwnerProperty).create({ ownerId, propertyId: p.id, role: input.role, sharePercent: input.sharePercent, createdById: auth.user.id }));
       await this.contacts.addActivity(tx, 'owner', ownerId, 'property_linked', auth.user.id, p.reference, { propertyId: p.id, role: input.role });
       return saved;
     });
-    await this.audit.log({ userId: auth.user.id, action: 'owner.property_linked', objectKey: 'owner', recordId: ownerId, summary: `${displayName(r)} ↔ ${p.reference}`, after: row, meta });
+    await this.audit.log({ userId: auth.user.id, action: 'owner.property_linked', objectKey: 'owner', recordId: ownerId, summary: `${displayName(r)} ↔ ${p.reference}`, after: { ...row, decision: input.decision, propertyAgent: p.responsibleUserId, ownerAgent: r.responsibleUserId }, meta });
     return row;
   }
 

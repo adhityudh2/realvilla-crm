@@ -103,6 +103,7 @@ export const LANGUAGE_OPTIONS = [
 
 export const SPLIT_ROLE_ICON: Record<string, ReactNode> = {
   listing: <KeyRoundIcon />,
+  owner: <UserIcon />,
   selling: <HandshakeIcon />,
   agency: <BuildingIcon />,
   other: <UserIcon />,

@@ -1,3 +1,4 @@
+import { TeamMembers, type TeamRole } from '@/components/team-members';
 import { useActivityActor } from '@/components/activity-actor';
 import { SPLIT_ROLE_ICON, listIcon } from '@/components/list-options';
 import { StatusIcon } from '@/components/status-options';
@@ -27,8 +28,8 @@ import { RecordTasks } from '../work/shared';
 import { DealStageBadge, SPLIT_ROLE_LABELS, daysFromToday, dealPrice, useDealStages, useOptionLabel, type DealDetail, type DealOffer } from './shared';
 import { RecordComments } from '@/components/record-comments';
 import { DateTimeField } from '@/components/date-field';
-import { colorFor, UserSelect } from '@/components/record-select';
-import { SelectField } from '@/components/select-field';
+import { colorFor, userOption, UserSelect } from '@/components/record-select';
+import { MultiSelectField, SelectField } from '@/components/select-field';
 import { SaveBar } from '@/components/save-bar';
 
 type Draft = Record<string, unknown>;
@@ -349,7 +350,7 @@ export function DealDetailPage() {
         {/* Right column: what is coming and who is involved, on every tab. */}
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
           <KeyDates d={d} />
-          <People d={d} />
+          <People key={d.id} d={d} />
           {d.commission && (
             <Card className="gap-2 py-4">
               <CardHeader className="px-4"><CardTitle>{tx('Commission', 'Comisión')}</CardTitle></CardHeader>
@@ -451,13 +452,28 @@ function People({ d }: { d: DealDetail }) {
   const { tx } = useI18n();
   const { can } = useSession();
   const directory = useDirectory();
-  const users = new Map(directory.data?.map((u) => [u.id, u]));
-  const rows: { role: string; name: string; to?: string; userId?: string | null }[] = [
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const save = useMutation({
+    mutationFn: (ids: string[]) => api.post<DealDetail>(`/deals/${d.id}/collaborators`, { ids }),
+    onSuccess: (updated) => {
+      qc.setQueryData(['deal', d.id], updated);
+      void qc.invalidateQueries({ queryKey: ['deals'] });
+      setSelected(null);
+    },
+  });
+  const roles: TeamRole[] = [
+    [d.responsibleUserId, tx('Deal responsible', 'Responsable de la operación')],
+    [d.listingAgentId, tx('Listing agent', 'Captador')],
+    [d.ownerAgentId, tx('Owner agent', 'Agente del propietario')],
+    [d.buyerAgentId, tx('Buyer agent', 'Agente del comprador')],
+    [d.sellingAgentId, d.sellingAgentId === d.buyerAgentId ? tx('Buyer agent', 'Agente del comprador') : tx('Selling agent', 'Agente de venta')],
+    [d.advisorId, tx('Financial advisor', 'Asesor financiero')],
+    ...(d.collaborators ?? []).map((id): TeamRole => [id, tx('Collaborator', 'Colaborador')]),
+  ];
+  const rows: { role: string; name: string; to?: string }[] = [
     { role: tx('Buyer', 'Comprador'), name: d.buyerName || '—', to: can('buyer', 'view') ? `/buyers/${d.buyerId}` : undefined },
     ...(d.ownerId ? [{ role: tx('Owner', 'Propietario'), name: d.ownerName || '—', to: can('owner', 'view') ? `/owners/${d.ownerId}` : undefined }] : []),
-    { role: tx('Responsible agent', 'Agente responsable'), name: d.responsibleName || tx('Unassigned', 'Sin asignar'), userId: d.responsibleUserId },
-    ...(d.listingAgentName ? [{ role: tx('Listing agent', 'Captador'), name: d.listingAgentName, userId: d.listingAgentId }] : []),
-    ...(d.sellingAgentName ? [{ role: tx('Buyer’s agent', 'Agente del comprador'), name: d.sellingAgentName, userId: d.sellingAgentId }] : []),
   ];
   return (
     <Card className="gap-3 py-4">
@@ -466,8 +482,7 @@ function People({ d }: { d: DealDetail }) {
         <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
           {rows.map((r) => (
             <li key={r.role} className="flex items-center gap-2.5">
-              <Avatar name={r.name} size={28} src={r.userId ? users.get(r.userId)?.avatarUrl : null}
-                color={r.userId ? users.get(r.userId)?.avatarColor : colorFor(r.name)} />
+              <Avatar name={r.name} size={28} color={colorFor(r.name)} />
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{r.to ? <Link to={r.to}>{r.name}</Link> : r.name}</div>
                 <div className="text-xs text-muted-foreground">{r.role}</div>
@@ -475,6 +490,20 @@ function People({ d }: { d: DealDetail }) {
             </li>
           ))}
         </ul>
+        <div className="mt-4 flex flex-col gap-3 border-t pt-3">
+          <strong className="text-sm">{tx('Transaction team', 'Equipo de la operación')}</strong>
+          <TeamMembers roles={roles} fallbackNames={d.advisorId && d.advisorName ? { [d.advisorId]: d.advisorName } : undefined} />
+          {d.canManageTeam && (
+            <>
+              <Field label={tx('Collaborators', 'Colaboradores')} hint={tx('Read access to this deal. No commission is added.', 'Acceso de lectura a esta operación. No se añade comisión.')}>
+                <MultiSelectField value={selected ?? d.collaborators} onChange={setSelected}
+                  options={(directory.data ?? []).filter((u) => u.roleKey !== 'financial_advisor').map(userOption)} />
+              </Field>
+              {selected && <Button size="sm" disabled={save.isPending} onClick={() => save.mutate(selected)}>{tx('Save team', 'Guardar equipo')}</Button>}
+              <ErrorAlert error={save.error} />
+            </>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
@@ -614,7 +643,7 @@ function CommissionCard({ d, draft, setDraft }: { d: DealDetail; draft: Draft; s
                 size="sm"
                 className="w-36 shrink-0"
                 value={s.role}
-                onChange={(v) => setSplits(splits.map((x, j) => (j === i ? { ...x, role: v as SplitRole, userId: v === 'agency' ? null : x.userId } : x)))}
+                onChange={(v) => setSplits(splits.map((x, j) => (j === i ? { ...x, role: v as SplitRole, userId: v === 'agency' ? null : v === 'owner' ? d.ownerAgentId : v === 'listing' ? d.listingAgentId : v === 'selling' ? d.sellingAgentId ?? d.buyerAgentId ?? d.listingAgentId : x.userId } : x)))}
                 options={SPLIT_ROLES.map((r) => ({ value: r, label: tx(SPLIT_ROLE_LABELS[r]![0], SPLIT_ROLE_LABELS[r]![1]), icon: SPLIT_ROLE_ICON[r] }))}
               />
               {s.role !== 'agency' ? (
@@ -636,7 +665,7 @@ function CommissionCard({ d, draft, setDraft }: { d: DealDetail; draft: Draft; s
         <dl className="figure-list">
           {b.lines.map((l, i) => (
             <div key={i} style={{ display: 'contents' }}>
-              <dt>{tx(SPLIT_ROLE_LABELS[l.role]![0], SPLIT_ROLE_LABELS[l.role]![1])} · {l.userId ? userName(l.userId) : tx('Agency', 'Agencia')} · {l.percent}%</dt>
+              <dt>{tx(SPLIT_ROLE_LABELS[l.role]![0], SPLIT_ROLE_LABELS[l.role]![1])} · {l.userId ? userName(l.userId) : l.role === 'agency' ? tx('Agency', 'Agencia') : tx('Unassigned', 'Sin asignar')} · {l.percent}%</dt>
               <dd>{money(l.amount)}</dd>
             </div>
           ))}

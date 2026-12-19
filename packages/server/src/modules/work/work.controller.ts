@@ -221,6 +221,11 @@ export class WorkController {
     return this.matching.send(auth, id, body, meta);
   }
 
+  @Post('matching/properties/:id/request')
+  requestMatches(@Auth() auth: AuthState, @Id() id: string, @Body(new ZodPipe(z.object({ agentId: uuid }))) body: { agentId: string }, @Meta() meta: RequestMeta) {
+    return this.matching.requestMatches(auth, id, body.agentId, meta);
+  }
+
   @Get('matching/properties/:id')
   propertyMatches(@Auth() auth: AuthState, @Id() id: string) {
     return this.matching.forProperty(auth, id);

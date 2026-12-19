@@ -20,6 +20,7 @@ export interface PickResult {
   name: string;
   description?: string;
   reference?: string;
+  responsibleUserId?: string | null;
   municipality?: string | null;
   image?: string | null;
   /** The whole row the search returned. */

@@ -1,4 +1,6 @@
-import { ROLE_ICON, ROLE_LABELS, useOwnerProperties, invalidateOwnership } from '@/components/ownership';
+import { TeamMembers } from '../../components/team-members';
+import { NewPropertyModal } from '../properties/List';
+import { AgentConflict, type AgentDecision, ROLE_ICON, ROLE_LABELS, useOwnerProperties, invalidateOwnership } from '@/components/ownership';
 import { useActivityActor } from '@/components/activity-actor';
 import { fixedOption } from '@/components/list-options';
 import { statusOption, StatusIcon } from '@/components/status-options';
@@ -383,13 +385,17 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
   const qc = useQueryClient();
   const base = `/contacts/owners/${c.id}/properties`;
   const list = useOwnerProperties(c.id);
+  const { can, me, scope, flag } = useSession();
+  const [creating, setCreating] = useState(false);
+  const canCreate = c.permissions.edit && can('property', 'create') && !!c.responsibleUserId &&
+    (me?.user.id === c.responsibleUserId || scope('property', 'create') === 'all' || flag('records.reassign'));
   const [pick, setPick] = useState<PickResult | null>(null);
   const [role, setRole] = useState('owner');
   const [share, setShare] = useState('');
   const refresh = (propertyId?: string) => invalidateOwnership(qc, c.id, propertyId);
   const add = useMutation({
-    mutationFn: (propertyId: string) => api.post(base, { propertyId, role, sharePercent: share === '' ? null : Number(share) }),
-    onSuccess: (_, propertyId) => (setPick(null), setShare(''), refresh(propertyId)),
+    mutationFn: ({ propertyId, decision }: { propertyId: string; decision?: AgentDecision }) => api.post(base, { propertyId, role, decision, sharePercent: share === '' ? null : Number(share) }),
+    onSuccess: (_, { propertyId }) => (setPick(null), setShare(''), refresh(propertyId)),
   });
   const refreshLink = (id: string) => refresh(list.data?.find((l) => l.id === id)?.propertyId);
   const patch = useMutation({ mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`${base}/${id}`, body), onSuccess: (_, { id }) => refreshLink(id) });
@@ -407,6 +413,7 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
                 <td>
                   {l.canOpen ? <Link className="row-link" to={`/properties/${l.propertyId}`}>{l.reference}</Link> : <strong>{l.reference}</strong>}
                   <div className="small muted">{l.canOpen ? [l.title, l.price != null ? formatPrice(l.price, locale) : ''].filter(Boolean).join(' · ') : tx('You cannot open this property.', 'No puedes abrir este inmueble.')}</div>
+                  {l.agentId && <TeamMembers roles={[[l.agentId, tx('Listing agent', 'Captador')]]} />}
                 </td>
                 <td>
                   <SelectField size="sm" value={l.role} disabled={!c.permissions.edit} onChange={(v) => patch.mutate({ id: l.id, body: { role: v } })} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r), icon: ROLE_ICON[r] }))} />
@@ -429,14 +436,18 @@ export function OwnerPropertiesTab({ c }: { c: ContactDetail }) {
       <ErrorAlert error={patch.error || remove.error} />
       {c.permissions.edit && (
         <div className="card card-pad stack tight" style={{ boxShadow: 'none' }}>
-          <h3>{tx('Link a property', 'Vincular un inmueble')}</h3>
-          <RecordPicker object="property" value={pick} onPick={setPick} onClear={() => setPick(null)} exclude={list.data?.map((l) => l.propertyId)} />
+          <div className="row">
+            <h3>{tx('Link a property', 'Vincular un inmueble')}</h3>
+            {canCreate && <Button type="button" size="sm" variant="outline" onClick={() => setCreating(true)}>{tx('New property', 'Nuevo inmueble')}</Button>}
+          </div>
+          {creating && <NewPropertyModal owner={c} onClose={() => setCreating(false)} />}
+          <RecordPicker object="property" value={pick} onPick={(v) => { add.reset(); setPick(v); }} onClear={() => { add.reset(); setPick(null); }} exclude={list.data?.map((l) => l.propertyId)} />
           <div className="row">
             <SelectField className="w-auto min-w-40" value={role} onChange={setRole} options={OWNER_PROPERTY_ROLES.map((r) => ({ value: r, label: roleLabel(r), icon: ROLE_ICON[r] }))} />
             <input className="input" style={{ width: 120 }} type="number" min={0} max={100} placeholder={tx('Share %', '% propiedad')} value={share} onChange={(e) => setShare(e.target.value)} />
-            <button className="btn primary small" disabled={!pick || add.isPending} onClick={() => pick && add.mutate(pick.id)}>{tx('Link', 'Vincular')}</button>
+            <button className="btn primary small" disabled={!pick || add.isPending} onClick={() => pick && add.mutate({ propertyId: pick.id })}>{tx('Link', 'Vincular')}</button>
           </div>
-          <ErrorAlert error={add.error} />
+          <AgentConflict error={add.error} decide={(decision) => pick && add.mutate({ propertyId: pick.id, decision })} />
         </div>
       )}
     </div>
@@ -465,7 +476,7 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
   const canHandOver = perms.handOver ?? perms.assign;
   const isMine = !!me && c.responsibleUserId === me.user.id;
   const reassign = useMutation({
-    mutationFn: () => api.put<ContactDetail>(`${base}/responsible`, { userId: agent }),
+    mutationFn: (confirmDifferent: boolean) => api.put<ContactDetail>(`${base}/responsible`, { userId: agent, confirmDifferent }),
     onSuccess: (res) => {
       setConfirmHandOver(false);
       toast(tx(`Handed over to ${name(agent)}`, `Pasado a ${name(agent)}`));
@@ -550,18 +561,18 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
             className="w-64"
             value={agent}
             disabled={!canHandOver}
-            onChange={setAgent}
+            onChange={(id) => { reassign.reset(); setAgent(id); }}
             placeholder={tx('Nobody yet', 'Nadie todavía')}
             aria-label={tx('Responsible agent', 'Agente responsable')}
             only={(u) => u.roleKey !== 'financial_advisor'}
           />
           {canHandOver && agent && agent !== (c.responsibleUserId ?? '') && (
-            <Button size="sm" disabled={reassign.isPending} onClick={() => (isMine && !perms.assign ? setConfirmHandOver(true) : reassign.mutate())}>
+            <Button size="sm" disabled={reassign.isPending} onClick={() => (isMine && !perms.assign ? setConfirmHandOver(true) : reassign.mutate(false))}>
               {isMine ? tx('Hand over', 'Pasar al compañero') : tx('Reassign', 'Reasignar')}
             </Button>
           )}
         </div>
-        <ErrorAlert error={reassign.error} />
+        <AgentConflict error={reassign.error} decide={() => reassign.mutate(true)} />
       </section>
 
       {object === 'buyer' && (
@@ -655,7 +666,7 @@ export function TeamTab({ object, c, onSaved }: { object: ContactObject; c: Cont
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{tx('Cancel', 'Cancelar')}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => reassign.mutate()}>{tx('Hand over', 'Pasar')}</AlertDialogAction>
+            <AlertDialogAction onClick={() => reassign.mutate(false)}>{tx('Hand over', 'Pasar')}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -95,6 +95,11 @@ export class DealsController {
     return this.deals.get(auth, id);
   }
 
+  @Post(':id/collaborators')
+  collaborators(@Auth() auth: AuthState, @Id() id: string, @Body(new ZodPipe(z.object({ ids: z.array(uuid).max(30) }))) body: { ids: string[] }, @Meta() meta: RequestMeta) {
+    return this.deals.setCollaborators(auth, id, body.ids, meta);
+  }
+
   @Get(':id/activity')
   activity(@Auth() auth: AuthState, @Id() id: string) {
     return this.deals.timeline(auth, id);

@@ -1,3 +1,4 @@
+import { MatchingService } from '../matching/matching.service';
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, PipeTransform, Patch, Post, Put, Query } from '@nestjs/common';
 import { CONSENT_CHANNELS, CONSENT_KINDS, ContactObject, MANUAL_ACTIVITY_TYPES, OWNER_PROPERTY_ROLES, PORTAL_LINK_STATUSES, canDoAny } from '@realvilla/shared';
 import { ForbiddenException } from '@nestjs/common';
@@ -31,7 +32,7 @@ const consentSchema = z.object({
   wording: z.string().max(2000).optional(),
   at: z.string().datetime({ offset: true }).optional(),
 });
-const linkSchema = z.object({ propertyId: z.string().uuid(), role: z.enum(OWNER_PROPERTY_ROLES), sharePercent: z.number().min(0).max(100).nullable() });
+const linkSchema = z.object({ decision: z.enum(['align', 'keep']).optional(), propertyId: z.string().uuid(), role: z.enum(OWNER_PROPERTY_ROLES), sharePercent: z.number().min(0).max(100).nullable() });
 const linkPatch = z.object({ role: z.enum(OWNER_PROPERTY_ROLES).optional(), sharePercent: z.number().min(0).max(100).nullable().optional() });
 const portalSchema = z.object({
   url: z.string().trim().url().max(1000).refine((u) => /^https?:\/\//i.test(u), 'Use an http or https address').optional(),
@@ -68,6 +69,7 @@ const listQuery = (q: Record<string, string | string[] | undefined>) => ({
 export class ContactsController {
   constructor(
     private readonly contacts: ContactsService,
+    private readonly matching: MatchingService,
     private readonly links: LinksService,
   ) {}
 
@@ -95,6 +97,7 @@ export class ContactsController {
   @Post(':object')
   async create(@Obj() object: ContactObject, @Auth() auth: AuthState, @Body(new ZodPipe(createSchema)) body: z.infer<typeof createSchema>, @Meta() meta: RequestMeta) {
     const r = await this.contacts.create(object, auth, body.values as ContactInput, { allowDuplicate: body.allowDuplicate }, meta);
+    if (object === 'buyer') await this.matching.buyerChanged(auth, r.id);
     return this.contacts.view(object, auth, r.id);
   }
 
@@ -109,6 +112,7 @@ export class ContactsController {
   @Patch(':object/:id')
   async update(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string, @Body(new ZodPipe(input)) body: Record<string, unknown>, @Meta() meta: RequestMeta) {
     const res = await this.contacts.update(object, auth, id, body as ContactInput, meta);
+    if (object === 'buyer' && res.changed.some((k) => ['searchCriteria', 'maxBudget'].includes(k))) await this.matching.buyerChanged(auth, id);
     return { ...res, record: await this.contacts.view(object, auth, id) };
   }
 
@@ -119,8 +123,8 @@ export class ContactsController {
   }
 
   @Put(':object/:id/responsible')
-  async reassign(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string, @Body(new ZodPipe(z.object({ userId }))) b: { userId: string }, @Meta() meta: RequestMeta) {
-    await this.contacts.reassign(object, auth, id, b.userId, meta);
+  async reassign(@Obj() object: ContactObject, @Auth() auth: AuthState, @Id() id: string, @Body(new ZodPipe(z.object({ userId, confirmDifferent: z.boolean().optional() }))) b: { userId: string; confirmDifferent?: boolean }, @Meta() meta: RequestMeta) {
+    await this.contacts.reassign(object, auth, id, b.userId, meta, b.confirmDifferent);
     return this.contacts.view(object, auth, id);
   }
 

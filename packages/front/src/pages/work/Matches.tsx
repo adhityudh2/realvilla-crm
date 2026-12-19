@@ -1,3 +1,4 @@
+import { TeamMembers } from '@/components/team-members';
 import { statusOption, StatusIcon } from '@/components/status-options';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useWebsiteAttributes } from '../properties/shared';
@@ -353,7 +354,12 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
   const available = useIntegrationsAvailable();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [alerting, setAlerting] = useState(false);
-  const q = useQuery({ queryKey: ['matches', 'property', propertyId], queryFn: () => api.get<{ items: PropertyMatch[] }>(`/matching/properties/${propertyId}`) });
+  const [requested, setRequested] = useState<string[]>([]);
+  const request = useMutation({
+    mutationFn: (agentId: string) => api.post(`/matching/properties/${propertyId}/request`, { agentId }),
+    onSuccess: (_, agentId) => setRequested((ids) => [...ids, agentId]),
+  });
+  const q = useQuery({ queryKey: ['matches', 'property', propertyId], queryFn: () => api.get<{ items: PropertyMatch[]; otherAgents: { agentId: string; count: number }[]; canRequest: boolean }>(`/matching/properties/${propertyId}`) });
   const { sorted, sort, onSort } = useSort(q.data?.items ?? [], {
     buyer: (m) => m.buyer.name,
     fit: (m) => m.score,
@@ -362,6 +368,7 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorAlert error={q.error} />;
   const items = q.data!.items;
+  const total = items.length + (q.data?.otherAgents ?? []).reduce((sum, g) => sum + g.count, 0);
   const toggle = (id: string) => {
     const next = new Set(chosen);
     if (next.has(id)) next.delete(id);
@@ -372,7 +379,7 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
   return (
     <div className="stack tight">
       <div className="row">
-        <h3 style={{ margin: 0 }}>{count(items.length, ['buyer this property fits', 'buyers this property fits'], ['comprador para este inmueble', 'compradores para este inmueble'])}</h3>
+        <h3 style={{ margin: 0 }}>{count(total, ['buyer this property fits', 'buyers this property fits'], ['comprador para este inmueble', 'compradores para este inmueble'])}</h3>
         <span className="spacer" />
         {available.whatsappAlerts && items.length > 0 && (
           <button className="btn small" disabled={!picked.length} onClick={() => setAlerting(true)}>
@@ -380,6 +387,22 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
           </button>
         )}
       </div>
+      {q.data?.otherAgents?.length ? (
+        <section className="flex flex-col gap-3 rounded-lg border p-3">
+          <strong className="text-sm">{tx('Matches with other agents', 'Coincidencias con otros agentes')}</strong>
+          <p className="m-0 text-xs text-muted-foreground">{tx('Buyer details stay private until their agent approves access. Requests cover the matching buyers of the selected agent.', 'Los datos quedan privados hasta que su agente apruebe el acceso. Se solicita colaborar en las coincidencias del agente elegido.')}</p>
+          {q.data.otherAgents.map((g) => (
+            <div className="row" key={g.agentId}>
+              <TeamMembers roles={[[g.agentId, count(g.count, ['matching buyer', 'matching buyers'], ['comprador compatible', 'compradores compatibles'])]]} />
+              <span className="spacer" />
+              {q.data?.canRequest && <button className="btn small" disabled={request.isPending || requested.includes(g.agentId)} onClick={() => request.mutate(g.agentId)}>
+                {requested.includes(g.agentId) ? tx('Requested', 'Solicitado') : tx('Request collaboration', 'Solicitar colaboración')}
+              </button>}
+            </div>
+          ))}
+          <ErrorAlert error={request.error} />
+        </section>
+      ) : null}
       {items.length ? (
         <div className="table-wrap">
           <table className="table">
@@ -428,9 +451,9 @@ export function PropertyMatches({ propertyId }: { propertyId: string }) {
             </tbody>
           </table>
         </div>
-      ) : (
-        <div className="empty">{tx('No buyer you can see is searching for something like this.', 'Ningún comprador que puedas ver busca algo así.')}</div>
-      )}
+      ) : total === 0 ? (
+        <div className="empty">{tx('No matching buyers yet.', 'Aún no hay compradores compatibles.')}</div>
+      ) : null}
       {alerting && <WhatsappAlertModal propertyId={propertyId} buyers={picked} onClose={() => (setAlerting(false), setChosen(new Set()))} />}
     </div>
   );

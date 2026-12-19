@@ -1,5 +1,9 @@
+import { checkAgentChange } from '../contacts/owner-property';
+import { ContactsService } from '../contacts/contacts.service';
+import { Owner, OwnerProperty } from '../../entities';
 import {
   BadRequestException,
+  Inject, forwardRef,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -133,6 +137,7 @@ export class PropertiesService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(AuditLog) private readonly auditLog: Repository<AuditLog>,
     private readonly audit: AuditService,
+    @Inject(forwardRef(() => ContactsService)) private readonly contacts: ContactsService,
   ) {}
 
   // ---------- metadata helpers ----------
@@ -455,7 +460,7 @@ export class PropertiesService {
     );
   }
 
-  async create(auth: AuthState, input: PropertyInput, meta: RequestMeta) {
+  async create(auth: AuthState, input: PropertyInput, meta: RequestMeta, ownerId?: string) {
     const ctx = auth.access;
     if (!canDoAny(ctx, 'property', 'create')) throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Your role cannot add properties.' });
     const { fields, groups, groupOf } = await this.schema();
@@ -466,14 +471,16 @@ export class PropertiesService {
     this.checkWritable(input, groupOf, groupAccess);
     await this.validate(input, fields);
 
-    let responsibleUserId = input.responsibleUserId ?? ctx.userId;
+    const owner = ownerId ? (await this.contacts.authorize('owner', auth, ownerId, 'edit')).r : null;
+    if (owner && !owner.responsibleUserId) throw new BadRequestException({ code: 'OWNER_AGENT_REQUIRED', message: 'Assign an agent to this owner first.' });
+    const responsibleUserId = owner?.responsibleUserId ?? input.responsibleUserId ?? ctx.userId;
     if (responsibleUserId !== ctx.userId) {
       if (scopeOf(ctx, 'property', 'create') !== 'all' && !hasFlag(ctx, 'records.reassign')) {
         throw new ForbiddenException({ code: 'FORBIDDEN', message: 'You can only add properties for yourself.' });
       }
       await this.activeUser(responsibleUserId);
     }
-    if (input.responsibleUserId === null) responsibleUserId = ctx.userId;
+
 
     const stages = await this.stagesFor();
     const requested = input.status ?? stages.find((s) => s.isActive)?.key ?? 'draft';
@@ -494,7 +501,15 @@ export class PropertiesService {
       await this.checkRequired(p, status, stages);
       // A request for approval must already be complete enough to go live.
       if (status !== requested) await this.checkRequired(p, requested, stages);
+      if (ownerId) {
+        const locked = await tx.getRepository(Owner).findOneOrFail({ where: { id: ownerId }, lock: { mode: 'pessimistic_write' } });
+        if (locked.responsibleUserId !== responsibleUserId) throw new ConflictException({ code: 'CONFLICT', message: 'Owner changed. Reload and try again.' });
+      }
       const row = await tx.getRepository(Property).save(p);
+      if (ownerId) {
+        await tx.getRepository(OwnerProperty).insert({ ownerId, propertyId: row.id, role: 'owner', createdById: ctx.userId });
+        await this.contacts.addActivity(tx, 'owner', ownerId, 'property_linked', ctx.userId, row.reference, { propertyId: row.id, role: 'owner' });
+      }
       if (row.price !== null) {
         await tx.getRepository(PropertyPriceChange).insert({ propertyId: row.id, oldPrice: null, newPrice: row.price, changedById: ctx.userId, source: 'crm' });
       }
@@ -555,7 +570,7 @@ export class PropertiesService {
     return { property: saved, changed: Object.keys(changed.after) };
   }
 
-  async reassign(auth: AuthState, id: string, userId: string, meta: RequestMeta) {
+  async reassign(auth: AuthState, id: string, userId: string, meta: RequestMeta, confirmDifferent = false) {
     const ctx = auth.access;
     const p = await this.findOrFail(id);
     const own = await this.ownership(p);
@@ -564,8 +579,13 @@ export class PropertiesService {
     }
     await this.activeUser(userId);
     const before = p.responsibleUserId;
-    p.responsibleUserId = userId;
-    await this.repo.save(p);
+    if (before === userId) return;
+    await this.db.transaction(async (tx) => {
+      await tx.getRepository(Property).findOneOrFail({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      await checkAgentChange(tx, auth, 'property', id, userId, confirmDifferent);
+      await tx.getRepository(Property).update(id, { responsibleUserId: userId });
+      await tx.getRepository(RecordShare).delete({ objectKey: 'property', recordId: id, userId });
+    });
     await this.audit.log({ userId: ctx.userId, action: 'property.reassigned', objectKey: 'property', recordId: id, summary: p.reference, before: { responsibleUserId: before }, after: { responsibleUserId: userId }, meta });
     return p;
   }

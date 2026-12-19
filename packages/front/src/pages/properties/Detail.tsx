@@ -1,3 +1,4 @@
+import { AgentConflict } from '@/components/ownership';
 import { PropertyOwners } from './Owners';
 import { stageOptions } from '@/components/status-options';
 import { ChevronRightIcon, ExternalLinkIcon, EyeIcon, KeyRoundIcon, TagIcon, TriangleAlertIcon, FileTextIcon, ImageIcon, PencilIcon, Trash2Icon, UsersIcon, XIcon } from 'lucide-react';
@@ -200,7 +201,7 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
   const [agent, setAgent] = useState(p.responsibleUserId);
   useEffect(() => (setShares(p.shares), setAgent(p.responsibleUserId)), [p]);
   const saveShares = useMutation({ mutationFn: () => api.put<PropertyDetail>(`/properties/${p.id}/shares`, { shares }), onSuccess: onSaved });
-  const reassign = useMutation({ mutationFn: () => api.post<PropertyDetail>(`/properties/${p.id}/reassign`, { userId: agent }), onSuccess: onSaved });
+  const reassign = useMutation({ mutationFn: (confirmDifferent: boolean) => api.post<PropertyDetail>(`/properties/${p.id}/reassign`, { userId: agent, confirmDifferent }), onSuccess: onSaved });
   const users = directory.data ?? [];
   const user = (id: string) => users.find((x) => x.id === id);
   const name = (id: string) => {
@@ -216,17 +217,17 @@ function TeamTab({ p, onSaved }: { p: PropertyDetail; onSaved: (p: PropertyDetai
         title={tx('Responsible agent', 'Agente responsable')}
         description={tx('Owns the property and gets its tasks and enquiries.', 'Lleva el inmueble y recibe sus tareas y consultas.')}
       >
-        <UserSelect className="w-full" value={agent} disabled={!canAssign} placeholder={name(agent)} onChange={setAgent} />
+        <UserSelect className="w-full" value={agent} disabled={!canAssign} placeholder={name(agent)} onChange={(id) => { reassign.reset(); setAgent(id); }} />
         {canAssign && agentChanged && (
           <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2 text-sm">
             <span className="min-w-0 text-muted-foreground">{tx(`Hand it over to ${name(agent)}?`, `¿Pasárselo a ${name(agent)}?`)}</span>
             <div className="flex shrink-0 gap-2">
               <Button variant="ghost" size="sm" onClick={() => setAgent(p.responsibleUserId)}>{tx('Cancel', 'Cancelar')}</Button>
-              <Button size="sm" disabled={reassign.isPending} onClick={() => reassign.mutate()}>{tx('Reassign', 'Reasignar')}</Button>
+              <Button size="sm" disabled={reassign.isPending} onClick={() => reassign.mutate(false)}>{tx('Reassign', 'Reasignar')}</Button>
             </div>
           </div>
         )}
-        <ErrorAlert error={reassign.error} />
+        <AgentConflict error={reassign.error} decide={() => reassign.mutate(true)} />
       </SheetSection>
 
       <Separator />
@@ -1186,7 +1187,7 @@ export function PropertyDetailPage() {
             {(can('task', 'view') || can('event', 'view')) && (
               <div className="card card-pad stack">
                 {can('task', 'view') && <RecordTasks objectKey="property" recordId={p.id} recordName={p.reference} />}
-                {can('event', 'view') && <RecordEvents objectKey="property" recordId={p.id} defaults={{ property: { id: p.id, name: p.reference } }} />}
+                {can('event', 'view') && <RecordEvents objectKey="property" recordId={p.id} defaults={{ property: { id: p.id, name: p.reference, responsibleUserId: p.responsibleUserId } }} />}
               </div>
             )}
             <HistoryTab p={p} fields={labels.meta?.fields ?? []} dirty={Object.keys(draft).length > 0} onSaved={setSaved} />

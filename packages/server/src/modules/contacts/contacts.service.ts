@@ -1,3 +1,4 @@
+import { checkAgentChange } from './owner-property';
 import { requireActiveAttributes } from '../website/attribute-removal';
 import {
   BadRequestException,
@@ -798,7 +799,7 @@ export class ContactsService {
     return { share: manage || (isOwner && agency.agentsShareOwnClients), handOver: manage || (isOwner && agency.agentsShareOwnClients) };
   }
 
-  async reassign(object: ContactObject, auth: AuthState, id: string, userId: string, meta: RequestMeta) {
+  async reassign(object: ContactObject, auth: AuthState, id: string, userId: string, meta: RequestMeta, confirmDifferent = false) {
     const ctx = auth.access;
     const r = await this.findOrFail(object, id);
     const own = await this.ownership(object, r);
@@ -812,7 +813,11 @@ export class ContactsService {
     // An agent handing on their own client stays on it as a collaborator, so the history and notes they wrote stay theirs to see.
     const keepAsCollaborator = before === ctx.userId && !canDo(ctx, object, 'assign', own) && !hasFlag(ctx, 'records.reassign');
     await this.db.transaction(async (tx) => {
-      await this.repo(object, tx).save(r);
+      if (object === 'owner') {
+        await tx.getRepository(Owner).findOneOrFail({ where: { id }, lock: { mode: 'pessimistic_write' } });
+        await checkAgentChange(tx, auth, 'owner', id, userId, confirmDifferent);
+      }
+      await this.repo(object, tx).update(id, { responsibleUserId: userId });
       await tx.getRepository(RecordShare).delete({ objectKey: object, recordId: id, userId });
       if (keepAsCollaborator) {
         await tx
@@ -862,14 +867,14 @@ export class ContactsService {
    * A colleague asks to work on a client. With the "shared" duplicate rule they join at once; otherwise the
    * request waits for the client's agent (or a manager when nobody looks after the client) to answer.
    */
-  async joinAsCollaborator(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta, message = '') {
+  async joinAsCollaborator(object: ContactObject, auth: AuthState, id: string, meta: RequestMeta, message = '', requireApproval = false) {
     const ctx = auth.access;
     const agency = await this.settings.getAgency();
     const r = await this.findOrFail(object, id);
     if (r.responsibleUserId === auth.user.id) return { status: 'member' as const };
     const own = await this.ownership(object, r);
     if (recordVisibility(ctx, object, own) === 'full') return { status: 'member' as const };
-    if (agency.duplicateOwnership === 'shared' && canDoAny(ctx, object, 'create')) {
+    if (!requireApproval && agency.duplicateOwnership === 'shared' && canDoAny(ctx, object, 'create')) {
       await this.db
         .getRepository(RecordShare)
         .createQueryBuilder()
@@ -949,7 +954,7 @@ export class ContactsService {
     });
     await this.notifications.notify([req.requesterId], approve
       ? { type: 'collaboration_approved', title: { en: `You can now work with ${displayName(r)}`, es: `Ya puedes colaborar con ${displayName(r)}` }, objectKey: object, recordId: id }
-      : { type: 'collaboration_declined', title: { en: `Your request for ${displayName(r)} was declined`, es: `Han rechazado tu petición para ${displayName(r)}` }, objectKey: object, recordId: id });
+      : { type: 'collaboration_declined', title: { en: 'Your collaboration request was declined', es: 'Se ha rechazado tu solicitud de colaboración' } });
     return { status: approve ? 'approved' : 'declined' };
   }
 
@@ -1077,6 +1082,10 @@ export class ContactsService {
     this.normalize(target);
 
     await this.db.transaction(async (tx) => {
+      if (object === 'owner') {
+        await checkAgentChange(tx, auth, 'owner', sourceId, target.responsibleUserId);
+        if (!before.target.responsibleUserId) await checkAgentChange(tx, auth, 'owner', targetId, target.responsibleUserId);
+      }
       const move = async (entity: any, where: Record<string, unknown>, set: Record<string, unknown>) => tx.getRepository(entity).update(where, set);
       await move(Activity, { objectKey: object, recordId: sourceId }, { recordId: targetId });
       await move(ConsentRecord, { objectKey: object, recordId: sourceId }, { recordId: targetId });

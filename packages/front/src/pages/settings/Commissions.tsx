@@ -64,7 +64,7 @@ export function CommissionsPage() {
 
       <SettingsSection
         title={tx('How commissions are shared', 'Cómo se reparten las comisiones')}
-        description={tx('Shares of the fees before tax, after any other agency’s part. The listing agent is the property’s agent; the buyer’s agent is set on each deal. Each deal can be changed by hand.', 'Partes de los honorarios sin impuestos, después de la parte de otra agencia. El captador es el agente del inmueble; el agente del comprador se fija en cada operación. Cada operación se puede cambiar a mano.')}
+        description={tx('Shares of the fees before tax, after any other agency’s part. Add an owner agent line only if that agent should receive a share. New templates apply to new deals.', 'Partes de los honorarios sin impuestos, después de la parte de otra agencia. Añade una línea para el agente del propietario solo si le corresponde una parte. Las plantillas se aplican a operaciones nuevas.')}
         action={
           <Button type="button" variant="outline" size="sm" onClick={() => set({ splitTemplates: [...form.splitTemplates, { key: `split_${Date.now().toString(36)}`, label: tx('New split', 'Nuevo reparto'), lines: [{ role: 'agency', percent: 100 }] }] })}>
             <PlusIcon />
