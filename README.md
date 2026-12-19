@@ -6,13 +6,6 @@ calendar, marketing and reporting, kept in sync with the REALVILLA website (Sani
 The product brief is the source of truth for scope. Work is delivered in the phases it lists
 (Phase 0 Foundation to Phase 7 Integrations); see [docs/PHASES.md](docs/PHASES.md) for status.
 
-## CRM v2 design
-
-The [CRM v2 technical specification](docs/v2/README.md) describes the proposed workflows, data model,
-permissions, API contracts, migration plan and acceptance tests in Indonesian. Its phase numbers refer
-to the v2 roadmap. Start with the [v1 to v2 code map](docs/v2/10-code-map.md) for source references,
-proposed replacements, database constraints and test changes. The specification does not change the running application.
-
 ## Architecture
 
 Modelled on [Twenty](https://github.com/twentyhq/twenty)'s architecture, rebuilt smaller:
