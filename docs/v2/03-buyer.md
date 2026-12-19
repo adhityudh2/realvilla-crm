@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Seller](02-seller.md) · [Transaksi](04-transactions.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](11-records.md)
+
 # 03 — Buyer, assessment, matching dan viewing
 
 ## Purchase Opportunity

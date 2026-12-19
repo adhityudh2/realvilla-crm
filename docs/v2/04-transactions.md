@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Buyer](03-buyer.md) · [Akses](05-access.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](12-closing.md)
+
 # 04 — Negosiasi, closing dan finance
 
 ## Penawaran dan penerimaan

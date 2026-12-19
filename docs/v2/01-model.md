@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Lanjut ke alur seller](02-seller.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](10-code-map.md)
+
 # 01 — Arsitektur, relasi dan kamus data
 
 ## Batas sistem

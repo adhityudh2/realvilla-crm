@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Akses](05-access.md) · [Kontrak](07-contracts.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](14-runtime.md)
+
 # 06 — Operasional, event dan automation
 
 ## Unit kerja dan waktu

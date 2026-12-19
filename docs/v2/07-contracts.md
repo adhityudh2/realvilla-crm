@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Automation](06-automation.md) · [UI dan metrik](08-product.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](10-code-map.md)
+
 # 07 — Kontrak API dan integrasi
 
 ## Konvensi REST target
@@ -29,15 +31,17 @@ Semua path tabel relatif terhadap prefix v2. `{a,b}` menunjukkan pilihan nama co
 | POST `/proposals/:id/{send,record-response}` | recipient, revision, evidence | Delivery atau outcome terkait versi |
 | POST `/agreements/:id/{revise,send,activate,renew,terminate}` | version, terms, evidence, reason | Versi, periode dan izin |
 | GET `/listings/:id/readiness` | channel, locale | Blockers, warnings dan permitted actions |
-| POST `/listings/:id/{approve,publish,change-price,pause,withdraw,relist}` | channel, money, reason, approval | Perubahan lokal dan intent eksternal |
+| POST `/listings/:id/{approve,activate,publish,change-price,pause,withdraw,relist}` | channel, money, reason, approval | Perubahan lokal dan intent eksternal |
 | POST `/purchases/:id/{participants,profiles,hold,resume,close}` | role, criteria, reviewAt, outcome | Validasi satu primary dan outcome terkait |
 | POST `/assessments/:id/{assign,submit,withdraw}` | consent, advisor, decision, validity | Grant terbatas dan summary |
 | GET `/listings/:id/matches` atau `/purchases/:id/matches` | filter dan cursor | Agregat lintas agent atau daftar terotorisasi |
 | POST `/collaborations/:id/{accept,decline,revoke}` | scope, reason, expiry | Keputusan dan share terbatas |
 | POST `/interests/:id/feedback` dan `/collections/:id/send` | reason, revision, recipients | Histori dan delivery |
 | POST `/appointments/:id/{confirm,reschedule,cancel,no-show}` | slot, attendees, reason | Pemeriksaan relasi, konflik dan reminder |
+| POST `/viewings/:id/approve-owner-feedback` | participationId, sourceVersion, audience | Persetujuan teks eksternal |
 | POST `/viewings/:id/complete` | attendance, actualTime, feedback per participation | Activity, task dan feedback terpisah |
-| POST `/negotiations/:id/offers` | amountMinor, conditions, party, expiry | Putaran immutable |
+| POST `/offers` | purchaseId, listingId, amount, evidence | Membuka sesi dan offer pertama tanpa Deal |
+| POST `/negotiations/:id/offers` | amount, conditions, party, expiry | Putaran immutable |
 | POST `/offers/:id/{present,counter,reject,accept,withdraw}` | evidence, terms, currentRound | Response, counter atau Deal atomik |
 | POST `/deals/:id/{reserve,verify-milestone}` | period, documentVersion, evidence | Reservation atau readiness |
 | POST `/deals/:id/{cancel,complete}-{preview,confirm}` | reason atau finalPrice, parties, checklist, previewToken | Dampak lalu commit |

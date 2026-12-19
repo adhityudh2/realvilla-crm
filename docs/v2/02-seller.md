@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Model data](01-model.md) · [Buyer](03-buyer.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](11-records.md)
+
 # 02 — Dari enquiry ke listing aktif
 
 **Tujuan.** Seorang agent dapat menangani satu permintaan valuation dengan satu formulir, melanjutkannya menjadi listing tanpa input ulang, dan membuka seluruh portfolio pemilik tanpa mencampur status beberapa rumah.

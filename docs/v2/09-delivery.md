@@ -1,5 +1,7 @@
 [Indeks](README.md) · [UI dan metrik](08-product.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](15-migration.md)
+
 # 09 — Transisi v1 ke v2 dan verifikasi
 
 Dokumen ini adalah rencana. Tidak ada perintah migrasi atau aktivasi produksi yang harus dijalankan pada Fase 1. Sebelum merancang DDL, cocokkan [entity v1](../../packages/server/src/entities/index.ts), [migration yang tersedia](../../packages/server/src/database/migrations), metadata yang benar-benar aktif dan sampel data berizin. Inventarisasi volume, null, duplikat, timezone, custom field, orphan dan versi data eksternal.

@@ -1,12 +1,25 @@
 # REALVILLA CRM v2 — Spesifikasi teknis
 
-**Fase 1 · Rancangan target · Revisi 1.0**
+**Fase 1 · Rancangan target · Revisi 1.1**
 
 Pembaca utama adalah tim produk, engineer, QA, dan pengelola operasional Realvilla. Dokumen ini menentukan perilaku yang hendak dibangun. Nama tabel, rute, contoh payload, dan event v2 adalah usulan kontrak. Belum ada migrasi, endpoint, ataupun perubahan aplikasi v2 yang diaktifkan oleh dokumentasi ini.
 
 **Tujuan Luis.** Setiap agent dapat menangani klien, properti, dokumen, dan materi sendiri. Luis bisa melihat keputusan yang membutuhkan intervensinya tanpa membuka satu per satu profil. Website dan CRM harus menampilkan kondisi komersial yang konsisten.
 
-## Peta dokumentasi
+## Panduan perubahan kode
+
+**Mulai dari [peta kode v1 → v2](10-code-map.md).** Bab 10–15 menelusuri alur dari React ke controller NestJS, TypeORM, tabel, worker, dan assertion tes. Tautan baris mengacu ke revisi yang diaudit. Contoh target di sebelahnya menjelaskan apa yang harus diganti dan apa yang dipertahankan. Kode dalam Markdown belum menjadi fitur aplikasi.
+
+| Panduan teknis | Contoh pertanyaan yang dijawab |
+|---|---|
+| [10 · Peta kode](10-code-map.md) | Di mana menambahkan modul v2, concurrency, idempotency, dan audit transaksi? |
+| [11 · Identitas dan record](11-records.md) | Mengapa alamat diminta lagi? Bagaimana satu klik Prepare listing bergerak dari React sampai database? |
+| [12 · Offer, transaksi, uang](12-closing.md) | Bagaimana memisahkan Deal dari offer masuk dan mencegah forecast ganda? |
+| [13 · Akses dan laporan](13-privacy.md) | Di mana komentar buyer sampai ke email Owner dan di mana batas DTO baru? |
+| [14 · Integrasi dan worker](14-runtime.md) | Siapa yang menulis status, kapan retry aman, serta bagaimana menyamakan KPI dan isi daftar? |
+| [15 · Schema dan tes](15-migration.md) | Bagaimana membalik FK offer, mengonversi data lama, menghentikan writer lama dan mengganti assertion? |
+
+## Spesifikasi produk dan aturan domain
 
 | Bab | Keputusan dan keluaran |
 |---|---|

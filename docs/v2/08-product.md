@@ -1,5 +1,7 @@
 [Indeks](README.md) · [API](07-contracts.md) · [Transisi dan verifikasi](09-delivery.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](14-runtime.md)
+
 # 08 — Produk, desain interaksi, marketing dan reporting
 
 ## Navigasi berbasis pekerjaan

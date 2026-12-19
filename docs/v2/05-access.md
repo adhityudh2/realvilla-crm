@@ -1,5 +1,7 @@
 [Indeks](README.md) · [Transaksi](04-transactions.md) · [Automation](06-automation.md)
 
+**Perbandingan implementasi** · [Kode v1 dan rancangan pengganti v2](13-privacy.md)
+
 # 05 — Otorisasi, privasi, sharing dan dokumen
 
 ## Cara menentukan akses

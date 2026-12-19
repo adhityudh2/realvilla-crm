@@ -10,7 +10,8 @@ The product brief is the source of truth for scope. Work is delivered in the pha
 
 The [CRM v2 technical specification](docs/v2/README.md) describes the proposed workflows, data model,
 permissions, API contracts, migration plan and acceptance tests in Indonesian. Its phase numbers refer
-to the v2 roadmap. The specification does not change the running application.
+to the v2 roadmap. Start with the [v1 to v2 code map](docs/v2/10-code-map.md) for source references,
+proposed replacements, database constraints and test changes. The specification does not change the running application.
 
 ## Architecture
 
